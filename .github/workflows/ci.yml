@@ -61,7 +61,7 @@ jobs:
         run: |
           mkdir -p dist/jellyrust-linux-x86_64
           cp target/release/jellyrust LICENSE README.md CHANGELOG.md dist/jellyrust-linux-x86_64/
-          cp assets/jellyrust.png dist/jellyrust-linux-x86_64/
+          cp assets/jellyrust.png packaging/linux/io.github.patrick1916.JellyRust.desktop dist/jellyrust-linux-x86_64/
           tar -C dist -czf dist/jellyrust-linux-x86_64.tar.gz jellyrust-linux-x86_64
 
       - uses: actions/upload-artifact@v4

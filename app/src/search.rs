@@ -15,6 +15,7 @@ const LIMIT: u32 = 60;
 pub fn entered(state: &Rc<AppState>, ui: &AppWindow) {
     let s = ui.global::<SearchState>();
     s.set_results(ModelRc::from(state.search_model.clone()));
+    crate::seerr_ui::attach(state, ui);
     if s.get_query().trim().is_empty() {
         s.set_status("Suche nach Filmen, Serien und Folgen.".into());
     }
@@ -37,6 +38,7 @@ fn run(state: &Rc<AppState>, ui: &AppWindow) {
     let term = s.get_query().trim().to_string();
     let generation = state.next_generation();
     state.search.borrow_mut().generation = generation;
+    crate::seerr_ui::search(state, ui, &term, generation);
     if term.chars().count() < 2 {
         state.search.borrow_mut().items.clear();
         state.search_model.set_vec(Vec::new());

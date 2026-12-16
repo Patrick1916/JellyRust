@@ -133,6 +133,17 @@ pub struct BaseItemDto {
     pub parent_thumb_image_tag: Option<String>,
     /// Trickplay-Infos je Medienquelle und Bildbreite (nur mit `fields=Trickplay`).
     pub trickplay: HashMap<String, HashMap<String, TrickplayInfo>>,
+    /// Trailer im Netz (meist YouTube), aus den Metadaten.
+    pub remote_trailers: Vec<MediaUrl>,
+    pub local_trailer_count: Option<i32>,
+}
+
+/// Verweis auf einen externen Inhalt, z. B. einen Trailer.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaUrl {
+    pub url: String,
+    pub name: Option<String>,
 }
 
 impl BaseItemDto {

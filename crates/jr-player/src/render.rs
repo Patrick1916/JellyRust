@@ -120,13 +120,20 @@ impl VideoRenderer {
     /// Zeichnet das Bild in `fbo` (0 = Standard-Framebuffer) der Größe
     /// `width` × `height` Pixel, ohne auf die Anzeigezeit zu warten.
     pub fn render(&self, fbo: i32, width: i32, height: i32) -> Result<()> {
+        self.render_flipped(fbo, width, height, true)
+    }
+
+    /// Wie [`render`](Self::render); `flip` legt fest, ob das Bild gespiegelt
+    /// wird (für den Standard-Framebuffer nötig, für eigene Texturen je nach
+    /// Ursprung).
+    pub fn render_flipped(&self, fbo: i32, width: i32, height: i32, flip: bool) -> Result<()> {
         let mut target = sys::mpv_opengl_fbo {
             fbo,
             w: width,
             h: height,
             internal_format: 0,
         };
-        let mut flip: c_int = 1;
+        let mut flip: c_int = c_int::from(flip);
         let mut block: c_int = 0;
         let mut params = [
             param(

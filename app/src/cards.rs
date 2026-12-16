@@ -89,6 +89,7 @@ pub fn card_for(item: &BaseItemDto) -> ItemCard {
         played: data.is_some_and(|d| d.played),
         favorite: data.is_some_and(|d| d.is_favorite),
         progress: progress(item),
+        badge: Default::default(),
     }
 }
 

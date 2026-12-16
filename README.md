@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 3** (Version 0.4.0). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 4, Teil 1** (Version 0.5.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -29,8 +29,16 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
+- **Seerr-Anbindung** (optional, unter *Einstellungen*): Die Suche zeigt auch Filme und
+  Serien, die noch fehlen, gekennzeichnet („Fehlt“, „Angefragt“ …), und fragt sie mit
+  einem Klick bei Seerr an. Angemeldet wird mit dem Jellyfin-Benutzer (Quick Connect
+  oder Passwort)
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
+  - Folgenliste im Player (Staffel wechseln, andere Folge starten)
+  - „Endet um …“-Uhrzeit, Geschwindigkeit 0,25× bis 2×
+  - Countdown „Nächste Folge in …“ beim Abspann
+  - Ton- und Untertitelspur werden pro Serie gemerkt
   - **Vorschaubilder beim Spulen** (Trickplay), wenn der Server sie erzeugt
   - **„Intro überspringen“**, „Rückblick überspringen“ und beim Abspann „Nächste Folge“,
     wenn der Server Segmente kennt (z. B. über das Plugin *Intro Skipper*)
@@ -41,6 +49,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | Detailseite | Player |
 |---|---|
 | ![Serie](docs/screenshots/serie.png) | ![Player](docs/screenshots/player.png) |
+
+| Folgenliste im Player | Suche mit Seerr |
+|---|---|
+| ![Folgenliste](docs/screenshots/folgenliste.png) | ![Seerr in der Suche](docs/screenshots/seerr-suche.png) |
 
 | Intro überspringen | Vorschau beim Spulen |
 |---|---|
@@ -58,7 +70,11 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | `a` bzw. `#` | Nächste Tonspur |
 | `s` bzw. `j` | Nächste Untertitelspur |
 | `n` | Nächste Folge |
-| Enter | Intro, Rückblick bzw. Abspann überspringen (solange der Knopf zu sehen ist) |
+| `e` | Folgenliste |
+| `<` / `>`, `=` | Langsamer / Schneller, normal |
+| Pos1 | Zum Anfang |
+| `?`, F1 | Übersicht der Tastenkürzel |
+| Enter | Intro, Rückblick bzw. Abspann überspringen, bei „Nächste Folge in …“ sofort starten |
 | Esc | Menü schließen, Vollbild verlassen bzw. Player schließen |
 | `q`, Rücktaste | Player schließen |
 
@@ -106,6 +122,10 @@ target\release\jellyrust.exe
   bearbeiten* muss bei *Mediensegment-Anbieter* „Intro Skipper“ angehakt sein, und das
   Plugin muss die Folge schon analysiert haben (geplante Aufgabe „Detect and Analyze
   Media Segments“).
+- **Seerr verbindet nicht automatisch:** Die automatische Anmeldung braucht Quick Connect
+  auf dem Jellyfin-Server (Dashboard → *Allgemein* → *Quick Connect aktivieren*). Ist es
+  aus, fragt JellyRust nach dem Jellyfin-Passwort. Poster in der Seerr-Suche kommen
+  direkt von TMDB (image.tmdb.org).
 - **Etwas ist langsam oder hakt:** Die Datei `jellyrust.log` (siehe unten) enthält
   Zeitmessungen zum Wiedergabestart; bitte bei einem Fehlerbericht mitschicken.
 
@@ -116,17 +136,20 @@ target\release\jellyrust.exe
 | Einstellungen | `~/.config/jellyrust/` | `%APPDATA%\JellyRust\JellyRust\config\` |
 | Eigene mpv-Konfiguration | `~/.config/jellyrust/mpv/mpv.conf` | `...\config\mpv\mpv.conf` |
 | Bilder-Cache | `~/.cache/jellyrust/images/` | `%LOCALAPPDATA%\JellyRust\JellyRust\cache\images\` |
+| Gemerkte Spuren je Serie | `~/.config/jellyrust/tracks.json` | `...\config\tracks.json` |
 | Log-Datei | `~/.cache/jellyrust/jellyrust.log` | `...\cache\jellyrust.log` |
 | Start-Cache (Startseite) | `~/.cache/jellyrust/start-<Benutzer>.json` | `...\cache\start-<Benutzer>.json` |
 
 Das Zugriffstoken liegt in der Windows-Anmeldeinformationsverwaltung bzw. im Secret Service
 (GNOME Keyring, KWallet). Gibt es keinen, wird es in einer nur für den Benutzer lesbaren
-Datei im Einstellungsordner gespeichert.
+Datei im Einstellungsordner gespeichert. Für die Seerr-Sitzung gilt dasselbe (Datei
+`seerr-session`).
 
 ## Aufbau
 
 ```
 crates/jf-api     schlanker Jellyfin-API-Client (reqwest + serde), Jellyfin 12.x
+crates/seerr      Seerr-Client: Anmeldung mit Jellyfin-Benutzer, Suche, Anfragen
 crates/jr-player  libmpv-Anbindung: Steuerung, Ereignisse, OpenGL-Render-API
 app/              die App: Slint-Oberfläche (app/ui) und Logik (app/src)
 scripts/          CI-Hilfen: Jellyfin-Testserver, libmpv für Windows, Smoke-Test, Release-Notizen

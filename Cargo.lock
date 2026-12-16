@@ -2742,10 +2742,11 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jellyrust"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "blurhash",
+ "chrono",
  "directories",
  "gethostname",
  "glow",
@@ -2753,6 +2754,7 @@ dependencies = [
  "jf-api",
  "jr-player",
  "keyring",
+ "seerr",
  "serde",
  "serde_json",
  "slint",
@@ -2766,7 +2768,7 @@ dependencies = [
 
 [[package]]
 name = "jf-api"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "percent-encoding",
  "reqwest",
@@ -2848,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "jr-player"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "libc",
  "libmpv2",
@@ -4740,6 +4742,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "seerr"
+version = "0.5.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "wiremock",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4958,6 +4973,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",

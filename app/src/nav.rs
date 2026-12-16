@@ -136,6 +136,10 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
         Route::Search => {
             nav.set_view(MainView::Search);
         }
+        Route::Settings => {
+            nav.set_view(MainView::Settings);
+            crate::seerr_ui::settings_entered(state, ui);
+        }
         Route::Library(lv) => {
             nav.set_view(MainView::Library);
             library::show(state, ui, lv, fresh);
@@ -166,6 +170,13 @@ pub fn show_search(state: &Rc<AppState>, ui: &AppWindow) {
     }
     reset_to(state, ui, Route::Search);
     search::entered(state, ui);
+}
+
+pub fn show_settings(state: &Rc<AppState>, ui: &AppWindow) {
+    if state.current_route() == Some(Route::Settings) {
+        return;
+    }
+    reset_to(state, ui, Route::Settings);
 }
 
 pub fn select_library(state: &Rc<AppState>, ui: &AppWindow, index: usize) {

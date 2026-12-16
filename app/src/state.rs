@@ -34,6 +34,7 @@ pub enum Route {
     Search,
     Library(LibView),
     Detail { id: String },
+    Settings,
 }
 
 #[derive(Default)]
@@ -80,6 +81,10 @@ pub struct DetailData {
 pub struct SearchData {
     pub generation: u64,
     pub items: Vec<BaseItemDto>,
+    /// Fehlende Titel aus Seerr, passend zu `seerr_model`.
+    pub seerr_items: Vec<seerr::SearchResult>,
+    /// Eintrag im offenen Anfrage-Dialog.
+    pub request_index: Option<usize>,
 }
 
 /// Laufende Wiedergabe.
@@ -103,6 +108,11 @@ pub struct PlaybackSession {
     pub segments: Vec<jf_api::models::MediaSegment>,
     /// Vorschaubilder für die Zeitleiste.
     pub trickplay: Option<crate::trickplay::Trickplay>,
+    /// Position, ab der der Countdown zur nächsten Folge läuft.
+    pub up_next_from: Option<f64>,
+    /// Countdown für diese Folge abgebrochen.
+    pub up_next_dismissed: bool,
+    pub speed: f64,
 }
 
 /// Laufende Quick-Connect-Anmeldung.
@@ -145,6 +155,21 @@ pub struct AppState {
     pub quick_connect: RefCell<Option<QuickConnect>>,
     pub quick_connect_timer: slint::Timer,
 
+    /// Folgenliste im Player.
+    pub episode_panel: RefCell<crate::episode_panel::Panel>,
+    pub episode_panel_model: Rc<VecModel<ItemCard>>,
+    /// Gemerkte Ton- und Untertitelspuren je Serie.
+    pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
+
+    /// Vorbereitete nächste Folge.
+    pub prefetched: RefCell<Option<crate::playback::Prepared>>,
+    pub prefetch_timer: slint::Timer,
+
+    /// Angemeldeter Seerr-Client, falls eingerichtet.
+    pub seerr: RefCell<Option<seerr::Client>>,
+    pub seerr_tokens: TokenStore,
+    pub seerr_model: Rc<VecModel<ItemCard>>,
+
     generation: Cell<u64>,
 }
 
@@ -176,9 +201,15 @@ impl AppState {
         player: Option<Player>,
         video_active: Rc<Cell<bool>>,
     ) -> Rc<AppState> {
+        let paths_for_prefs = paths.clone();
         let state = Rc::new(AppState {
             rt,
             tokens: TokenStore::new(&paths),
+            seerr_tokens: TokenStore::seerr(&paths),
+            seerr: RefCell::new(None),
+            prefetched: RefCell::new(None),
+            prefetch_timer: Default::default(),
+            seerr_model: Rc::new(VecModel::default()),
             paths,
             config: RefCell::new(config),
             client: RefCell::new(None),
@@ -203,6 +234,9 @@ impl AppState {
             progress_timer: Default::default(),
             quick_connect: RefCell::new(None),
             quick_connect_timer: Default::default(),
+            episode_panel: Default::default(),
+            episode_panel_model: Rc::new(VecModel::default()),
+            track_prefs: RefCell::new(crate::track_prefs::TrackPrefs::load(&paths_for_prefs)),
             generation: Cell::new(0),
         });
         STATE.with(|s| {

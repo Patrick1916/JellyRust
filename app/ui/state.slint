@@ -12,6 +12,8 @@ export struct ItemCard {
     favorite: bool,
     // Fortschritt 0..1 für "Weiterschauen"
     progress: float,
+    // Hinweis oben links auf dem Bild, z. B. "Angefragt"
+    badge: string,
 }
 
 export struct HomeRow {
@@ -41,7 +43,7 @@ export struct TrackItem {
 }
 
 export enum Page { login, main, player }
-export enum MainView { home, library, detail, search }
+export enum MainView { home, library, detail, search, settings }
 
 // Anmeldung
 export global LoginState {
@@ -69,6 +71,7 @@ export global NavState {
     in property <string> server-name;
     callback show-home();
     callback show-search();
+    callback show-settings();
     callback select-library(int);
     callback go-back();
     callback logout();
@@ -146,9 +149,39 @@ export global SearchState {
     in property <[ItemCard]> results;
     in property <bool> loading;
     in property <string> status;
+    // Titel, die nicht in Jellyfin sind (aus Seerr)
+    in property <[ItemCard]> seerr-results;
+    in property <bool> seerr-enabled;
+    in property <bool> seerr-loading;
+    in property <string> seerr-status;
+    // Anfrage-Dialog
+    in property <bool> request-open;
+    in property <ItemCard> request-card;
+    in property <string> request-info;
+    in property <string> request-state;
+    in property <bool> request-possible;
+    in property <bool> request-busy;
     callback query-changed();
     callback open-item(int);
     callback play-item(int);
+    callback open-seerr(int);
+    callback send-request();
+    callback close-request();
+}
+
+// Einstellungen
+export global SettingsState {
+    in-out property <string> seerr-url;
+    in-out property <string> seerr-password;
+    in property <bool> seerr-connected;
+    in property <bool> seerr-busy;
+    in property <string> seerr-status;
+    in property <bool> seerr-need-password;
+    in property <string> version;
+    in property <string> log-path;
+    callback seerr-connect();
+    callback seerr-connect-password();
+    callback seerr-disconnect();
 }
 
 // Player
@@ -176,6 +209,24 @@ export global PlayerState {
     // Trickplay-Vorschaubild für die Position unter der Maus
     in property <bool> has-preview;
     in property <image> preview-image;
+    // „Endet um 21:43“ (Uhrzeit, zu der die Wiedergabe endet)
+    in property <string> end-time-text;
+    // Geschwindigkeit; Text nur, wenn sie nicht 1× ist
+    in property <float> speed: 1;
+    in property <string> speed-text;
+    // Countdown zur nächsten Folge
+    in property <bool> up-next;
+    in property <int> up-next-seconds;
+    in property <string> up-next-title;
+    in property <image> up-next-image;
+    in property <bool> up-next-has-image;
+    // Folgenliste im Player (nur bei Serien)
+    in property <bool> has-episodes;
+    in property <[SeasonTab]> ep-seasons;
+    in property <int> ep-season-index;
+    in property <[ItemCard]> ep-items;
+    in property <string> ep-current-id;
+    in property <bool> ep-loading;
     callback toggle-pause();
     callback seek(float);
     callback seek-relative(float);
@@ -190,6 +241,14 @@ export global PlayerState {
     callback play-next();
     callback skip-segment();
     callback preview-at(float);
+    callback change-speed(float);
+    callback set-speed(float);
+    callback reset-speed();
+    callback up-next-play();
+    callback up-next-cancel();
+    callback open-episodes();
+    callback select-ep-season(int);
+    callback play-ep(int);
     callback close();
     callback activity();
 }

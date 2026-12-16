@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { PlayerState, TrackItem } from "state.slint";
+import { PlayerState, TrackItem, ItemCard, SeasonTab } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 
 // Zeitleiste bzw. Lautstärkeregler. Zeigt beim Ziehen eine Vorschau und
@@ -181,6 +181,102 @@ component TrackMenu inherits Rectangle {
     }
 }
 
+// Eine Folge in der Folgenliste des Players.
+component EpisodeItem inherits Rectangle {
+    in property <ItemCard> data;
+    in property <bool> current;
+    callback clicked();
+
+    height: 84px;
+    border-radius: 10px;
+    background: root.current ? #ffffff1c : (ta.has-hover ? Theme.hover : transparent);
+
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 12px;
+        Rectangle {
+            width: 128px;
+            height: 72px;
+            border-radius: 6px;
+            clip: true;
+            background: Theme.surface-2;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.data.image;
+                image-fit: cover;
+            }
+            if root.current: Rectangle {
+                background: #00000080;
+                Icon {
+                    source: Icons.play;
+                    size: 28px;
+                    color: white;
+                }
+            }
+            if root.data.progress > 0 && !root.data.played: Rectangle {
+                x: 4px;
+                y: parent.height - 7px;
+                height: 3px;
+                width: parent.width - 8px;
+                border-radius: 2px;
+                background: #ffffff40;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * root.data.progress;
+                    border-radius: 2px;
+                    background: Theme.accent;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.data.title;
+                color: root.current ? Theme.accent : Theme.text;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.data.subtitle;
+                color: Theme.muted;
+                font-size: 12px;
+            }
+        }
+        if root.data.played: Icon {
+            y: (parent.height - self.height) / 2;
+            source: Icons.check;
+            size: 18px;
+            color: Theme.accent;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Zeile der Tastenkürzel-Übersicht.
+component ShortcutRow inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> action;
+    spacing: 16px;
+    Text {
+        width: 190px;
+        text: root.keys;
+        color: Theme.text;
+        font-weight: 700;
+        font-size: 13px;
+    }
+    Text {
+        text: root.action;
+        color: Theme.muted;
+        font-size: 13px;
+    }
+}
+
 // Wiedergabeansicht. Der Hintergrund ist durchsichtig: darunter zeichnet mpv
 // das Video direkt in das Fenster.
 export component PlayerPage inherits Rectangle {
@@ -188,7 +284,8 @@ export component PlayerPage inherits Rectangle {
     forward-focus: keys;
     init => { keys.focus(); }
 
-    property <int> open-menu: 0; // 0 = keins, 1 = Ton, 2 = Untertitel
+    // 0 = keins, 1 = Ton, 2 = Untertitel, 3 = Folgen, 4 = Tastenkürzel, 5 = Tempo
+    property <int> open-menu: 0;
     // Position unter der Maus auf der Zeitleiste (-1 = keine)
     property <float> hover-seconds: seekbar.hovering ? seekbar.preview : -1;
     changed hover-seconds => {
@@ -235,6 +332,39 @@ export component PlayerPage inherits Rectangle {
             }
             if e.text == "j" || e.text == "s" {
                 PlayerState.cycle-subtitle();
+                return accept;
+            }
+            if e.text == "?" || e.text == Key.F1 {
+                root.open-menu = root.open-menu == 4 ? 0 : 4;
+                return accept;
+            }
+            if (e.text == "e" || e.text == "l") && PlayerState.has-episodes {
+                if root.open-menu == 3 {
+                    root.open-menu = 0;
+                } else {
+                    root.open-menu = 3;
+                    PlayerState.open-episodes();
+                }
+                return accept;
+            }
+            if e.text == ">" || e.text == "]" {
+                PlayerState.change-speed(0.25);
+                return accept;
+            }
+            if e.text == "<" || e.text == "[" {
+                PlayerState.change-speed(-0.25);
+                return accept;
+            }
+            if e.text == "=" {
+                PlayerState.reset-speed();
+                return accept;
+            }
+            if e.text == Key.Home {
+                PlayerState.seek(0);
+                return accept;
+            }
+            if e.text == Key.Return && PlayerState.up-next {
+                PlayerState.up-next-play();
                 return accept;
             }
             if e.text == Key.Return && PlayerState.skip-label != "" {
@@ -440,8 +570,49 @@ export component PlayerPage inherits Rectangle {
                     icon-size: 30px;
                     clicked => { PlayerState.play-next(); }
                 }
+                Rectangle { width: 8px; }
+                Text {
+                    text: PlayerState.end-time-text;
+                    color: #ffffffc8;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
 
                 Rectangle { horizontal-stretch: 1; }
+
+                // Tempo: zeigt „1,5×“, sonst ein schlichtes „1×“
+                Rectangle {
+                    y: (parent.height - 36px) / 2;
+                    height: 36px;
+                    width: speed-label.preferred-width + 20px;
+                    border-radius: 18px;
+                    background: root.open-menu == 5 ? #ffffff30 : (speed-ta.has-hover ? Theme.hover : transparent);
+                    speed-label := Text {
+                        text: PlayerState.speed-text != "" ? PlayerState.speed-text : "1×";
+                        color: PlayerState.speed-text != "" ? Theme.accent : white;
+                        font-size: 15px;
+                        font-weight: 700;
+                    }
+                    speed-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-menu = root.open-menu == 5 ? 0 : 5; }
+                    }
+                }
+                if PlayerState.has-episodes: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.playlist;
+                    size: 46px;
+                    icon-size: 26px;
+                    active: root.open-menu == 3;
+                    clicked => {
+                        if root.open-menu == 3 {
+                            root.open-menu = 0;
+                        } else {
+                            root.open-menu = 3;
+                            PlayerState.open-episodes();
+                        }
+                    }
+                }
 
                 IconButton {
                     y: (parent.height - self.height) / 2;
@@ -472,6 +643,14 @@ export component PlayerPage inherits Rectangle {
                     value: PlayerState.muted ? 0 : PlayerState.volume;
                     maximum: 100;
                     committed(v) => { PlayerState.set-volume(v); }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.keyboard;
+                    size: 46px;
+                    icon-size: 24px;
+                    active: root.open-menu == 4;
+                    clicked => { root.open-menu = root.open-menu == 4 ? 0 : 4; }
                 }
                 IconButton {
                     y: (parent.height - self.height) / 2;
@@ -582,6 +761,257 @@ export component PlayerPage inherits Rectangle {
         selected(id) => {
             PlayerState.select-subtitle(id);
             root.open-menu = 0;
+        }
+    }
+
+    if root.open-menu == 5: TrackMenu {
+        x: parent.width - self.width - 28px;
+        y: parent.height - self.height - 140px;
+        width: 200px;
+        title: "TEMPO";
+        tracks: [
+            { id: 25, label: "0,25×", selected: abs(PlayerState.speed - 0.25) < 0.01 },
+            { id: 50, label: "0,5×", selected: abs(PlayerState.speed - 0.5) < 0.01 },
+            { id: 75, label: "0,75×", selected: abs(PlayerState.speed - 0.75) < 0.01 },
+            { id: 100, label: "Normal", selected: abs(PlayerState.speed - 1) < 0.01 },
+            { id: 125, label: "1,25×", selected: abs(PlayerState.speed - 1.25) < 0.01 },
+            { id: 150, label: "1,5×", selected: abs(PlayerState.speed - 1.5) < 0.01 },
+            { id: 175, label: "1,75×", selected: abs(PlayerState.speed - 1.75) < 0.01 },
+            { id: 200, label: "2×", selected: abs(PlayerState.speed - 2) < 0.01 },
+        ];
+        selected(id) => {
+            PlayerState.set-speed(id / 100);
+            root.open-menu = 0;
+        }
+    }
+
+    // Folgenliste: Staffel wählen, andere Folge starten
+    if root.open-menu == 3: Rectangle {
+        x: parent.width - self.width - 20px;
+        y: 76px;
+        width: min(440px, parent.width - 40px);
+        height: parent.height - 76px - 140px;
+        border-radius: 14px;
+        background: #121319f2;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 20px;
+        drop-shadow-color: #00000090;
+        clip: true;
+
+        // Klicks nicht zum Pause-Bereich durchlassen
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                Text {
+                    text: "Folgen";
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: Icons.close;
+                    size: 34px;
+                    icon-size: 20px;
+                    clicked => { root.open-menu = 0; }
+                }
+            }
+
+            if PlayerState.ep-seasons.length > 1: Flickable {
+                height: 34px;
+                content-width: max(self.width, season-chips.preferred-width);
+                content-height: self.height;
+                season-chips := HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    for season[i] in PlayerState.ep-seasons: Rectangle {
+                        height: 34px;
+                        width: chip-text.preferred-width + 28px;
+                        border-radius: 17px;
+                        background: i == PlayerState.ep-season-index ? Theme.text : (chip-ta.has-hover ? #ffffff24 : #ffffff12);
+                        chip-text := Text {
+                            text: season.name;
+                            color: i == PlayerState.ep-season-index ? Theme.bg : Theme.text;
+                            font-weight: i == PlayerState.ep-season-index ? 700 : 500;
+                        }
+                        chip-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { PlayerState.select-ep-season(i); }
+                        }
+                    }
+                }
+            }
+
+            if PlayerState.ep-loading && PlayerState.ep-items.length == 0: HorizontalLayout {
+                alignment: center;
+                Spinner {
+                    indeterminate: true;
+                    width: 30px;
+                    height: 30px;
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: ep-list.preferred-height;
+                content-width: self.width;
+                ep-list := VerticalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    for ep[i] in PlayerState.ep-items: EpisodeItem {
+                        data: ep;
+                        current: ep.id == PlayerState.ep-current-id;
+                        clicked => {
+                            PlayerState.play-ep(i);
+                            root.open-menu = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Karte „Nächste Folge in …“ (sichtbar statt `if`, damit Klicks ankommen)
+    Rectangle {
+        visible: PlayerState.up-next && PlayerState.error == "" && root.open-menu != 3;
+        x: parent.width - self.width - 36px;
+        y: parent.height - self.height - 170px;
+        width: 430px;
+        height: 118px;
+        border-radius: 12px;
+        background: #121319f0;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000080;
+
+        TouchArea { }
+
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 12px;
+            Rectangle {
+                width: 160px;
+                border-radius: 8px;
+                clip: true;
+                background: Theme.surface-2;
+                if PlayerState.up-next-has-image: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: PlayerState.up-next-image;
+                    image-fit: cover;
+                }
+                Rectangle {
+                    background: #00000060;
+                    Text {
+                        text: PlayerState.up-next-seconds;
+                        color: white;
+                        font-size: 30px;
+                        font-weight: 800;
+                    }
+                }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                alignment: center;
+                Text {
+                    text: "Nächste Folge in " + PlayerState.up-next-seconds + " s";
+                    color: Theme.muted;
+                    font-size: 12px;
+                }
+                Text {
+                    text: PlayerState.up-next-title;
+                    color: Theme.text;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    max-height: 40px;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Rectangle {
+                        height: 30px;
+                        width: now-text.preferred-width + 24px;
+                        border-radius: 15px;
+                        background: now-ta.has-hover ? Theme.accent-hover : Theme.accent;
+                        now-text := Text {
+                            text: "Jetzt abspielen";
+                            color: white;
+                            font-size: 13px;
+                            font-weight: 700;
+                        }
+                        now-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { PlayerState.up-next-play(); }
+                        }
+                    }
+                    Rectangle {
+                        height: 30px;
+                        width: cancel-text.preferred-width + 24px;
+                        border-radius: 15px;
+                        background: cancel-ta.has-hover ? #ffffff30 : #ffffff18;
+                        cancel-text := Text {
+                            text: "Abbrechen";
+                            color: white;
+                            font-size: 13px;
+                        }
+                        cancel-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { PlayerState.up-next-cancel(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Übersicht der Tastenkürzel („?“)
+    if root.open-menu == 4: Rectangle {
+        background: #00000090;
+        TouchArea {
+            clicked => { root.open-menu = 0; }
+        }
+        Rectangle {
+            width: 560px;
+            height: help-list.preferred-height;
+            border-radius: 14px;
+            background: #16171ef8;
+            border-width: 1px;
+            border-color: Theme.border;
+            TouchArea { }
+            help-list := VerticalLayout {
+                padding: 24px;
+                spacing: 8px;
+                Text {
+                    text: "Tastenkürzel";
+                    color: Theme.text;
+                    font-size: 20px;
+                    font-weight: 700;
+                }
+                Rectangle { height: 4px; }
+                ShortcutRow { keys: "Leertaste, K, Klick"; action: "Pause / Weiter"; }
+                ShortcutRow { keys: "← / →"; action: "10 s zurück / 30 s vor"; }
+                ShortcutRow { keys: "Umschalt + ← / →"; action: "60 s zurück / vor"; }
+                ShortcutRow { keys: "Pos1"; action: "Zum Anfang"; }
+                ShortcutRow { keys: "↑ / ↓, Mausrad"; action: "Lauter / Leiser"; }
+                ShortcutRow { keys: "M"; action: "Stumm"; }
+                ShortcutRow { keys: "< / >"; action: "Langsamer / Schneller (= setzt zurück)"; }
+                ShortcutRow { keys: "A"; action: "Nächste Tonspur"; }
+                ShortcutRow { keys: "S"; action: "Nächste Untertitelspur"; }
+                ShortcutRow { keys: "E"; action: "Folgenliste"; }
+                ShortcutRow { keys: "N"; action: "Nächste Folge"; }
+                ShortcutRow { keys: "Enter"; action: "Intro überspringen / nächste Folge starten"; }
+                ShortcutRow { keys: "F, F11, Doppelklick"; action: "Vollbild"; }
+                ShortcutRow { keys: "?, F1"; action: "Diese Übersicht"; }
+                ShortcutRow { keys: "Esc"; action: "Schließen, Vollbild verlassen, Player beenden"; }
+            }
         }
     }
 }

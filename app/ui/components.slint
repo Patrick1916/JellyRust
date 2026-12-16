@@ -145,7 +145,7 @@ export component MediaCard inherits Rectangle {
                 padding: 12px;
                 Icon {
                     x: (parent.width - self.width) / 2;
-                    source: root.data.kind == "Series" || root.data.kind == "Episode" ? Icons.tv : (root.data.kind == "Movie" ? Icons.movie : Icons.folder);
+                    source: root.data.kind == "Series" || root.data.kind == "Episode" || root.data.kind == "SeerrTv" ? Icons.tv : (root.data.kind == "Movie" || root.data.kind == "SeerrMovie" ? Icons.movie : Icons.folder);
                     size: 36px;
                     color: Theme.faint;
                 }
@@ -196,6 +196,23 @@ export component MediaCard inherits Rectangle {
                     width: parent.width * root.data.progress;
                     border-radius: 2px;
                     background: Theme.accent;
+                }
+            }
+
+            if root.data.badge != "": Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 24px;
+                width: badge-text.preferred-width + 18px;
+                border-radius: 12px;
+                background: #000000c0;
+                border-width: 1px;
+                border-color: #ffffff40;
+                badge-text := Text {
+                    text: root.data.badge;
+                    color: white;
+                    font-size: 11px;
+                    font-weight: 700;
                 }
             }
 

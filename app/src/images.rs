@@ -230,7 +230,7 @@ async fn fetch(
         .flatten()
 }
 
-fn decode(bytes: &[u8], height: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+pub fn decode(bytes: &[u8], height: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
     let img = image::load_from_memory(bytes).ok()?;
     let img = if img.height() > height {
         img.thumbnail(u32::MAX, height)
