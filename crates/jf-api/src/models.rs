@@ -244,6 +244,31 @@ impl BaseItemDto {
             .map(|t| (self.id.clone(), "Primary", t.to_owned()))
     }
 
+    /// Vorschaubild im Querformat für „Weiterschauen“ und „Nächste Folgen“:
+    /// das Thumbnail (bei Folgen das der Serie) statt eines Standbilds aus
+    /// dem Video, danach Hintergrundbilder, zuletzt das Hauptbild.
+    pub fn thumb_image(&self) -> Option<(String, &'static str, String)> {
+        if let Some(tag) = self.image_tags.get("Thumb") {
+            return Some((self.id.clone(), "Thumb", tag.clone()));
+        }
+        if let (Some(id), Some(tag)) = (&self.parent_thumb_item_id, &self.parent_thumb_image_tag) {
+            return Some((id.clone(), "Thumb", tag.clone()));
+        }
+        if self.kind != BaseItemKind::Episode
+            && let Some(tag) = self.backdrop_image_tags.first()
+        {
+            return Some((self.id.clone(), "Backdrop", tag.clone()));
+        }
+        if let (Some(id), Some(tags)) = (
+            &self.parent_backdrop_item_id,
+            &self.parent_backdrop_image_tags,
+        ) && let Some(tag) = tags.first()
+        {
+            return Some((id.clone(), "Backdrop", tag.clone()));
+        }
+        self.wide_image()
+    }
+
     /// Hochformat-Poster: eigenes Hauptbild, bei Folgen das der Serie.
     pub fn poster_image(&self) -> Option<(String, &'static str, String)> {
         if self.kind == BaseItemKind::Episode

@@ -12,6 +12,10 @@ use crate::{AppWindow, HomeRow, HomeState, ItemCard, cards, util};
 const RESUME_LIMIT: u32 = 16;
 const NEXT_UP_LIMIT: u32 = 16;
 const LATEST_LIMIT: u32 = 20;
+/// Titel, die im großen Titelbild wechseln.
+const HERO_COUNT: usize = 8;
+/// So lange bleibt ein Titel im Titelbild stehen.
+const HERO_SECONDS: u64 = 12;
 
 use crate::cache::Row as RowData;
 
@@ -39,10 +43,17 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
         .collect();
 
     state.rt.spawn(async move {
-        let (resume, next_up) = tokio::join!(
+        let (resume, next_up, featured) = tokio::join!(
             client.resume_items(RESUME_LIMIT),
-            client.next_up(NEXT_UP_LIMIT)
+            client.next_up(NEXT_UP_LIMIT),
+            client.random_featured(HERO_COUNT as u32)
         );
+        let featured: Vec<BaseItemDto> = featured
+            .map(|r| r.items)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|i| i.backdrop_image().is_some())
+            .collect();
         // "Neu in ..." für alle Bibliotheken gleichzeitig anfragen.
         let mut tasks = tokio::task::JoinSet::new();
         for (pos, (id, name, kind)) in libraries.into_iter().enumerate() {
@@ -120,7 +131,7 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
                 return;
             }
             crate::cache::save(s, &rows);
-            apply(s, ui, generation, rows);
+            apply(s, ui, rows, featured);
         });
     });
 }
@@ -130,8 +141,7 @@ pub fn show_cached(state: &Rc<AppState>, ui: &AppWindow, rows: Vec<RowData>) {
     if rows.is_empty() {
         return;
     }
-    let generation = state.home.borrow().generation;
-    apply(state, ui, generation, rows);
+    apply(state, ui, rows, Vec::new());
 }
 
 fn pick_hero(rows: &[RowData]) -> Option<BaseItemDto> {
@@ -167,9 +177,15 @@ pub fn hero_meta(item: &BaseItemDto) -> String {
     parts.join("  ·  ")
 }
 
-fn apply(state: &Rc<AppState>, ui: &AppWindow, generation: u64, rows: Vec<RowData>) {
+fn apply(state: &Rc<AppState>, ui: &AppWindow, rows: Vec<RowData>, featured: Vec<BaseItemDto>) {
     let h = ui.global::<HomeState>();
-    let hero = pick_hero(&rows);
+    // Zufällige Titel aus allen Bibliotheken; ohne sie (Start aus dem
+    // Zwischenspeicher, Fehler) das Erste mit Hintergrundbild.
+    let heroes = if featured.is_empty() {
+        pick_hero(&rows).into_iter().collect()
+    } else {
+        featured
+    };
     let models: Vec<Rc<VecModel<ItemCard>>> = rows
         .iter()
         .map(|r| {
@@ -192,39 +208,59 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, generation: u64, rows: Vec<RowDat
         h.set_status("Noch nichts zu sehen. Füge in Jellyfin Filme oder Serien hinzu.".into());
     }
 
-    match &hero {
-        Some(item) => {
-            let mut card = cards::card_for(item);
-            if item.kind == BaseItemKind::Episode
-                && let Some(series) = &item.series_name
-            {
-                card.title = series.clone().into();
-            }
-            h.set_hero(card);
-            h.set_hero_meta(hero_meta(item).into());
-            h.set_has_hero(true);
-            crate::trailer::schedule(state, ui, item);
-        }
-        None => {
-            h.set_has_hero(false);
-            crate::trailer::stop(state, ui);
-        }
-    }
-
     {
         let mut home = state.home.borrow_mut();
         home.rows = rows.iter().map(|r| r.items.clone()).collect();
         home.models = models.clone();
-        home.hero = hero.clone();
+        home.heroes = heroes;
+        home.hero_index = 0;
     }
+    h.set_hero_count(state.home.borrow().heroes.len() as i32);
+    show_hero(state, ui, 0);
+    start_hero_timer(state);
 
-    let still_current = move |s: &AppState| s.home.borrow().generation == generation;
     for (row, model) in rows.iter().zip(&models) {
-        cards::load_all_images(state, model, &row.items, row.wide, None);
+        let kind = if row.wide {
+            cards::CardImage::Thumb
+        } else {
+            cards::CardImage::Poster
+        };
+        cards::load_all_images(state, model, &row.items, kind, None);
     }
-    if let Some(item) = hero
-        && let Some(spec) = ImageSpec::backdrop(&item)
+}
+
+/// Zeigt den Titel Nummer `index` im großen Titelbild.
+fn show_hero(state: &Rc<AppState>, ui: &AppWindow, index: usize) {
+    let h = ui.global::<HomeState>();
+    let (hero, generation) = {
+        let mut home = state.home.borrow_mut();
+        home.hero_index = index;
+        home.hero = home.heroes.get(index).cloned();
+        (home.hero.clone(), home.generation)
+    };
+    h.set_hero_index(index as i32);
+    let Some(item) = hero else {
+        h.set_has_hero(false);
+        crate::trailer::stop(state, ui);
+        return;
+    };
+    let mut card = cards::card_for(&item);
+    if item.kind == BaseItemKind::Episode
+        && let Some(series) = &item.series_name
     {
+        card.title = series.clone().into();
+    }
+    h.set_hero(card);
+    h.set_hero_meta(hero_meta(&item).into());
+    h.set_has_hero(true);
+    crate::trailer::schedule(state, ui, &item);
+
+    let item_id = item.id.clone();
+    let still_current = move |s: &AppState| {
+        let home = s.home.borrow();
+        home.generation == generation && home.hero.as_ref().is_some_and(|h| h.id == item_id)
+    };
+    if let Some(spec) = ImageSpec::backdrop(&item) {
         if !images::is_cached(state, &spec)
             && let Some(blur) = images::placeholder(&item, &spec)
         {
@@ -273,4 +309,48 @@ pub fn play_hero(state: &Rc<AppState>, ui: &AppWindow) {
     if let Some(item) = hero {
         crate::nav::play_item(state, ui, &item);
     }
+}
+
+/// Blättert im Titelbild vor (`+1`) oder zurück (`-1`).
+pub fn step_hero(state: &Rc<AppState>, ui: &AppWindow, delta: i32) {
+    let (count, index) = {
+        let home = state.home.borrow();
+        (home.heroes.len(), home.hero_index)
+    };
+    if count < 2 {
+        return;
+    }
+    let next = (index as i64 + delta as i64).rem_euclid(count as i64) as usize;
+    show_hero(state, ui, next);
+    // Nach einem Klick wieder die volle Zeit stehen lassen.
+    start_hero_timer(state);
+}
+
+/// Wechselt das Titelbild regelmäßig, solange die Startseite offen ist und
+/// kein Trailer läuft.
+fn start_hero_timer(state: &Rc<AppState>) {
+    if state.home.borrow().heroes.len() < 2 {
+        state.hero_timer.stop();
+        return;
+    }
+    state.hero_timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_secs(HERO_SECONDS),
+        || {
+            let s = crate::state::state();
+            let Some(ui) = s.ui.upgrade() else { return };
+            let on_home = ui.get_page() == crate::Page::Main
+                && s.current_route() == Some(crate::state::Route::Home)
+                && s.playback.borrow().is_none();
+            if on_home && !crate::trailer::active(&s) {
+                let (count, index) = {
+                    let home = s.home.borrow();
+                    (home.heroes.len(), home.hero_index)
+                };
+                if count > 1 {
+                    show_hero(&s, &ui, (index + 1) % count);
+                }
+            }
+        },
+    );
 }

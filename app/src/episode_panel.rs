@@ -131,7 +131,7 @@ pub fn select_season(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
             };
             let model = s.episode_panel_model.clone();
             model.set_vec(episodes.iter().map(cards::episode_card).collect::<Vec<_>>());
-            cards::load_all_images(s, &model, &episodes, true, None);
+            cards::load_all_images(s, &model, &episodes, cards::CardImage::Wide, None);
             s.episode_panel.borrow_mut().episodes = episodes;
         });
     });

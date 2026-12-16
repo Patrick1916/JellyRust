@@ -15,6 +15,7 @@ mod lists;
 mod nav;
 mod people;
 mod playback;
+mod scroll;
 mod search;
 mod seerr_ui;
 mod session;
@@ -99,6 +100,7 @@ fn main() -> anyhow::Result<()> {
     let paths = Paths::new()?;
     let config = Config::load(&paths);
     let ui = AppWindow::new()?;
+    scroll::install(&ui);
 
     // mpv-Ereignisse kommen aus einem eigenen Thread; Positionsänderungen werden
     // gedrosselt, damit die Oberfläche nicht bei jedem Videobild neu rechnet.
@@ -283,6 +285,9 @@ fn wire_callbacks(ui: &AppWindow) {
     );
     on!(HomeState, on_open_hero, |s, ui| home::open_hero(&s, &ui));
     on!(HomeState, on_play_hero, |s, ui| home::play_hero(&s, &ui));
+    on!(HomeState, on_hero_step, |s, ui, delta| home::step_hero(
+        &s, &ui, delta
+    ));
     on!(HomeState, on_reload, |s, ui| home::load(&s, &ui));
 
     on!(LibraryState, on_open_item, |s, ui, index| {

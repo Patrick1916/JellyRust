@@ -65,16 +65,40 @@ pub fn restore(state: &Rc<AppState>, ui: &AppWindow) {
 
     enter_main(state, ui, client.clone());
 
-    // Token im Hintergrund prüfen; abgelaufene Sitzungen führen zur Anmeldung.
+    // Token im Hintergrund prüfen; abgelaufene Sitzungen führen zur
+    // Anmeldung. Nebenbei das Profilbild laden.
     state.rt.spawn(async move {
-        if let Err(Error::Unauthorized) = client.current_user().await {
-            run_ui(|s, ui| {
+        match client.current_user().await {
+            Err(Error::Unauthorized) => run_ui(|s, ui| {
                 forget_session(s, ui);
                 ui.global::<LoginState>()
                     .set_error("Die Sitzung ist abgelaufen. Bitte neu anmelden.".into());
                 ui.set_page(Page::Login);
-            });
+            }),
+            Ok(user) => load_avatar(&client, user).await,
+            Err(_) => {}
         }
+    });
+}
+
+/// Lädt das Profilbild des Benutzers in die Seitenleiste.
+async fn load_avatar(client: &Client, user: jf_api::models::UserDto) {
+    let Some(tag) = user.primary_image_tag else {
+        return;
+    };
+    let url = client.user_image_url(&user.id, &tag, 96);
+    let Ok(bytes) = client.fetch_image(url).await else {
+        return;
+    };
+    let Ok(Some(pixels)) =
+        tokio::task::spawn_blocking(move || crate::images::decode(&bytes, 96)).await
+    else {
+        return;
+    };
+    run_ui(move |_, ui| {
+        let nav = ui.global::<NavState>();
+        nav.set_user_image(slint::Image::from_rgba8(pixels));
+        nav.set_has_user_image(true);
     });
 }
 
@@ -96,6 +120,15 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     crate::seerr_ui::restore(state, ui);
     crate::syncplay::start(state);
     nav::load_libraries(state, ui);
+}
+
+/// Nach einer frischen Anmeldung: Profilbild laden.
+fn load_avatar_after_login(state: &Rc<AppState>, client: Client) {
+    state.rt.spawn(async move {
+        if let Ok(user) = client.current_user().await {
+            load_avatar(&client, user).await;
+        }
+    });
 }
 
 /// Gemeinsamer Abschluss beider Anmeldewege.
@@ -123,6 +156,7 @@ fn finish_login(
         info.server_name,
         info.version
     );
+    load_avatar_after_login(state, client.clone());
     enter_main(state, ui, client);
 }
 

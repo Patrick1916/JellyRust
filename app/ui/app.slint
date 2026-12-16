@@ -534,11 +534,18 @@ component Sidebar inherits Rectangle {
                 height: 34px;
                 border-radius: 17px;
                 background: Theme.accent;
+                clip: true;
                 Text {
                     text: NavState.user-initial;
                     color: white;
                     font-size: 15px;
                     font-weight: 700;
+                }
+                if NavState.has-user-image: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: NavState.user-image;
+                    image-fit: cover;
                 }
             }
             VerticalLayout {

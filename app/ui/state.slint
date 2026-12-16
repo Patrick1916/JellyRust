@@ -89,6 +89,8 @@ export global NavState {
     in property <bool> can-go-back;
     in property <string> user-name;
     in property <string> user-initial;
+    in property <image> user-image;
+    in property <bool> has-user-image;
     in property <string> server-name;
     callback show-home();
     callback show-search();
@@ -110,6 +112,10 @@ export global HomeState {
     in property <ItemCard> hero;
     in property <image> hero-backdrop;
     in property <string> hero-meta;
+    // Mehrere Titel im Titelbild: Anzahl und der gerade gezeigte
+    in property <int> hero-count;
+    in property <int> hero-index;
+    callback hero-step(int);
     // Trailer im Hintergrund des Titelbilds
     in property <bool> trailer-visible;
     in property <bool> trailer-muted: true;

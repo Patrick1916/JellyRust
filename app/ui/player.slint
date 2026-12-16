@@ -585,7 +585,7 @@ export component PlayerPage inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
 
                 // Tempo: zeigt „1,5×“, sonst ein schlichtes „1×“
-                Rectangle {
+                speed-btn := Rectangle {
                     y: (parent.height - 36px) / 2;
                     height: 36px;
                     width: speed-label.preferred-width + 20px;
@@ -618,7 +618,7 @@ export component PlayerPage inherits Rectangle {
                     }
                 }
 
-                IconButton {
+                audio-btn := IconButton {
                     y: (parent.height - self.height) / 2;
                     icon: Icons.audio;
                     size: 46px;
@@ -626,7 +626,7 @@ export component PlayerPage inherits Rectangle {
                     active: root.open-menu == 1;
                     clicked => { root.open-menu = root.open-menu == 1 ? 0 : 1; }
                 }
-                IconButton {
+                sub-btn := IconButton {
                     y: (parent.height - self.height) / 2;
                     icon: Icons.subtitles;
                     size: 46px;
@@ -763,8 +763,9 @@ export component PlayerPage inherits Rectangle {
     }
 
     if root.open-menu == 1: TrackMenu {
-        x: parent.width - self.width - 28px;
-        y: parent.height - self.height - 140px;
+        // Direkt über dem Knopf, aber nicht über den Rand hinaus
+        x: clamp(audio-btn.absolute-position.x - root.absolute-position.x + audio-btn.width / 2 - self.width / 2, 16px, parent.width - self.width - 16px);
+        y: audio-btn.absolute-position.y - root.absolute-position.y - self.height - 12px;
         title: "TONSPUR";
         tracks: PlayerState.audio-tracks;
         selected(id) => {
@@ -774,8 +775,9 @@ export component PlayerPage inherits Rectangle {
     }
 
     if root.open-menu == 2: TrackMenu {
-        x: parent.width - self.width - 28px;
-        y: parent.height - self.height - 140px;
+        // Direkt über dem Knopf, aber nicht über den Rand hinaus
+        x: clamp(sub-btn.absolute-position.x - root.absolute-position.x + sub-btn.width / 2 - self.width / 2, 16px, parent.width - self.width - 16px);
+        y: sub-btn.absolute-position.y - root.absolute-position.y - self.height - 12px;
         title: "UNTERTITEL";
         offer-off: true;
         off-selected: PlayerState.subtitles-off;
@@ -787,8 +789,9 @@ export component PlayerPage inherits Rectangle {
     }
 
     if root.open-menu == 5: TrackMenu {
-        x: parent.width - self.width - 28px;
-        y: parent.height - self.height - 140px;
+        // Direkt über dem Knopf, aber nicht über den Rand hinaus
+        x: clamp(speed-btn.absolute-position.x - root.absolute-position.x + speed-btn.width / 2 - self.width / 2, 16px, parent.width - self.width - 16px);
+        y: speed-btn.absolute-position.y - root.absolute-position.y - self.height - 12px;
         width: 200px;
         title: "TEMPO";
         tracks: [

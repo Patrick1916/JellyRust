@@ -451,6 +451,24 @@ impl Client {
         Self::json(req).await
     }
 
+    /// Zufällige Filme und Serien mit Hintergrundbild aus allen Bibliotheken
+    /// (für das große Titelbild der Startseite).
+    pub async fn random_featured(&self, limit: u32) -> Result<ItemsResult> {
+        let q = ItemsQuery {
+            recursive: true,
+            include_item_types: vec![
+                crate::models::BaseItemKind::Movie,
+                crate::models::BaseItemKind::Series,
+            ],
+            sort_by: vec!["Random".into()],
+            image_types: vec!["Backdrop".into()],
+            limit: Some(limit),
+            fields: vec!["Overview".into(), "Genres".into()],
+            ..Default::default()
+        };
+        self.items(&q).await
+    }
+
     /// Eigene Wiedergabelisten des Benutzers, nach Name sortiert.
     pub async fn playlists(&self) -> Result<ItemsResult> {
         let q = ItemsQuery {
@@ -721,6 +739,17 @@ impl Client {
                 q.append_pair("tag", tag);
             }
         }
+        url
+    }
+
+    /// Profilbild eines Benutzers (`GET /UserImage`).
+    pub fn user_image_url(&self, user_id: &str, tag: &str, max_height: u32) -> Url {
+        let mut url = self.endpoint(&["UserImage"]);
+        url.query_pairs_mut()
+            .append_pair("userId", user_id)
+            .append_pair("tag", tag)
+            .append_pair("fillHeight", &max_height.to_string())
+            .append_pair("quality", "90");
         url
     }
 

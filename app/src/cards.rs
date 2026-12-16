@@ -135,16 +135,32 @@ pub fn show_placeholder(
     }
 }
 
+/// Welches Bild eine Karte zeigt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardImage {
+    /// Hochformat-Poster.
+    Poster,
+    /// Querformat, bei Folgen ihr eigenes Bild (Folgenlisten).
+    Wide,
+    /// Querformat-Thumbnail, bei Folgen das der Serie (Startseite).
+    Thumb,
+}
+
 /// Lädt die Bilder aller Karten eines kleinen Modells (Zeilen, Suche, Folgen).
 pub fn load_all_images(
     state: &Rc<AppState>,
     model: &Rc<VecModel<ItemCard>>,
     items: &[BaseItemDto],
-    wide: bool,
+    kind: CardImage,
     still_wanted: Option<StillWanted>,
 ) {
     for (index, item) in items.iter().enumerate() {
-        let Some(spec) = ImageSpec::card(item, wide) else {
+        let spec = match kind {
+            CardImage::Poster => ImageSpec::poster(item),
+            CardImage::Wide => ImageSpec::wide(item),
+            CardImage::Thumb => ImageSpec::thumb(item),
+        };
+        let Some(spec) = spec else {
             continue;
         };
         show_placeholder(state, model, index, item, &spec);

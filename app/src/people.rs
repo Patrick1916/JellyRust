@@ -364,7 +364,7 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, id: &str, fresh: bool) {
             st.person_model
                 .set_vec(items.iter().map(cards::card_for).collect::<Vec<_>>());
             let model = st.person_model.clone();
-            cards::load_all_images(st, &model, &items, false, None);
+            cards::load_all_images(st, &model, &items, cards::CardImage::Poster, None);
             {
                 let mut p = st.person.borrow_mut();
                 p.person = Some(person.clone());

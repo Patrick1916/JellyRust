@@ -32,6 +32,8 @@ pub struct ItemsQuery {
     pub years: Vec<i32>,
     /// Mindestbewertung (Community-Bewertung, 0–10).
     pub min_community_rating: Option<f64>,
+    /// Nur Einträge mit diesen Bildarten, z. B. `Backdrop`.
+    pub image_types: Vec<String>,
 }
 
 impl ItemsQuery {
@@ -97,6 +99,9 @@ impl ItemsQuery {
         if !self.years.is_empty() {
             let years: Vec<String> = self.years.iter().map(|y| y.to_string()).collect();
             q.push(("years", years.join(",")));
+        }
+        if !self.image_types.is_empty() {
+            q.push(("imageTypes", self.image_types.join(",")));
         }
         if let Some(r) = self.min_community_rating {
             q.push(("minCommunityRating", r.to_string()));

@@ -116,6 +116,7 @@ pub fn clear(state: &Rc<AppState>, ui: &AppWindow) {
     let nav = ui.global::<NavState>();
     nav.set_libraries(ModelRc::new(VecModel::from(Vec::<LibraryEntry>::new())));
     nav.set_selected_library(-1);
+    nav.set_has_user_image(false);
     nav.set_view(MainView::Home);
     home::clear_ui(ui);
 }
