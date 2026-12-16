@@ -87,6 +87,10 @@ export global HomeState {
     in property <ItemCard> hero;
     in property <image> hero-backdrop;
     in property <string> hero-meta;
+    // Trailer im Hintergrund des Titelbilds
+    in property <bool> trailer-visible;
+    in property <bool> trailer-muted: true;
+    callback toggle-trailer-sound();
     callback open-item(int /* row */, int /* index */);
     callback play-item(int /* row */, int /* index */);
     callback open-hero();
@@ -179,9 +183,51 @@ export global SettingsState {
     in property <bool> seerr-need-password;
     in property <string> version;
     in property <string> log-path;
+    in-out property <bool> discord-enabled: true;
+    callback discord-toggled();
+    // Updates
+    in property <bool> update-available;
+    in property <bool> update-can-install;
+    in property <string> update-version;
+    in property <string> update-status;
+    in property <bool> update-busy;
+    in property <float> update-progress;
+    in-out property <bool> update-auto: true;
+    callback update-check();
+    callback update-install();
+    callback update-auto-toggled();
+    callback update-open-page();
     callback seerr-connect();
     callback seerr-connect-password();
     callback seerr-disconnect();
+}
+
+// Gemeinsam schauen (SyncPlay)
+export struct SyncGroup {
+    name: string,
+    info: string,
+}
+
+export global SyncPlayState {
+    in-out property <bool> open;
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> in-group;
+    in property <string> group-name;
+    in property <string> members;
+    in property <string> group-state;
+    in property <[SyncGroup]> groups;
+    callback show();
+    callback close();
+    callback create();
+    callback join(int);
+    callback leave();
+    callback refresh();
+}
+
+// Video als Bild (Mini-Player, Trailer)
+export global VideoState {
+    in property <image> frame;
 }
 
 // Player
@@ -251,4 +297,8 @@ export global PlayerState {
     callback play-ep(int);
     callback close();
     callback activity();
+    // Mini-Player: Video klein in der Ecke, während man weiter stöbert
+    in property <bool> mini;
+    callback minimize();
+    callback expand();
 }

@@ -149,6 +149,8 @@ pub struct AppState {
     pub playback: RefCell<Option<PlaybackSession>>,
     /// Ob mpv gerade ins Fenster zeichnen soll.
     pub video_active: Rc<Cell<bool>>,
+    /// Größe der Video-Textur (Mini-Player, Trailer), `None` = aus.
+    pub video_texture: Rc<Cell<Option<(u32, u32)>>>,
     pub hide_controls_timer: slint::Timer,
     pub progress_timer: slint::Timer,
 
@@ -161,6 +163,17 @@ pub struct AppState {
     /// Gemerkte Ton- und Untertitelspuren je Serie.
     pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
 
+    /// Gemeinsam schauen.
+    pub syncplay: RefCell<crate::syncplay::SyncState>,
+    pub update: RefCell<crate::update::UpdateState>,
+    /// Startposition für die nächste Wiedergabe (SyncPlay), in Sekunden.
+    pub sync_start: Cell<Option<f64>>,
+    /// Discord-Status.
+    pub discord: crate::discord::Discord,
+    /// Trailer im Titelbild der Startseite.
+    pub trailer: RefCell<Option<crate::trailer::Trailer>>,
+    pub trailer_timer: slint::Timer,
+    pub trailer_seen: RefCell<std::collections::HashSet<String>>,
     /// Vorbereitete nächste Folge.
     pub prefetched: RefCell<Option<crate::playback::Prepared>>,
     pub prefetch_timer: slint::Timer,
@@ -200,14 +213,23 @@ impl AppState {
         ui: &AppWindow,
         player: Option<Player>,
         video_active: Rc<Cell<bool>>,
+        video_texture: Rc<Cell<Option<(u32, u32)>>>,
     ) -> Rc<AppState> {
         let paths_for_prefs = paths.clone();
+        let discord_enabled = config.discord_presence.unwrap_or(true);
         let state = Rc::new(AppState {
             rt,
             tokens: TokenStore::new(&paths),
             seerr_tokens: TokenStore::seerr(&paths),
             seerr: RefCell::new(None),
             prefetched: RefCell::new(None),
+            syncplay: Default::default(),
+            update: Default::default(),
+            sync_start: Cell::new(None),
+            discord: crate::discord::Discord::start(discord_enabled),
+            trailer: RefCell::new(None),
+            trailer_timer: Default::default(),
+            trailer_seen: Default::default(),
             prefetch_timer: Default::default(),
             seerr_model: Rc::new(VecModel::default()),
             paths,
@@ -230,6 +252,7 @@ impl AppState {
             player,
             playback: RefCell::new(None),
             video_active,
+            video_texture,
             hide_controls_timer: Default::default(),
             progress_timer: Default::default(),
             quick_connect: RefCell::new(None),

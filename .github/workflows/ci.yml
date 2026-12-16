@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Auf main für das Release; alle anderen Zweige laufen über ihren Pull Request
+  # (sonst liefe jeder Push doppelt).
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -57,17 +59,89 @@ jobs:
       - name: Smoke-Test (Fenster, OpenGL, mpv)
         run: ./scripts/smoke-test.sh target/release/jellyrust
 
-      - name: Paket
+      - name: Version bestimmen
+        run: echo "VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)" >> "$GITHUB_ENV"
+
+      - name: Paket (Tarball)
         run: |
           mkdir -p dist/jellyrust-linux-x86_64
           cp target/release/jellyrust LICENSE README.md CHANGELOG.md dist/jellyrust-linux-x86_64/
           cp assets/jellyrust.png packaging/linux/io.github.patrick1916.JellyRust.desktop dist/jellyrust-linux-x86_64/
+          curl -fsSL --retry 3 -o dist/jellyrust-linux-x86_64/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
+          chmod +x dist/jellyrust-linux-x86_64/yt-dlp
           tar -C dist -czf dist/jellyrust-linux-x86_64.tar.gz jellyrust-linux-x86_64
+
+      - name: Paket (AppImage)
+        run: |
+          sudo apt-get install -y --no-install-recommends file
+          ./scripts/build-appimage.sh "$VERSION" target/release/jellyrust dist
+          mv "dist/jellyrust-$VERSION-linux-x86_64.AppImage" dist/jellyrust-linux-x86_64.AppImage
+
+      - name: AppImage startet
+        run: ./scripts/smoke-test.sh dist/jellyrust-linux-x86_64.AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
 
       - uses: actions/upload-artifact@v4
         with:
           name: jellyrust-linux-x86_64
-          path: dist/jellyrust-linux-x86_64.tar.gz
+          path: |
+            dist/jellyrust-linux-x86_64.tar.gz
+            dist/jellyrust-linux-x86_64.AppImage
+
+      # Für den Flatpak-Job: nur das Programm.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-linux-binary
+          path: target/release/jellyrust
+          retention-days: 3
+
+  flatpak:
+    name: Linux (Flatpak)
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: jellyrust-linux-binary
+          path: packaging/flatpak/bin
+
+      - name: Werkzeuge
+        run: |
+          chmod +x packaging/flatpak/bin/jellyrust
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      # Bereits gebaute Module (libmpv usw.) wiederverwenden.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}
+          restore-keys: |
+            flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}-
+            flatpak-builder-
+
+      - name: Flatpak bauen
+        run: |
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse \
+            --force-clean --repo=repo build packaging/flatpak/io.github.patrick1916.JellyRust.yml
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo jellyrust-linux-x86_64.flatpak io.github.patrick1916.JellyRust
+
+      # Auch nach einem Fehler sichern, damit fertige Module beim nächsten Mal bleiben.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-linux-x86_64-flatpak
+          path: jellyrust-linux-x86_64.flatpak
 
   windows:
     name: Windows (Build, Tests)
@@ -93,24 +167,51 @@ jobs:
       - name: Release-Build
         run: cargo build --release -p jellyrust
 
-      - name: Paket
+      - name: Paket (ZIP)
         run: |
           $out = "dist/jellyrust-windows-x86_64"
           New-Item -ItemType Directory -Force $out | Out-Null
-          Copy-Item target/release/jellyrust.exe, third_party/mpv/libmpv-2.dll, LICENSE, README.md, CHANGELOG.md $out
+          Copy-Item target/release/jellyrust.exe, third_party/mpv/libmpv-2.dll, assets/jellyrust.ico, LICENSE, README.md, CHANGELOG.md $out
+          Invoke-WebRequest -Uri https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile "$out/yt-dlp.exe"
           Compress-Archive -Path "$out/*" -DestinationPath "dist/jellyrust-windows-x86_64.zip"
+
+      - name: Paket (MSI)
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          dotnet tool install --global wix --version 5.0.2
+          wix build packaging/windows/jellyrust.wxs -arch x64 -d "Version=$version" -d "SourceDir=dist/jellyrust-windows-x86_64" -o dist/jellyrust-windows-x86_64.msi
+          if ($LASTEXITCODE -ne 0) { throw "wix build fehlgeschlagen" }
+
+      - name: MSI testen (installieren, prüfen, entfernen)
+        run: |
+          $msi = (Resolve-Path dist/jellyrust-windows-x86_64.msi).Path
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v msi.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi.log -Tail 60; throw "MSI-Installation fehlgeschlagen ($($p.ExitCode))" }
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\JellyRust"
+          foreach ($f in "jellyrust.exe", "libmpv-2.dll", "yt-dlp.exe") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f fehlt nach der Installation" }
+          }
+          $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "JellyRust.lnk"
+          if (-not (Test-Path $lnk)) { throw "Startmenü-Verknüpfung fehlt" }
+          Write-Host "Installiert nach $dir"
+          $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Deinstallation fehlgeschlagen ($($p.ExitCode))" }
+          if (Test-Path (Join-Path $dir "jellyrust.exe")) { throw "Dateien nach der Deinstallation noch da" }
+          Write-Host "Installation und Deinstallation in Ordnung"
 
       - uses: actions/upload-artifact@v4
         with:
           name: jellyrust-windows-x86_64
-          path: dist/jellyrust-windows-x86_64.zip
+          path: |
+            dist/jellyrust-windows-x86_64.zip
+            dist/jellyrust-windows-x86_64.msi
 
   # Neue Version auf main: GitHub-Release mit beiden Paketen anlegen.
   # Die Version kommt aus Cargo.toml, die Notizen aus CHANGELOG.md.
   # Gibt es das Tag schon, passiert nichts (z. B. bei Doku-Änderungen).
   release:
     name: Release veröffentlichen
-    needs: [linux, windows]
+    needs: [linux, windows, flatpak]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -136,6 +237,7 @@ jobs:
         if: steps.version.outputs.exists == 'false'
         with:
           path: artifacts
+          pattern: jellyrust-*-x86_64*
           merge-multiple: true
 
       - name: Release anlegen
@@ -144,7 +246,10 @@ jobs:
           v="${{ steps.version.outputs.version }}"
           mkdir -p release
           cp artifacts/jellyrust-linux-x86_64.tar.gz "release/jellyrust-$v-linux-x86_64.tar.gz"
+          cp artifacts/jellyrust-linux-x86_64.AppImage "release/jellyrust-$v-linux-x86_64.AppImage"
+          cp artifacts/jellyrust-linux-x86_64.flatpak "release/jellyrust-$v-linux-x86_64.flatpak"
           cp artifacts/jellyrust-windows-x86_64.zip "release/jellyrust-$v-windows-x86_64.zip"
+          cp artifacts/jellyrust-windows-x86_64.msi "release/jellyrust-$v-windows-x86_64.msi"
           (cd release && sha256sum * > SHA256SUMS.txt)
           ./scripts/release-notes.sh "$v" > notes.md
           gh release create "v$v" release/* \

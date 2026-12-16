@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Windows-Installer (MSI) für JellyRust, gebaut mit WiX Toolset 5:
+
+    wix build packaging/windows/jellyrust.wxs -arch x64 -d Version=0.5.0 -d SourceDir=dist/jellyrust-windows-x86_64 -o jellyrust.msi
+
+  Installiert pro Benutzer (ohne Administratorrechte) nach
+  %LOCALAPPDATA%\Programs\JellyRust, legt Startmenü- und Desktop-Verknüpfung
+  an. Die App erkennt an diesem Ordner, dass Updates per MSI kommen.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="JellyRust"
+           Manufacturer="JellyRust"
+           Version="$(Version)"
+           UpgradeCode="8E62D10F-444E-4253-97C6-C82B7260C06F"
+           Scope="perUser"
+           Language="1031"
+           Compressed="yes">
+    <SummaryInformation Description="JellyRust – Jellyfin-Player" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Eine neuere Version von JellyRust ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="JellyRustIcon" SourceFile="$(SourceDir)\jellyrust.ico" />
+    <Property Id="ARPPRODUCTICON" Value="JellyRustIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Patrick1916/JellyRust" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="JellyRust" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="MainFiles" Guid="3C1F4D52-7B0E-4A8B-9C47-2E61A0D5B901">
+        <RegistryValue Root="HKCU" Key="Software\JellyRust" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <File Id="JellyRustExe" Source="$(SourceDir)\jellyrust.exe" />
+        <File Source="$(SourceDir)\libmpv-2.dll" />
+        <File Source="$(SourceDir)\yt-dlp.exe" />
+        <File Source="$(SourceDir)\jellyrust.ico" />
+        <File Source="$(SourceDir)\LICENSE" />
+        <File Source="$(SourceDir)\README.md" />
+        <File Source="$(SourceDir)\CHANGELOG.md" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="9D2A6B13-58E4-4F0C-A1B7-63C4E8F2D017">
+        <Shortcut Id="StartMenuJellyRust" Name="JellyRust" Description="Jellyfin-Player"
+                  Target="[INSTALLFOLDER]jellyrust.exe" WorkingDirectory="INSTALLFOLDER"
+                  Icon="JellyRustIcon" />
+        <RegistryValue Root="HKCU" Key="Software\JellyRust" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="B47E0C29-1F6A-4D83-8E52-90A3C7D6E148">
+        <Shortcut Id="DesktopJellyRust" Name="JellyRust" Description="Jellyfin-Player"
+                  Target="[INSTALLFOLDER]jellyrust.exe" WorkingDirectory="INSTALLFOLDER"
+                  Icon="JellyRustIcon" />
+        <RegistryValue Root="HKCU" Key="Software\JellyRust" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="JellyRust" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Package>
+</Wix>

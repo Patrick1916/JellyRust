@@ -8,6 +8,39 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.6.0] – 2026-12-16
+
+Meilenstein 4, Rest: Mini-Player, Trailer, Discord, gemeinsam schauen,
+Installer und automatische Updates.
+
+### Neu
+- Installer und Pakete: Windows-Installer (MSI, ohne Administratorrechte, mit
+  Startmenü- und Desktop-Verknüpfung) und portables ZIP; für Linux AppImage
+  (bringt libmpv mit), Flatpak und wie bisher das Tarball. yt-dlp für
+  YouTube-Trailer liegt allen Paketen bei.
+- Automatische Updates: Die App sucht beim Start und alle sechs Stunden nach
+  einer neuen Version und zeigt dann „Update verfügbar“ in der Seitenleiste.
+  „Jetzt aktualisieren“ unter *Einstellungen → Updates* lädt das passende
+  Paket, prüft die Prüfsumme und startet die neue Version. Abschaltbar.
+- Gemeinsam schauen (Jellyfin SyncPlay): „Gemeinsam schauen“ in der
+  Seitenleiste oder der Knopf in der Steuerleiste öffnet die Gruppen. Neue
+  Gruppe anlegen (läuft gerade etwas, kommen die anderen direkt mit) oder
+  einer offenen Gruppe beitreten. Start, Pause, Spulen und die nächste Folge
+  gelten dann für alle, auch für Mitglieder in der Weboberfläche oder der
+  Handy-App. Die Uhrzeit wird mit dem Server abgeglichen.
+- Discord-Status: Läuft Discord auf dem Rechner, zeigt es „Schaut …“ mit
+  Titel bzw. Serie und Folge samt Restzeit (bei Pause „pausiert“). Der
+  Programmname taucht nicht auf. Abschaltbar unter *Einstellungen*.
+- Trailer auf der Startseite: Ein paar Sekunden nach dem Öffnen läuft der
+  Trailer des großen Titelbilds stumm im Hintergrund (Ton per Knopf rechts
+  unten). Quellen: Trailer-Dateien auf dem Server (z. B. `*-trailer.mkv`
+  oder das Plugin „Trailers“) und YouTube-Trailer aus den Metadaten, wenn
+  yt-dlp installiert ist. Jeder Trailer läuft pro Sitzung einmal.
+- Mini-Player: Knopf in der Steuerleiste (oder Taste `I`) verkleinert das
+  Video in die untere rechte Ecke. Man kann weiter stöbern, das Video läuft
+  weiter. Beim Zeigen: Pause, zurück ins große Fenster, schließen. Ein Klick
+  aufs Video holt es wieder groß. Die nächste Folge startet im Mini-Player.
+
 ## [0.5.0] – 2026-12-16
 
 Meilenstein 4, Teile 1 und 2: Player und Seerr.

@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 4, Teil 1** (Version 0.5.0). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 4 komplett** (Version 0.6.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -15,7 +15,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
 - **Anmeldung** mit Benutzername und Passwort oder per **Quick Connect** (Code in der
   Jellyfin-Weboberfläche bestätigen); die Sitzung bleibt gespeichert (Token im Schlüsselbund)
-- **Startseite** mit großem Titelbild und den Reihen „Weiterschauen“, „Nächste Folgen“ und
+- **Startseite** mit großem Titelbild (mit Trailer im Hintergrund, wenn einer da ist) und den Reihen „Weiterschauen“, „Nächste Folgen“ und
   „Neu in …“ für jede Bibliothek
   - erscheint beim Start sofort aus dem Zwischenspeicher und wird danach im Hintergrund
     aktualisiert (auch wenn der Server gerade nicht erreichbar ist)
@@ -29,6 +29,8 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
+- **Gemeinsam schauen** (Jellyfin SyncPlay): Gruppen anlegen oder beitreten, Pause und Spulen gelten für alle
+- **Discord-Status** (abschaltbar): zeigt Titel bzw. Serie und Folge, ohne Programmnamen
 - **Seerr-Anbindung** (optional, unter *Einstellungen*): Die Suche zeigt auch Filme und
   Serien, die noch fehlen, gekennzeichnet („Fehlt“, „Angefragt“ …), und fragt sie mit
   einem Klick bei Seerr an. Angemeldet wird mit dem Jellyfin-Benutzer (Quick Connect
@@ -36,6 +38,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
   - Folgenliste im Player (Staffel wechseln, andere Folge starten)
+  - **Mini-Player:** Video läuft klein in der Ecke weiter, während man stöbert (Taste `I`)
   - „Endet um …“-Uhrzeit, Geschwindigkeit 0,25× bis 2×
   - Countdown „Nächste Folge in …“ beim Abspann
   - Ton- und Untertitelspur werden pro Serie gemerkt
@@ -54,6 +57,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 |---|---|
 | ![Folgenliste](docs/screenshots/folgenliste.png) | ![Seerr in der Suche](docs/screenshots/seerr-suche.png) |
 
+| Mini-Player | |
+|---|---|
+| ![Mini-Player](docs/screenshots/mini-player.png) | |
+
 | Intro überspringen | Vorschau beim Spulen |
 |---|---|
 | ![Intro überspringen](docs/screenshots/intro-ueberspringen.png) | ![Spul-Vorschau](docs/screenshots/spul-vorschau.png) |
@@ -71,6 +78,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | `s` bzw. `j` | Nächste Untertitelspur |
 | `n` | Nächste Folge |
 | `e` | Folgenliste |
+| `i` | Mini-Player (weiter stöbern) |
 | `<` / `>`, `=` | Langsamer / Schneller, normal |
 | Pos1 | Zum Anfang |
 | `?`, F1 | Übersicht der Tastenkürzel |
@@ -80,14 +88,27 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
 ## Installation
 
-Fertige Builds gibt es unter [Releases](../../releases) (Windows: ZIP mit `jellyrust.exe`
-und `libmpv-2.dll`; Linux: `jellyrust` als tar.gz). Jede neue Version auf `main` wird
-automatisch gebaut und dort veröffentlicht; was sich geändert hat, steht im
-[CHANGELOG](CHANGELOG.md). Builds einzelner Zwischenstände liegen als Artefakte bei den
-[GitHub Actions](../../actions). Installer (MSI) und Flatpak/AppImage folgen in einem
-späteren Meilenstein.
+Alle Pakete gibt es unter [Releases](../../releases). Was sich geändert hat, steht im
+[CHANGELOG](CHANGELOG.md).
 
-Unter Linux wird libmpv vom System benötigt, z. B.:
+| System | Paket | Hinweis |
+|---|---|---|
+| Windows | `…-windows-x86_64.msi` | Installer, ohne Administratorrechte. Startmenü und Desktop-Verknüpfung |
+| Windows | `…-windows-x86_64.zip` | Portabel: entpacken, `jellyrust.exe` starten |
+| Linux | `…-linux-x86_64.AppImage` | Ausführbar machen (`chmod +x`), starten. Bringt libmpv mit |
+| Linux | `…-linux-x86_64.flatpak` | `flatpak install --user jellyrust-…-linux-x86_64.flatpak` |
+| Linux | `…-linux-x86_64.tar.gz` | Nur das Programm, braucht libmpv vom System (siehe unten) |
+
+**Updates:** JellyRust sucht beim Start und danach alle sechs Stunden nach einer neuen
+Version. Ist eine da, erscheint unten in der Seitenleiste „Update verfügbar“; unter
+*Einstellungen → Updates* lädt „Jetzt aktualisieren“ das passende Paket, prüft es gegen
+`SHA256SUMS.txt` und startet die neue Version. Das klappt mit allen Paketen oben; die
+automatische Suche lässt sich dort abschalten.
+
+YouTube-Trailer auf der Startseite brauchen yt-dlp. Es liegt allen Paketen bei (unter
+Linux braucht es Python 3, das fast jede Distribution mitbringt).
+
+Für das Tarball wird libmpv vom System benötigt, z. B.:
 
 ```sh
 sudo apt install libmpv2        # Debian/Ubuntu
@@ -122,6 +143,10 @@ target\release\jellyrust.exe
   bearbeiten* muss bei *Mediensegment-Anbieter* „Intro Skipper“ angehakt sein, und das
   Plugin muss die Folge schon analysiert haben (geplante Aufgabe „Detect and Analyze
   Media Segments“).
+- **Kein Trailer auf der Startseite:** Trailer-Dateien auf dem Server (z. B.
+  `Film (2020)-trailer.mkv` neben dem Film oder über das Plugin *Trailers*) gehen immer.
+  YouTube-Trailer aus den Metadaten brauchen [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+  im PATH oder neben `jellyrust(.exe)`.
 - **Seerr verbindet nicht automatisch:** Die automatische Anmeldung braucht Quick Connect
   auf dem Jellyfin-Server (Dashboard → *Allgemein* → *Quick Connect aktivieren*). Ist es
   aus, fragt JellyRust nach dem Jellyfin-Passwort. Poster in der Seerr-Suche kommen
@@ -173,14 +198,15 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (0.1.0)
 2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0)
 3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, Verbesserungen in 0.4.0)
-4. Installer: MSI und portables ZIP für Windows, Flatpak und AppImage für Linux
+4. ~~Player-Ausbau und Seerr~~ (0.5.0), ~~Mini-Player, Trailer, Discord, gemeinsam schauen, Installer, automatische Updates~~ (0.6.0)
 
 ## Versionen veröffentlichen
 
 1. Version in `Cargo.toml` (`[workspace.package]`) erhöhen.
 2. Abschnitt für die neue Version oben in `CHANGELOG.md` ergänzen.
-3. Auf `main` bringen. Die CI baut Windows und Linux und legt das Release `vX.Y.Z`
-   mit beiden Paketen und den Notizen aus dem CHANGELOG an.
+3. Auf `main` bringen. Die CI baut Windows (MSI, ZIP) und Linux (AppImage, Flatpak,
+   Tarball) und legt das Release `vX.Y.Z` mit allen Paketen, `SHA256SUMS.txt` und den
+   Notizen aus dem CHANGELOG an. Die App-Updates suchen genau diese Dateinamen.
 
 ## Lizenz
 

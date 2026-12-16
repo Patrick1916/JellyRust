@@ -6,6 +6,7 @@ mod cards;
 mod config;
 mod desktop;
 mod detail;
+mod discord;
 mod episode_panel;
 mod home;
 mod images;
@@ -16,8 +17,11 @@ mod search;
 mod seerr_ui;
 mod session;
 mod state;
+mod syncplay;
 mod track_prefs;
+mod trailer;
 mod trickplay;
+mod update;
 mod util;
 mod video;
 
@@ -124,8 +128,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     let video_active = Rc::new(Cell::new(false));
+    let video_texture = Rc::new(Cell::new(None));
     if let Some(p) = &player
-        && let Err(e) = video::install(&ui, p.clone(), video_active.clone())
+        && let Err(e) = video::install(&ui, p.clone(), video_active.clone(), video_texture.clone())
     {
         tracing::error!("Video-Underlay nicht verfügbar: {e:?}");
     }
@@ -137,10 +142,12 @@ fn main() -> anyhow::Result<()> {
         &ui,
         player,
         video_active,
+        video_texture,
     );
 
     wire_callbacks(&ui);
     session::restore(&state, &ui);
+    update::init(&state, &ui);
 
     ui.run()?;
 
@@ -148,6 +155,7 @@ fn main() -> anyhow::Result<()> {
     playback::close(&state, &ui);
     state.save_config();
     runtime.shutdown_timeout(std::time::Duration::from_secs(2));
+    update::run_after_exit(&state);
     Ok(())
 }
 
@@ -179,6 +187,13 @@ fn wire_callbacks(ui: &AppWindow) {
 
     on!(NavState, on_show_home, |s, ui| nav::show_home(&s, &ui));
     on!(NavState, on_show_search, |s, ui| nav::show_search(&s, &ui));
+    on!(HomeState, on_toggle_trailer_sound, |s, ui| {
+        trailer::toggle_sound(&s)
+    });
+    on!(PlayerState, on_minimize, |s, ui| playback::minimize(
+        &s, &ui
+    ));
+    on!(PlayerState, on_expand, |s, ui| playback::expand(&s, &ui));
     on!(NavState, on_show_settings, |s, ui| nav::show_settings(
         &s, &ui
     ));
@@ -192,6 +207,36 @@ fn wire_callbacks(ui: &AppWindow) {
     );
     on!(SearchState, on_close_request, |s, ui| {
         seerr_ui::close_request(&s, &ui)
+    });
+    on!(SyncPlayState, on_show, |s, ui| syncplay::show(&s, &ui));
+    on!(SyncPlayState, on_close, |_s, ui| syncplay::close_dialog(
+        &ui
+    ));
+    on!(SyncPlayState, on_refresh, |s, ui| syncplay::refresh(
+        &s, &ui
+    ));
+    on!(SyncPlayState, on_create, |s, ui| syncplay::create(&s, &ui));
+    on!(SyncPlayState, on_join, |s, ui, index| syncplay::join(
+        &s, &ui, index
+    ));
+    on!(SyncPlayState, on_leave, |s, ui| syncplay::leave(&s, &ui));
+    on!(SettingsState, on_update_check, |s, ui| update::check(
+        &s, &ui, true
+    ));
+    on!(SettingsState, on_update_install, |s, ui| update::install(
+        &s, &ui
+    ));
+    on!(SettingsState, on_update_auto_toggled, |s, ui| {
+        update::set_auto(&s, &ui)
+    });
+    on!(SettingsState, on_update_open_page, |s, _ui| {
+        update::open_release_page(&s)
+    });
+    on!(SettingsState, on_discord_toggled, |s, ui| {
+        let on = ui.global::<SettingsState>().get_discord_enabled();
+        s.config.borrow_mut().discord_presence = Some(on);
+        s.save_config();
+        s.discord.set_enabled(on);
     });
     on!(SettingsState, on_seerr_connect, |s, ui| seerr_ui::connect(
         &s, &ui

@@ -241,6 +241,19 @@ impl Player {
         Ok(())
     }
 
+    /// Pfad zu yt-dlp für mpvs ytdl_hook (sonst sucht mpv nur im PATH).
+    pub fn set_ytdl_path(&self, path: &str) -> Result<()> {
+        self.mpv.command(
+            "change-list",
+            &[
+                "script-opts",
+                "append",
+                &format!("ytdl_hook-ytdl_path={path}"),
+            ],
+        )?;
+        Ok(())
+    }
+
     pub fn toggle_mute(&self) -> Result<()> {
         self.mpv.command("cycle", &["mute"])?;
         Ok(())

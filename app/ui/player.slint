@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { PlayerState, TrackItem, ItemCard, SeasonTab } from "state.slint";
+import { PlayerState, TrackItem, ItemCard, SeasonTab, SyncPlayState } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 
 // Zeitleiste bzw. Lautstärkeregler. Zeigt beim Ziehen eine Vorschau und
@@ -371,6 +371,10 @@ export component PlayerPage inherits Rectangle {
                 PlayerState.skip-segment();
                 return accept;
             }
+            if e.text == "i" {
+                PlayerState.minimize();
+                return accept;
+            }
             if e.text == "n" && PlayerState.has-next {
                 PlayerState.play-next();
                 return accept;
@@ -646,11 +650,29 @@ export component PlayerPage inherits Rectangle {
                 }
                 IconButton {
                     y: (parent.height - self.height) / 2;
+                    icon: Icons.devices;
+                    size: 46px;
+                    icon-size: 24px;
+                    active: SyncPlayState.in-group;
+                    clicked => {
+                        root.open-menu = 0;
+                        SyncPlayState.show();
+                    }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
                     icon: Icons.keyboard;
                     size: 46px;
                     icon-size: 24px;
                     active: root.open-menu == 4;
                     clicked => { root.open-menu = root.open-menu == 4 ? 0 : 4; }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.pip;
+                    size: 46px;
+                    icon-size: 24px;
+                    clicked => { PlayerState.minimize(); }
                 }
                 IconButton {
                     y: (parent.height - self.height) / 2;
@@ -1007,6 +1029,7 @@ export component PlayerPage inherits Rectangle {
                 ShortcutRow { keys: "S"; action: "Nächste Untertitelspur"; }
                 ShortcutRow { keys: "E"; action: "Folgenliste"; }
                 ShortcutRow { keys: "N"; action: "Nächste Folge"; }
+                ShortcutRow { keys: "I"; action: "Mini-Player (weiter stöbern)"; }
                 ShortcutRow { keys: "Enter"; action: "Intro überspringen / nächste Folge starten"; }
                 ShortcutRow { keys: "F, F11, Doppelklick"; action: "Vollbild"; }
                 ShortcutRow { keys: "?, F1"; action: "Diese Übersicht"; }

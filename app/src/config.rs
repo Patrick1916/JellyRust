@@ -62,6 +62,10 @@ pub struct Config {
     pub volume: Option<f64>,
     /// Adresse der Seerr-Instanz, leer = nicht eingerichtet.
     pub seerr_url: Option<String>,
+    /// Discord-Status anzeigen (Standard: ja).
+    pub discord_presence: Option<bool>,
+    /// Automatisch nach Updates suchen (Standard: ja).
+    pub update_check: Option<bool>,
 }
 
 impl Config {

@@ -242,6 +242,15 @@ pub fn play(
     from_start: bool,
 ) {
     let Some(client) = state.client() else { return };
+    // In einer SyncPlay-Gruppe startet der Server die Wiedergabe für alle.
+    if !crate::syncplay::applying() && crate::syncplay::in_group(state) {
+        let start = resume_ticks(&item, from_start)
+            .map(jf_api::ticks_to_seconds)
+            .unwrap_or(0.0);
+        crate::syncplay::request_play(state, ui, &item, queue.as_deref().unwrap_or(&[]), start);
+        return;
+    }
+    crate::trailer::stop(state, ui);
     let p = ui.global::<PlayerState>();
     let Some(player) = state.player.clone() else {
         p.set_error("libmpv konnte nicht geladen werden.".into());
@@ -249,7 +258,11 @@ pub fn play(
         return;
     };
 
-    let resume = resume_ticks(&item, from_start);
+    let resume = match state.sync_start.take() {
+        Some(s) if s > 0.5 => Some(jf_api::seconds_to_ticks(s)),
+        Some(_) => None,
+        None => resume_ticks(&item, from_start),
+    };
 
     let (title, subtitle) = titles(&item);
     p.set_title(title.into());
@@ -264,6 +277,8 @@ pub fn play(
     p.set_paused(false);
     p.set_audio_tracks(ModelRc::new(VecModel::from(Vec::<TrackItem>::new())));
     p.set_subtitle_tracks(ModelRc::new(VecModel::from(Vec::<TrackItem>::new())));
+    p.set_mini(false);
+    state.video_texture.set(None);
     ui.set_page(Page::Player);
     state.video_active.set(true);
     show_controls(state, ui);
@@ -366,6 +381,10 @@ pub fn play(
                     if let Err(e) = player.load(&url, &headers, start) {
                         p.set_error(e.to_string().into());
                         return;
+                    }
+                    // Gruppe: pausiert laden, der Server startet für alle.
+                    if crate::syncplay::in_group(s) {
+                        let _ = player.set_pause(true);
                     }
                     // Externe Untertitel erst nach dem Laden anhängen: mpv lädt
                     // sie sofort herunter, das soll den Start nicht bremsen.
@@ -802,8 +821,48 @@ fn remember_progress(state: &AppState, item_id: &str, position: f64, duration: f
     }
 }
 
+/// Aktualisiert den Discord-Status aus der laufenden Wiedergabe.
+fn update_discord(state: &AppState) {
+    let presence = state.playback.borrow().as_ref().map(|pb| {
+        let item = &pb.item;
+        let (details, sub) = match item.kind {
+            BaseItemKind::Episode => (
+                item.series_name
+                    .clone()
+                    .unwrap_or_else(|| item.name.clone()),
+                {
+                    let code = cards::episode_code(item);
+                    if code.is_empty() {
+                        item.name.clone()
+                    } else {
+                        format!("{code} · {}", item.name)
+                    }
+                },
+            ),
+            _ => (
+                item.name.clone(),
+                item.production_year
+                    .map(|y| y.to_string())
+                    .unwrap_or_else(|| "Film".into()),
+            ),
+        };
+        crate::discord::Presence {
+            details,
+            state: sub,
+            position: pb.position,
+            duration: pb.duration,
+            paused: pb.paused,
+        }
+    });
+    match presence {
+        Some(p) => state.discord.set(p),
+        None => state.discord.clear(),
+    }
+}
+
 fn stop_session(state: &Rc<AppState>) {
     state.progress_timer.stop();
+    state.discord.clear();
     let Some(session) = state.playback.borrow_mut().take() else {
         return;
     };
@@ -820,8 +879,46 @@ fn stop_session(state: &Rc<AppState>) {
     }
 }
 
+/// Größe des Mini-Players in logischen Pixeln (wie in app.slint).
+const MINI_SIZE: (f32, f32) = (400.0, 225.0);
+
+/// Verkleinert den Player in die Ecke; die Wiedergabe läuft weiter.
+pub fn minimize(state: &Rc<AppState>, ui: &AppWindow) {
+    if state.playback.borrow().is_none() {
+        return;
+    }
+    let p = ui.global::<PlayerState>();
+    if p.get_fullscreen() {
+        ui.window().set_fullscreen(false);
+        p.set_fullscreen(false);
+    }
+    let scale = ui.window().scale_factor();
+    state.video_active.set(false);
+    state.video_texture.set(Some((
+        (MINI_SIZE.0 * scale).round() as u32,
+        (MINI_SIZE.1 * scale).round() as u32,
+    )));
+    state.hide_controls_timer.stop();
+    p.set_up_next(false);
+    p.set_mini(true);
+    ui.set_page(Page::Main);
+    ui.window().request_redraw();
+}
+
+/// Holt den Mini-Player zurück ins volle Fenster.
+pub fn expand(state: &Rc<AppState>, ui: &AppWindow) {
+    state.video_texture.set(None);
+    ui.global::<PlayerState>().set_mini(false);
+    ui.set_page(Page::Player);
+    state.video_active.set(true);
+    show_controls(state, ui);
+    ui.window().request_redraw();
+}
+
 fn leave_player(state: &Rc<AppState>, ui: &AppWindow) {
     state.video_active.set(false);
+    state.video_texture.set(None);
+    ui.global::<PlayerState>().set_mini(false);
     state.hide_controls_timer.stop();
     let p = ui.global::<PlayerState>();
     if p.get_fullscreen() {
@@ -908,6 +1005,10 @@ fn mark_selected(ui: &AppWindow, kind: TrackKind, id: Option<i32>) {
 
 /// Verarbeitet Ereignisse aus mpv (im UI-Thread).
 pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent) {
+    if crate::trailer::active(state) {
+        crate::trailer::on_player_event(state, ui, event);
+        return;
+    }
     let p = ui.global::<PlayerState>();
     match event {
         PlayerEvent::Position(pos) => {
@@ -936,6 +1037,9 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
         }
         PlayerEvent::Restarted => {
             p.set_buffering(false);
+            // Nach Start und jedem Spulen: Fortschritt in Discord neu setzen.
+            update_discord(state);
+            crate::syncplay::on_restarted(state);
             if let Some(pb) = state.playback.borrow_mut().as_mut()
                 && !pb.started_logged
             {
@@ -955,6 +1059,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
                 pb.paused = paused;
             }
             p.set_paused(paused);
+            update_discord(state);
             show_controls(state, ui);
             report_progress(state);
         }
@@ -1048,9 +1153,17 @@ fn advance(state: &Rc<AppState>, ui: &AppWindow) -> bool {
         })
     };
     match next {
+        Some(_) if crate::syncplay::in_group(state) && !crate::syncplay::applying() => {
+            crate::syncplay::request_next(state, ui)
+        }
         Some((item, queue)) => {
+            let mini = ui.global::<PlayerState>().get_mini();
             stop_session(state);
             play(state, ui, item, Some(queue), false);
+            // Im Mini-Player bleibt es beim kleinen Fenster.
+            if mini {
+                minimize(state, ui);
+            }
             true
         }
         None => false,
@@ -1068,19 +1181,55 @@ pub fn play_next(state: &Rc<AppState>, ui: &AppWindow) {
     advance(state, ui);
 }
 
+/// Spielt einen Titel der SyncPlay-Gruppe ab `start` Sekunden ab.
+pub fn play_synced(
+    state: &Rc<AppState>,
+    ui: &AppWindow,
+    item: BaseItemDto,
+    queue: Vec<BaseItemDto>,
+    start: f64,
+) {
+    state.sync_start.set(Some(start));
+    play(state, ui, item, Some(queue), false);
+}
+
+fn group_ui(state: &AppState) -> Option<AppWindow> {
+    crate::syncplay::in_group(state)
+        .then(|| state.ui.upgrade())
+        .flatten()
+}
+
 pub fn toggle_pause(state: &Rc<AppState>) {
+    if let Some(ui) = group_ui(state) {
+        let paused = state.player.as_ref().is_some_and(|p| p.is_paused());
+        crate::syncplay::request_toggle(state, &ui, paused);
+        return;
+    }
     if let Some(p) = &state.player {
         let _ = p.toggle_pause();
     }
 }
 
 pub fn seek(state: &Rc<AppState>, seconds: f64) {
+    if let Some(ui) = group_ui(state) {
+        crate::syncplay::request_seek(state, &ui, seconds);
+        return;
+    }
     if let Some(p) = &state.player {
         let _ = p.seek_absolute(seconds);
     }
 }
 
 pub fn seek_relative(state: &Rc<AppState>, seconds: f64) {
+    if let Some(ui) = group_ui(state) {
+        let now = state
+            .player
+            .as_ref()
+            .and_then(|p| p.position())
+            .unwrap_or(0.0);
+        crate::syncplay::request_seek(state, &ui, now + seconds);
+        return;
+    }
     if let Some(p) = &state.player {
         let _ = p.seek_relative(seconds);
     }

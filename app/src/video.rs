@@ -1,21 +1,158 @@
-//! mpv-Video unter der Slint-Oberfläche (OpenGL-Underlay).
+//! mpv-Video in der Slint-Oberfläche.
 //!
-//! Slint ruft vor jedem Bild `BeforeRendering` auf, nachdem der Hintergrund
-//! gelöscht wurde. Dort zeichnet mpv das aktuelle Videobild in denselben
-//! Framebuffer; anschließend zeichnet Slint die Bedienelemente darüber.
+//! Zwei Wege:
+//! - Vollbild-Player (OpenGL-Underlay): Slint ruft vor jedem Bild
+//!   `BeforeRendering` auf, nachdem der Hintergrund gelöscht wurde. Dort
+//!   zeichnet mpv das Videobild in denselben Framebuffer; danach zeichnet
+//!   Slint die Bedienelemente darüber.
+//! - Als Bild (Textur), z. B. für den Mini-Player oder Trailer auf der
+//!   Startseite: mpv zeichnet in eine eigene Textur, die Slint wie ein
+//!   normales Bild an beliebiger Stelle anzeigt.
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use glow::HasContext;
 use jr_player::{Player, VideoRenderer};
 use slint::ComponentHandle;
 
-use crate::AppWindow;
+use crate::{AppWindow, VideoState};
 
 struct Underlay {
     gl: glow::Context,
     renderer: VideoRenderer,
+    /// Textur für die Anzeige als Bild (Mini-Player, Trailer).
+    target: Option<Target>,
+}
+
+struct Target {
+    fbo: glow::NativeFramebuffer,
+    texture: glow::NativeTexture,
+    width: u32,
+    height: u32,
+}
+
+impl Target {
+    unsafe fn new(gl: &glow::Context, width: u32, height: u32) -> Option<Self> {
+        unsafe {
+            let texture = gl.create_texture().ok()?;
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                width as i32,
+                height as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_S,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_T,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            let fbo = gl.create_framebuffer().ok()?;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            );
+            Some(Self {
+                fbo,
+                texture,
+                width,
+                height,
+            })
+        }
+    }
+
+    unsafe fn delete(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_framebuffer(self.fbo);
+            gl.delete_texture(self.texture);
+        }
+    }
+}
+
+impl Underlay {
+    /// Zeichnet das aktuelle mpv-Bild in eine eigene Textur und liest es als
+    /// Pixel zurück. Slint bekommt ein gewöhnliches Bild; eine geteilte
+    /// OpenGL-Textur zeigte femtovg nicht zuverlässig an.
+    unsafe fn render_image(&mut self, width: u32, height: u32, read: bool) -> Option<slint::Image> {
+        let gl = &self.gl;
+        unsafe {
+            let fbo = gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING);
+            let saved = SavedGlState::save(gl);
+            if self
+                .target
+                .as_ref()
+                .is_some_and(|t| t.width != width || t.height != height)
+            {
+                self.target.take().unwrap().delete(gl);
+            }
+            if self.target.is_none() {
+                self.target = Target::new(gl, width, height);
+            }
+            let mut image = None;
+            if let Some(t) = &self.target {
+                reset_for_mpv(gl, width as i32, height as i32);
+                match self.renderer.render_flipped(
+                    t.fbo.0.get() as i32,
+                    width as i32,
+                    height as i32,
+                    // Beim Zurücklesen liegt Zeile 0 dann oben.
+                    false,
+                ) {
+                    Ok(()) if !read => {}
+                    Ok(()) => {
+                        let mut buffer =
+                            slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(width, height);
+                        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(t.fbo));
+                        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+                        gl.read_pixels(
+                            0,
+                            0,
+                            width as i32,
+                            height as i32,
+                            glow::RGBA,
+                            glow::UNSIGNED_BYTE,
+                            glow::PixelPackData::Slice(Some(buffer.make_mut_bytes())),
+                        );
+                        // mpv lässt den Alphakanal offen.
+                        for px in buffer.make_mut_slice() {
+                            px.a = 255;
+                        }
+                        image = Some(slint::Image::from_rgba8(buffer));
+                    }
+                    Err(e) => tracing::warn!("mpv-Bild nicht gezeichnet: {e}"),
+                }
+            }
+            saved.restore(gl, fbo);
+            image
+        }
+    }
 }
 
 /// Von mpv veränderter OpenGL-Zustand, der für Slint wiederhergestellt wird.
@@ -129,13 +266,18 @@ fn native(id: i32) -> Option<std::num::NonZeroU32> {
 }
 
 /// Verbindet mpv mit dem Fenster. `active` steuert, ob gerade Video gezeigt wird.
+/// `texture`: Größe in Pixeln, wenn das Video als Bild (`VideoState.frame`)
+/// gebraucht wird, sonst `None`.
 pub fn install(
     ui: &AppWindow,
     player: Player,
     active: Rc<Cell<bool>>,
+    texture: Rc<Cell<Option<(u32, u32)>>>,
 ) -> Result<(), slint::SetRenderingNotifierError> {
     let weak = ui.as_weak();
     let mut underlay: Option<Underlay> = None;
+    // Von mpv gesetzt, wenn ein neues Bild bereitliegt.
+    let pending = Arc::new(AtomicBool::new(true));
 
     ui.window()
         .set_rendering_notifier(move |state, api| match state {
@@ -149,7 +291,9 @@ pub fn install(
                 match unsafe { VideoRenderer::new(&player, get_proc_address) } {
                     Ok(mut renderer) => {
                         let weak = weak.clone();
+                        let pending = pending.clone();
                         renderer.set_update_callback(move || {
+                            pending.store(true, Ordering::Release);
                             let weak = weak.clone();
                             let _ = slint::invoke_from_event_loop(move || {
                                 if let Some(ui) = weak.upgrade() {
@@ -158,16 +302,40 @@ pub fn install(
                             });
                         });
                         tracing::info!("mpv-Renderer bereit");
-                        underlay = Some(Underlay { gl, renderer });
+                        underlay = Some(Underlay {
+                            gl,
+                            renderer,
+                            target: None,
+                        });
                     }
                     Err(e) => tracing::error!("mpv-Renderer konnte nicht angelegt werden: {e}"),
                 }
             }
             slint::RenderingState::BeforeRendering => {
-                let (Some(u), Some(ui)) = (underlay.as_ref(), weak.upgrade()) else {
+                let (Some(u), Some(ui)) = (underlay.as_mut(), weak.upgrade()) else {
                     return;
                 };
                 if !active.get() {
+                    // Nur bei einem neuen mpv-Bild: das neue Slint-Bild löst
+                    // selbst ein Neuzeichnen aus.
+                    let Some((w, h)) = texture.get() else {
+                        // Textur frei geben; beim nächsten Mal neu anlegen.
+                        if let Some(t) = u.target.take() {
+                            unsafe { t.delete(&u.gl) };
+                        }
+                        return;
+                    };
+                    let (w, h) = (w.max(16), h.max(16));
+                    let fresh = u.target.as_ref().map(|t| (t.width, t.height)) != Some((w, h));
+                    // mpv bei jedem Neuzeichnen rendern (sonst liefert es nach dem
+                    // Wechsel vom Vollbild teils nur Schwarz), das Bild aber nur
+                    // bei neuem Inhalt übernehmen: Das neue Bild löst selbst ein
+                    // Neuzeichnen aus.
+                    let read = pending.swap(false, Ordering::AcqRel) || fresh;
+                    if let Some(image) = unsafe { u.render_image(w, h, read) } {
+                        ui.global::<VideoState>().set_frame(image);
+                    }
+                    u.renderer.report_swap();
                     return;
                 }
                 let size = ui.window().size();
@@ -192,7 +360,11 @@ pub fn install(
                 }
             }
             slint::RenderingState::RenderingTeardown => {
-                underlay = None;
+                if let Some(mut u) = underlay.take()
+                    && let Some(t) = u.target.take()
+                {
+                    unsafe { t.delete(&u.gl) };
+                }
             }
             _ => {}
         })

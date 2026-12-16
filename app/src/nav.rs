@@ -128,6 +128,9 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
     };
     nav.set_selected_library(root_library);
 
+    if route != Route::Home {
+        crate::trailer::stop(state, ui);
+    }
     match route {
         Route::Home => {
             nav.set_view(MainView::Home);
