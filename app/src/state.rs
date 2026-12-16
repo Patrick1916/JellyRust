@@ -25,6 +25,41 @@ pub struct LibView {
     pub collection_type: Option<String>,
     /// Unterordner oder Sammlung statt Bibliothekswurzel.
     pub folder: bool,
+    pub kind: LibKind,
+}
+
+/// Was eine Rasteransicht zeigt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LibKind {
+    /// Bibliothek, Ordner oder Sammlung.
+    #[default]
+    Library,
+    /// Alle Favoriten über alle Bibliotheken.
+    Favorites,
+    /// Eine eigene Liste (Jellyfin-Wiedergabeliste).
+    Playlist,
+}
+
+impl LibView {
+    pub fn favorites() -> Self {
+        Self {
+            id: "favorites".into(),
+            title: "Favoriten".into(),
+            collection_type: None,
+            folder: false,
+            kind: LibKind::Favorites,
+        }
+    }
+
+    pub fn playlist(id: &str, name: &str) -> Self {
+        Self {
+            id: id.into(),
+            title: name.into(),
+            collection_type: None,
+            folder: false,
+            kind: LibKind::Playlist,
+        }
+    }
 }
 
 /// Eine Seite im Navigationsverlauf.
@@ -78,6 +113,32 @@ pub struct DetailData {
     pub episodes_generation: u64,
     /// Besetzung und Team, passend zu `people_model`.
     pub people: Vec<jf_api::models::BaseItemPerson>,
+    /// Ähnliche Titel, passend zu `similar_model`.
+    pub similar: Vec<BaseItemDto>,
+}
+
+/// Eigene Listen und der Dialog dazu.
+#[derive(Default)]
+pub struct ListsData {
+    /// Alle Listen des Benutzers, passend zur Seitenleiste.
+    pub lists: Vec<BaseItemDto>,
+    /// Für den Dialog: welche Einträge hinzugefügt werden (ein Film oder
+    /// alle Folgen einer Serie) und in welchen Listen sie schon stehen.
+    pub target: Vec<String>,
+    pub target_name: String,
+    pub member: Vec<bool>,
+    /// Liste, die gelöscht werden soll (nach Rückfrage).
+    pub delete: Option<(String, String)>,
+}
+
+/// Werte für die Filter der aktuellen Bibliothek.
+#[derive(Default)]
+pub struct FilterData {
+    pub genres: Vec<String>,
+    /// Jahrzehnte, z. B. 2020 für 2020–2029.
+    pub decades: Vec<i32>,
+    /// Jahre, die es in der Bibliothek gibt.
+    pub years: Vec<i32>,
 }
 
 #[derive(Default)]
@@ -160,6 +221,9 @@ pub struct AppState {
     pub person: RefCell<PersonData>,
     pub person_model: Rc<VecModel<ItemCard>>,
     pub person_missing_model: Rc<VecModel<ItemCard>>,
+    pub similar_model: Rc<VecModel<ItemCard>>,
+    pub lists: RefCell<ListsData>,
+    pub filters: RefCell<FilterData>,
     pub search_timer: slint::Timer,
 
     pub images: RefCell<ImageCache>,
@@ -271,6 +335,9 @@ impl AppState {
             person: Default::default(),
             person_model: Rc::new(VecModel::default()),
             person_missing_model: Rc::new(VecModel::default()),
+            similar_model: Rc::new(VecModel::default()),
+            lists: Default::default(),
+            filters: Default::default(),
             search_timer: Default::default(),
             images: Default::default(),
             image_limit: Arc::new(tokio::sync::Semaphore::new(10)),

@@ -1,7 +1,7 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { DetailState, NavState, ItemCard } from "state.slint";
-import { IconButton, PillButton, Icon, MediaCard, PeopleRow } from "components.slint";
+import { IconButton, PillButton, Icon, MediaCard, PeopleRow, CardRow } from "components.slint";
 
 // Zeile einer Folge: Vorschaubild, Titel, Beschreibung, Gesehen-Haken.
 component EpisodeRow inherits Rectangle {
@@ -256,6 +256,11 @@ export component DetailPage inherits Rectangle {
                                 idle-background: #ffffff17;
                                 clicked => { DetailState.toggle-favorite(); }
                             }
+                            PillButton {
+                                text: "Zur Liste";
+                                icon: Icons.playlist-add;
+                                clicked => { DetailState.add-to-list(); }
+                            }
                         }
 
                         if DetailState.can-resume: VerticalLayout {
@@ -394,6 +399,18 @@ export component DetailPage inherits Rectangle {
                     data: ep;
                     play => { DetailState.play-episode(i); }
                     toggle-played => { DetailState.toggle-episode-played(i); }
+                }
+            }
+
+            if DetailState.similar.length > 0: HorizontalLayout {
+                padding-left: 40px;
+                padding-right: 40px;
+                padding-top: 30px;
+                CardRow {
+                    title: "Ähnliche Titel";
+                    items: DetailState.similar;
+                    clicked(i) => { DetailState.open-similar(i); }
+                    play(i) => { DetailState.play-similar(i); }
                 }
             }
 

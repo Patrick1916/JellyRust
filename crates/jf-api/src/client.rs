@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::{Method, RequestBuilder, Response, StatusCode, header};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::auth::{ClientInfo, authorization_header};
@@ -414,6 +414,171 @@ impl Client {
             ..Default::default()
         };
         self.items(&q).await
+    }
+
+    /// Ähnliche Filme bzw. Serien (`GET /Items/{id}/Similar`).
+    pub async fn similar(&self, item_id: &str, limit: u32) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Items", item_id, "Similar"]))
+            .query(&[
+                ("userId", user_id),
+                ("limit", &limit.to_string()),
+                ("fields", "PrimaryImageAspectRatio"),
+            ]);
+        Self::json(req).await
+    }
+
+    /// Werte für die Filter einer Bibliothek: Genres und Jahre
+    /// (`GET /Items/Filters`). Ohne `parent_id` über alle Bibliotheken.
+    pub async fn filter_values(
+        &self,
+        parent_id: Option<&str>,
+        item_types: &[crate::models::BaseItemKind],
+    ) -> Result<FilterValues> {
+        let user_id = self.user_id()?;
+        let mut q: Vec<(&str, String)> = vec![("userId", user_id.to_owned())];
+        if let Some(p) = parent_id {
+            q.push(("parentId", p.to_owned()));
+        }
+        if !item_types.is_empty() {
+            let types: Vec<_> = item_types.iter().map(|k| k.as_str()).collect();
+            q.push(("includeItemTypes", types.join(",")));
+        }
+        let req = self
+            .request(Method::GET, self.endpoint(&["Items", "Filters"]))
+            .query(&q);
+        Self::json(req).await
+    }
+
+    /// Eigene Wiedergabelisten des Benutzers, nach Name sortiert.
+    pub async fn playlists(&self) -> Result<ItemsResult> {
+        let q = ItemsQuery {
+            recursive: true,
+            include_item_types: vec![crate::models::BaseItemKind::Playlist],
+            sort_by: vec!["SortName".into()],
+            ..Default::default()
+        };
+        self.items(&q).await
+    }
+
+    /// Legt eine private Wiedergabeliste an und gibt ihre ID zurück.
+    pub async fn create_playlist(&self, name: &str, ids: &[String]) -> Result<String> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Body<'a> {
+            name: &'a str,
+            ids: &'a [String],
+            user_id: &'a str,
+            media_type: &'a str,
+            is_public: bool,
+        }
+        #[derive(Deserialize)]
+        struct Created {
+            #[serde(rename = "Id")]
+            id: String,
+        }
+        let body = Body {
+            name,
+            ids,
+            user_id: self.user_id()?,
+            media_type: "Video",
+            is_public: false,
+        };
+        let req = self
+            .request(Method::POST, self.endpoint(&["Playlists"]))
+            .json(&body);
+        let created: Created = Self::json(req).await?;
+        Ok(created.id)
+    }
+
+    /// IDs der Einträge einer Wiedergabeliste, in Listenreihenfolge.
+    pub async fn playlist_item_ids(&self, playlist_id: &str) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Playlist {
+            #[serde(rename = "ItemIds", default)]
+            item_ids: Vec<String>,
+        }
+        let p: Playlist =
+            Self::json(self.request(Method::GET, self.endpoint(&["Playlists", playlist_id])))
+                .await?;
+        Ok(p.item_ids)
+    }
+
+    /// Fügt Einträge hinzu. Eine Serie fügt der Server als alle Folgen ein.
+    pub async fn add_to_playlist(&self, playlist_id: &str, ids: &[String]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let user_id = self.user_id()?;
+        let req = self
+            .request(
+                Method::POST,
+                self.endpoint(&["Playlists", playlist_id, "Items"]),
+            )
+            .query(&[("ids", ids.join(",").as_str()), ("userId", user_id)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// Entfernt Einträge (anhand ihrer Medien-IDs) aus einer Wiedergabeliste.
+    pub async fn remove_from_playlist(&self, playlist_id: &str, item_ids: &[String]) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Entry {
+            #[serde(rename = "Id")]
+            id: String,
+            #[serde(rename = "PlaylistItemId")]
+            playlist_item_id: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Entries {
+            #[serde(rename = "Items", default)]
+            items: Vec<Entry>,
+        }
+        let user_id = self.user_id()?;
+        let entries: Entries = Self::json(
+            self.request(
+                Method::GET,
+                self.endpoint(&["Playlists", playlist_id, "Items"]),
+            )
+            .query(&[("userId", user_id)]),
+        )
+        .await?;
+        let entry_ids: Vec<String> = entries
+            .items
+            .into_iter()
+            .filter(|e| item_ids.contains(&e.id))
+            .filter_map(|e| e.playlist_item_id)
+            .collect();
+        if entry_ids.is_empty() {
+            return Ok(());
+        }
+        let req = self
+            .request(
+                Method::DELETE,
+                self.endpoint(&["Playlists", playlist_id, "Items"]),
+            )
+            .query(&[("entryIds", entry_ids.join(","))]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// Benennt eine Wiedergabeliste um.
+    pub async fn rename_playlist(&self, playlist_id: &str, name: &str) -> Result<()> {
+        #[derive(Serialize)]
+        struct Body<'a> {
+            #[serde(rename = "Name")]
+            name: &'a str,
+        }
+        self.send_json(self.endpoint(&["Playlists", playlist_id]), &Body { name })
+            .await
+    }
+
+    /// Löscht einen Eintrag, z. B. eine eigene Wiedergabeliste.
+    pub async fn delete_item(&self, item_id: &str) -> Result<()> {
+        let req = self.request(Method::DELETE, self.endpoint(&["Items", item_id]));
+        Self::check(req.send().await?).await?;
+        Ok(())
     }
 
     /// Als gesehen bzw. ungesehen markieren.

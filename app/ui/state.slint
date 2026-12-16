@@ -40,6 +40,12 @@ export struct LibraryEntry {
     kind: string,
 }
 
+// Eine eigene Liste im Dialog „Zu Liste hinzufügen“.
+export struct ListChoice {
+    name: string,
+    checked: bool,
+}
+
 export struct SeasonTab {
     id: string,
     name: string,
@@ -76,6 +82,10 @@ export global NavState {
     in property <[LibraryEntry]> libraries;
     // -1 = keine Bibliothek ausgewählt
     in property <int> selected-library: -1;
+    // Eigene Listen (Jellyfin-Wiedergabelisten)
+    in property <[LibraryEntry]> lists;
+    in property <int> selected-list: -1;
+    in property <bool> favorites-selected;
     in property <bool> can-go-back;
     in property <string> user-name;
     in property <string> user-initial;
@@ -84,6 +94,8 @@ export global NavState {
     callback show-search();
     callback show-settings();
     callback select-library(int);
+    callback show-favorites();
+    callback select-list(int);
     callback go-back();
     callback logout();
 }
@@ -123,6 +135,19 @@ export global LibraryState {
     // Scrollposition, damit sie beim Zurückkehren erhalten bleibt
     in-out property <length> scroll-y;
     in property <bool> show-filters: true;
+    // "library", "favorites" oder "playlist"
+    in property <string> kind: "library";
+    in property <[string]> sort-options: ["Name A–Z", "Zuletzt hinzugefügt", "Erscheinungsjahr", "Bewertung"];
+    // Filter: Eintrag 0 heißt jeweils "alle"
+    in property <[string]> genre-options: ["Alle Genres"];
+    in-out property <int> genre-index: 0;
+    in property <[string]> decade-options: ["Alle Jahre"];
+    in-out property <int> decade-index: 0;
+    in-out property <int> rating-index: 0;
+    callback reset-filters();
+    callback play-all();
+    callback rename-list();
+    callback delete-list();
     callback open-item(int);
     callback play-item(int);
     callback visible-range(int, int);
@@ -151,6 +176,10 @@ export global DetailState {
     in property <bool> episodes-loading;
     in property <[PersonCard]> people;
     callback open-person(int);
+    in property <[ItemCard]> similar;
+    callback open-similar(int);
+    callback play-similar(int);
+    callback add-to-list();
     callback play();
     callback play-from-start();
     callback toggle-played();
@@ -300,6 +329,8 @@ export global PlayerState {
     in property <bool> up-next;
     in property <int> up-next-seconds;
     in property <string> up-next-title;
+    // Folge (true) oder anderer Titel einer Liste (false)
+    in property <bool> up-next-episode: true;
     in property <image> up-next-image;
     in property <bool> up-next-has-image;
     // Folgenliste im Player (nur bei Serien)
@@ -337,4 +368,25 @@ export global PlayerState {
     in property <bool> mini;
     callback minimize();
     callback expand();
+}
+
+// Eigene Listen: Hinzufügen, Anlegen, Umbenennen, Löschen
+export global ListsState {
+    in property <bool> open;
+    // "add" (Titel zu Listen), "create" (neue Liste) oder "rename"
+    in property <string> mode: "add";
+    in property <string> target-name;
+    in property <[ListChoice]> choices;
+    in-out property <string> new-name;
+    in property <bool> busy;
+    in property <string> status;
+    // Rückfrage vor dem Löschen einer Liste
+    in property <bool> confirm-open;
+    in property <string> confirm-name;
+    callback show-create();
+    callback toggle(int);
+    callback submit();
+    callback close();
+    callback confirm-delete();
+    callback cancel-delete();
 }

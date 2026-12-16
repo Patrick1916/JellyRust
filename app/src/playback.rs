@@ -608,6 +608,7 @@ fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
             p.set_up_next_seconds(seconds);
             if !p.get_up_next() || p.get_up_next_title() != next_title(&next).as_str() {
                 p.set_up_next_title(next_title(&next).into());
+                p.set_up_next_episode(next.kind == BaseItemKind::Episode);
                 p.set_up_next_has_image(false);
                 if let Some(spec) = crate::images::ImageSpec::wide(&next) {
                     if let Some(blur) = crate::images::placeholder(&next, &spec) {

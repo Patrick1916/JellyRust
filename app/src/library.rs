@@ -7,10 +7,10 @@ use std::sync::Arc;
 use jf_api::ItemsQuery;
 use jf_api::SortOrder;
 use jf_api::models::{BaseItemDto, BaseItemKind};
-use slint::{ComponentHandle, Image, Model, ModelRc};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::images::{self, ImageSpec};
-use crate::state::{AppState, LibView, VisibleWindow, run_ui};
+use crate::state::{AppState, LibKind, LibView, VisibleWindow, run_ui};
 use crate::{AppWindow, LibraryState, cards};
 
 /// Einträge pro Seite beim Nachladen großer Bibliotheken.
@@ -21,9 +21,60 @@ const PREFETCH: usize = 24;
 /// Höchstens so viele Kartenbilder bleiben im Raster.
 const MAX_LOADED: usize = 240;
 
-fn query_for(view: &LibView, sort_index: i32, unplayed_only: bool) -> ItemsQuery {
+/// Was in der Kopfzeile ausgewählt ist.
+#[derive(Debug, Clone, Default)]
+struct Selection {
+    sort_index: i32,
+    unplayed_only: bool,
+    genre: Option<String>,
+    years: Vec<i32>,
+    min_rating: Option<f64>,
+}
+
+/// Mindestbewertungen der Auswahl „Bewertung“ (Eintrag 0 = alle).
+const RATINGS: [f64; 4] = [5.0, 6.0, 7.0, 8.0];
+
+fn selection(state: &AppState, l: &LibraryState) -> Selection {
+    let filters = state.filters.borrow();
+    let genre = usize::try_from(l.get_genre_index() - 1)
+        .ok()
+        .and_then(|i| filters.genres.get(i).cloned());
+    let years = usize::try_from(l.get_decade_index() - 1)
+        .ok()
+        .and_then(|i| filters.decades.get(i).copied())
+        .map(|decade| {
+            filters
+                .years
+                .iter()
+                .copied()
+                .filter(|y| *y / 10 * 10 == decade)
+                .collect()
+        })
+        .unwrap_or_default();
+    let min_rating = usize::try_from(l.get_rating_index() - 1)
+        .ok()
+        .and_then(|i| RATINGS.get(i).copied());
+    Selection {
+        sort_index: l.get_sort_index(),
+        unplayed_only: l.get_unplayed_only(),
+        genre,
+        years,
+        min_rating,
+    }
+}
+
+fn query_for(view: &LibView, sel: &Selection) -> ItemsQuery {
     let mut q = ItemsQuery::library(view.id.clone());
-    if view.folder {
+    let mut sort_index = sel.sort_index;
+    if view.kind == LibKind::Favorites {
+        q.parent_id = None;
+        q.filters.push("IsFavorite".into());
+    } else if view.kind == LibKind::Playlist {
+        q.include_item_types.clear();
+        q.recursive = false;
+        // Eintrag 0 ist die Reihenfolge der Liste.
+        sort_index -= 1;
+    } else if view.folder {
         q.include_item_types.clear();
         q.recursive = false;
     } else {
@@ -44,6 +95,7 @@ fn query_for(view: &LibView, sort_index: i32, unplayed_only: bool) -> ItemsQuery
         }
     }
     let (sort, order) = match sort_index {
+        -1 => ("", SortOrder::Ascending),
         1 => ("DateCreated,SortName", SortOrder::Descending),
         2 => (
             "ProductionYear,PremiereDate,SortName",
@@ -52,12 +104,121 @@ fn query_for(view: &LibView, sort_index: i32, unplayed_only: bool) -> ItemsQuery
         3 => ("CommunityRating,SortName", SortOrder::Descending),
         _ => ("SortName", SortOrder::Ascending),
     };
-    q.sort_by = sort.split(',').map(String::from).collect();
+    q.sort_by = sort
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect();
     q.sort_order = order;
-    if unplayed_only {
-        q.filters = vec!["IsUnplayed".into()];
+    if sel.unplayed_only {
+        q.filters.push("IsUnplayed".into());
     }
+    q.genres = sel.genre.iter().cloned().collect();
+    q.years = sel.years.clone();
+    q.min_community_rating = sel.min_rating;
     q
+}
+
+fn sort_options(kind: LibKind) -> Vec<SharedString> {
+    let mut options = vec![];
+    if kind == LibKind::Playlist {
+        options.push("Listenreihenfolge".into());
+    }
+    options.extend(
+        [
+            "Name A–Z",
+            "Zuletzt hinzugefügt",
+            "Erscheinungsjahr",
+            "Bewertung",
+        ]
+        .map(SharedString::from),
+    );
+    options
+}
+
+fn kind_name(kind: LibKind) -> &'static str {
+    match kind {
+        LibKind::Library => "library",
+        LibKind::Favorites => "favorites",
+        LibKind::Playlist => "playlist",
+    }
+}
+
+/// Setzt die Filter zurück und lädt die möglichen Werte (Genres, Jahre).
+fn reset_filters(state: &Rc<AppState>, ui: &AppWindow, view: &LibView) {
+    *state.filters.borrow_mut() = Default::default();
+    let l = ui.global::<LibraryState>();
+    l.set_genre_index(0);
+    l.set_decade_index(0);
+    l.set_rating_index(0);
+    l.set_unplayed_only(false);
+    l.set_genre_options(ModelRc::new(VecModel::from(vec![SharedString::from(
+        "Alle Genres",
+    )])));
+    l.set_decade_options(ModelRc::new(VecModel::from(vec![SharedString::from(
+        "Alle Jahre",
+    )])));
+    let Some(client) = state.client() else { return };
+    let (parent, types) = match view.kind {
+        LibKind::Favorites => (None, vec![BaseItemKind::Movie, BaseItemKind::Series]),
+        LibKind::Playlist => (Some(view.id.clone()), vec![]),
+        LibKind::Library => (
+            Some(view.id.clone()),
+            query_for(view, &Selection::default()).include_item_types,
+        ),
+    };
+    let view_id = view.id.clone();
+    state.rt.spawn(async move {
+        let Ok(values) = client.filter_values(parent.as_deref(), &types).await else {
+            return;
+        };
+        run_ui(move |s, ui| {
+            let current = s.library.borrow().view.as_ref().map(|v| v.id.clone());
+            if current.as_deref() != Some(view_id.as_str()) {
+                return;
+            }
+            let mut genres = values.genres;
+            genres.sort_by_key(|g| g.to_lowercase());
+            let mut decades: Vec<i32> = values.years.iter().map(|y| y / 10 * 10).collect();
+            decades.sort_unstable_by(|a, b| b.cmp(a));
+            decades.dedup();
+            let l = ui.global::<LibraryState>();
+            let mut genre_options = vec![SharedString::from("Alle Genres")];
+            genre_options.extend(genres.iter().map(SharedString::from));
+            let mut decade_options = vec![SharedString::from("Alle Jahre")];
+            decade_options.extend(decades.iter().map(|d| SharedString::from(format!("{d}er"))));
+            l.set_genre_options(ModelRc::new(VecModel::from(genre_options)));
+            l.set_decade_options(ModelRc::new(VecModel::from(decade_options)));
+            *s.filters.borrow_mut() = crate::state::FilterData {
+                genres,
+                decades,
+                years: values.years,
+            };
+        });
+    });
+}
+
+/// „Filter zurücksetzen“: alle Filter aus, Sortierung bleibt.
+pub fn clear_filters(state: &Rc<AppState>, ui: &AppWindow) {
+    let l = ui.global::<LibraryState>();
+    l.set_genre_index(0);
+    l.set_decade_index(0);
+    l.set_rating_index(0);
+    l.set_unplayed_only(false);
+    reload(state, ui);
+}
+
+/// Erzwingt beim nächsten Anzeigen ein frisches Laden der Ansicht, z. B.
+/// nachdem sich Favoriten oder eine Liste geändert haben.
+pub fn invalidate(state: &AppState, kind: LibKind, id: Option<&str>) {
+    let mut lib = state.library.borrow_mut();
+    let stale = lib
+        .view
+        .as_ref()
+        .is_some_and(|v| v.kind == kind && id.is_none_or(|id| v.id == id));
+    if stale {
+        lib.view = None;
+    }
 }
 
 /// Zeigt eine Bibliothek. Ist sie schon geladen (Zurück-Navigation) und
@@ -71,9 +232,17 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, view: LibView, fresh: bool) {
         refresh_images(state);
         return;
     }
-    if !already {
+    let same_view = state
+        .library
+        .borrow()
+        .view
+        .as_ref()
+        .is_some_and(|v| v.id == view.id && v.kind == view.kind);
+    if !already && !same_view {
         l.set_sort_index(0);
-        l.set_unplayed_only(false);
+        l.set_kind(kind_name(view.kind).into());
+        l.set_sort_options(ModelRc::new(VecModel::from(sort_options(view.kind))));
+        reset_filters(state, ui, &view);
     }
     load(state, ui, view);
 }
@@ -115,8 +284,12 @@ fn load(state: &Rc<AppState>, ui: &AppWindow, view: LibView) {
     l.set_aspect(1.5);
     l.set_scroll_y(0.0);
     l.set_show_filters(true);
-    let query = query_for(&view, l.get_sort_index(), l.get_unplayed_only());
-    let filtered = l.get_unplayed_only();
+    let sel = selection(state, &l);
+    let filtered = sel.unplayed_only
+        || sel.genre.is_some()
+        || !sel.years.is_empty()
+        || sel.min_rating.is_some();
+    let query = query_for(&view, &sel);
 
     state.rt.spawn(async move {
         let mut start = 0u32;
@@ -178,8 +351,13 @@ fn append(
     let l = ui.global::<LibraryState>();
     l.set_total_count(total.max(state.library_model.row_count() as u32) as i32);
     if empty {
+        let kind = state.library.borrow().view.as_ref().map(|v| v.kind);
         l.set_status(if filtered {
-            "Alles gesehen. Schalte „Nur ungesehene“ aus, um alle Titel zu sehen.".into()
+            "Keine Titel passen zu den Filtern. „Filter zurücksetzen“ zeigt wieder alle.".into()
+        } else if kind == Some(LibKind::Favorites) {
+            "Noch keine Favoriten. Markiere Filme und Serien auf ihrer Seite mit dem Herz.".into()
+        } else if kind == Some(LibKind::Playlist) {
+            "Die Liste ist leer. Titel fügst du auf ihrer Seite mit „Zur Liste“ hinzu.".into()
         } else {
             "Hier gibt es noch nichts.".into()
         });

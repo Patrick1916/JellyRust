@@ -623,3 +623,13 @@ mod trickplay_tests {
         assert_eq!(t.width, 640);
     }
 }
+
+/// Mögliche Filterwerte einer Bibliothek (`GET /Items/Filters`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct FilterValues {
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub years: Vec<i32>,
+}

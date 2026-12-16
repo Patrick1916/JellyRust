@@ -89,6 +89,7 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, id: &str) {
     d.set_seasons(ModelRc::new(VecModel::from(Vec::<SeasonTab>::new())));
     d.set_episodes(ModelRc::from(state.episodes_model.clone()));
     crate::people::clear_detail(state, ui);
+    crate::similar::clear(state, ui);
     fetch(state, id.to_owned(), generation, true);
 }
 
@@ -143,6 +144,7 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, item: BaseItemDto, generation: u6
     }
     d.set_item(card);
     crate::people::show_on_detail(state, &item);
+    crate::similar::load(state, &item, generation);
     d.set_meta(meta(&item).into());
     d.set_tagline(item.taglines.first().cloned().unwrap_or_default().into());
     d.set_genres(
@@ -511,8 +513,11 @@ pub fn toggle_favorite(state: &Rc<AppState>, ui: &AppWindow) {
     d.set_item(card);
     let Some(client) = state.client() else { return };
     state.rt.spawn(async move {
-        if let Err(e) = client.set_favorite(&item.id, favorite).await {
-            tracing::warn!("Favorit nicht gespeichert: {e}");
+        match client.set_favorite(&item.id, favorite).await {
+            Ok(()) => {
+                run_ui(|s, _| crate::library::invalidate(s, crate::state::LibKind::Favorites, None))
+            }
+            Err(e) => tracing::warn!("Favorit nicht gespeichert: {e}"),
         }
     });
 }

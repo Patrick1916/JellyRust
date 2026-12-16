@@ -1,0 +1,212 @@
+import { LineEdit, Spinner } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { ListsState } from "state.slint";
+import { Icon, IconButton, PillButton } from "components.slint";
+
+// Dialog für eigene Listen: Titel zu Listen hinzufügen, neue Liste
+// anlegen oder eine Liste umbenennen.
+export component ListsDialog inherits Rectangle {
+    background: #000000a0;
+    init => { name-edit.focus(); }
+    TouchArea { clicked => { ListsState.close(); } }
+
+    Rectangle {
+        width: 440px;
+        height: min(parent.height - 80px, box.preferred-height);
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #000000b0;
+        TouchArea { }
+
+        box := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: ListsState.mode == "rename" ? Icons.edit : Icons.playlist-add;
+                    size: 22px;
+                    color: Theme.accent-hover;
+                }
+                Text {
+                    text: ListsState.mode == "add" ? "Zu Liste hinzufügen"
+                        : (ListsState.mode == "rename" ? "Liste umbenennen" : "Neue Liste");
+                    color: Theme.text;
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: Icons.close;
+                    size: 34px;
+                    icon-size: 18px;
+                    tint: Theme.muted;
+                    clicked => { ListsState.close(); }
+                }
+            }
+
+            if ListsState.mode == "add": Text {
+                text: ListsState.target-name;
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            if ListsState.mode == "add" && ListsState.choices.length > 0: Flickable {
+                height: min(300px, choices.preferred-height);
+                content-height: choices.preferred-height;
+                choices := VerticalLayout {
+                    spacing: 4px;
+                    for c[i] in ListsState.choices: Rectangle {
+                        height: 44px;
+                        border-radius: 8px;
+                        background: cta.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 12px;
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 6px;
+                                border-width: c.checked ? 0px : 2px;
+                                border-color: Theme.muted;
+                                background: c.checked ? Theme.accent : transparent;
+                                if c.checked: Icon {
+                                    source: Icons.check;
+                                    size: 18px;
+                                    color: white;
+                                }
+                            }
+                            Text {
+                                text: c.name;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        cta := TouchArea {
+                            mouse-cursor: pointer;
+                            enabled: !ListsState.busy;
+                            clicked => { ListsState.toggle(i); }
+                        }
+                    }
+                }
+            }
+
+            if ListsState.mode == "add" && ListsState.choices.length == 0 && !ListsState.busy: Text {
+                text: "Du hast noch keine eigenen Listen. Lege unten die erste an.";
+                color: Theme.faint;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: ListsState.mode == "add" ? "Neue Liste mit diesem Titel" : "Name der Liste";
+                color: Theme.faint;
+                font-size: 12px;
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                name-edit := LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "z. B. Filmabend";
+                    text <=> ListsState.new-name;
+                    accepted => { ListsState.submit(); }
+                }
+                PillButton {
+                    text: ListsState.mode == "rename" ? "Speichern" : "Anlegen";
+                    icon: ListsState.mode == "rename" ? Icons.check : Icons.add;
+                    primary: true;
+                    pill-height: 38px;
+                    enabled: !ListsState.busy && ListsState.new-name != "";
+                    clicked => { ListsState.submit(); }
+                }
+            }
+
+            if ListsState.busy || ListsState.status != "": HorizontalLayout {
+                spacing: 8px;
+                if ListsState.busy: Spinner {
+                    indeterminate: true;
+                    width: 18px;
+                    height: 18px;
+                }
+                Text {
+                    text: ListsState.status;
+                    color: Theme.muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}
+
+// Rückfrage vor dem Löschen einer Liste.
+export component ConfirmDeleteDialog inherits Rectangle {
+    background: #000000a0;
+    TouchArea { clicked => { ListsState.cancel-delete(); } }
+
+    Rectangle {
+        width: 420px;
+        height: box.preferred-height;
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #000000b0;
+        TouchArea { }
+
+        box := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text {
+                text: "Liste „" + ListsState.confirm-name + "“ löschen?";
+                color: Theme.text;
+                font-size: 20px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Die Filme und Folgen bleiben in deiner Bibliothek, nur die Liste verschwindet. Das lässt sich nicht rückgängig machen.";
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if ListsState.status != "": Text {
+                text: ListsState.status;
+                color: #ff9b8a;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                PillButton {
+                    text: "Abbrechen";
+                    has-icon: false;
+                    pill-height: 38px;
+                    clicked => { ListsState.cancel-delete(); }
+                }
+                PillButton {
+                    text: "Löschen";
+                    icon: Icons.delete;
+                    primary: true;
+                    pill-height: 38px;
+                    enabled: !ListsState.busy;
+                    clicked => { ListsState.confirm-delete(); }
+                }
+            }
+        }
+    }
+}

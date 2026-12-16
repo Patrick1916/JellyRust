@@ -111,6 +111,62 @@ async fn live_login_and_browse() {
         "Suche nach '{term}' findet '{name}' nicht"
     );
 
+    // Ähnliche Titel und Filterwerte
+    let similar = client.similar(&any_movie.items[0].id, 6).await.unwrap();
+    println!("Ähnlich: {}", similar.items.len());
+    let filters = client
+        .filter_values(None, &[jf_api::models::BaseItemKind::Movie])
+        .await
+        .unwrap();
+    println!(
+        "Filter: {} Genres, {} Jahre",
+        filters.genres.len(),
+        filters.years.len()
+    );
+
+    // Eigene Listen: anlegen, Eintrag hinzufügen und entfernen, umbenennen, löschen
+    let first_id = any_movie.items[0].id.clone();
+    let list = client
+        .create_playlist("JellyRust-Test", std::slice::from_ref(&first_id))
+        .await
+        .unwrap();
+    assert_eq!(
+        client.playlist_item_ids(&list).await.unwrap(),
+        vec![first_id.clone()]
+    );
+    if let Some(s) = series.items.first() {
+        client
+            .add_to_playlist(&list, std::slice::from_ref(&s.id))
+            .await
+            .unwrap();
+        assert!(client.playlist_item_ids(&list).await.unwrap().len() > 1);
+    }
+    client
+        .remove_from_playlist(&list, std::slice::from_ref(&first_id))
+        .await
+        .unwrap();
+    assert!(
+        !client
+            .playlist_item_ids(&list)
+            .await
+            .unwrap()
+            .contains(&first_id)
+    );
+    client
+        .rename_playlist(&list, "JellyRust-Test 2")
+        .await
+        .unwrap();
+    let lists = client.playlists().await.unwrap();
+    assert!(
+        lists
+            .items
+            .iter()
+            .any(|l| l.id == list && l.name == "JellyRust-Test 2")
+    );
+    client.delete_item(&list).await.unwrap();
+    let lists = client.playlists().await.unwrap();
+    assert!(!lists.items.iter().any(|l| l.id == list));
+
     // Mediensegmente und Trickplay: Endpunkte antworten (ohne Plugin bzw.
     // ohne erzeugte Bilder ist das Ergebnis einfach leer).
     let movie_id = any_movie.items[0].id.clone();
