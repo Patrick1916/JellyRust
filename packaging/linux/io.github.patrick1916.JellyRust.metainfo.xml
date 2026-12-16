@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.patrick1916.JellyRust</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>JellyRust</name>
+  <summary>Schneller Player für deinen Jellyfin-Server</summary>
+  <description>
+    <p>
+      JellyRust spielt Filme und Serien von deinem Jellyfin-Server ab: nativ,
+      schnell und mit mpv als Player. Mit Intro überspringen, Vorschaubildern
+      beim Spulen, gemeinsamem Schauen und Seerr-Anfragen.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.patrick1916.JellyRust.desktop</launchable>
+  <url type="homepage">https://github.com/Patrick1916/JellyRust</url>
+  <developer id="io.github.patrick1916">
+    <name>Patrick</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.5.0" date="2026-12-16" />
+  </releases>
+</component>

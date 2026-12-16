@@ -21,6 +21,7 @@ mod syncplay;
 mod track_prefs;
 mod trailer;
 mod trickplay;
+mod update;
 mod util;
 mod video;
 
@@ -146,6 +147,7 @@ fn main() -> anyhow::Result<()> {
 
     wire_callbacks(&ui);
     session::restore(&state, &ui);
+    update::init(&state, &ui);
 
     ui.run()?;
 
@@ -153,6 +155,7 @@ fn main() -> anyhow::Result<()> {
     playback::close(&state, &ui);
     state.save_config();
     runtime.shutdown_timeout(std::time::Duration::from_secs(2));
+    update::run_after_exit(&state);
     Ok(())
 }
 
@@ -217,6 +220,18 @@ fn wire_callbacks(ui: &AppWindow) {
         &s, &ui, index
     ));
     on!(SyncPlayState, on_leave, |s, ui| syncplay::leave(&s, &ui));
+    on!(SettingsState, on_update_check, |s, ui| update::check(
+        &s, &ui, true
+    ));
+    on!(SettingsState, on_update_install, |s, ui| update::install(
+        &s, &ui
+    ));
+    on!(SettingsState, on_update_auto_toggled, |s, ui| {
+        update::set_auto(&s, &ui)
+    });
+    on!(SettingsState, on_update_open_page, |s, _ui| {
+        update::open_release_page(&s)
+    });
     on!(SettingsState, on_discord_toggled, |s, ui| {
         let on = ui.global::<SettingsState>().get_discord_enabled();
         s.config.borrow_mut().discord_presence = Some(on);

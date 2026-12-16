@@ -1,0 +1,140 @@
+# Flatpak für JellyRust. Die App selbst wird vorher in der CI gebaut
+# (target/release/jellyrust, Ubuntu 24.04) und hier nur hineinkopiert;
+# libmpv und seine Bibliotheken baut flatpak-builder aus den Quellen.
+# ffmpeg kommt aus der Freedesktop-Laufzeit (mit codecs-extra).
+#
+#   mkdir -p packaging/flatpak/bin && cp target/release/jellyrust packaging/flatpak/bin/
+#   flatpak-builder --user --install-deps-from=flathub --repo=repo build packaging/flatpak/io.github.patrick1916.JellyRust.yml
+#   flatpak build-bundle repo jellyrust.flatpak io.github.patrick1916.JellyRust
+id: io.github.patrick1916.JellyRust
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: jellyrust
+
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # Anmeldedaten im Schlüsselbund
+  - --talk-name=org.freedesktop.secrets
+  # Discord-Status (Discord nativ oder als Flatpak)
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  # Updates aus der App: neues Paket mit „flatpak install --bundle“ einspielen
+  - --talk-name=org.freedesktop.Flatpak
+  - --env=LC_NUMERIC=C
+
+cleanup:
+  - '*.la'
+  - '*.a'
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+
+modules:
+  - name: luajit
+    no-autogen: true
+    make-args:
+      - BUILDMODE=dynamic
+      - PREFIX=${FLATPAK_DEST}
+    make-install-args:
+      - PREFIX=${FLATPAK_DEST}
+    cleanup:
+      - /bin
+    sources:
+      - type: git
+        url: https://github.com/openresty/luajit2.git
+        tag: v2.1-20261117
+        commit: 2769af8852a4b32687dfdfc55040c4cb4e6a8417
+
+  - name: libass
+    config-opts:
+      - --disable-static
+      - --enable-asm
+      - --enable-harfbuzz
+      - --enable-fontconfig
+    sources:
+      - type: git
+        url: https://github.com/libass/libass.git
+        tag: 0.17.5
+        commit: 4a05d8127f525943ebf45fdc6497c9e665947f0d
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=enabled
+      - -Dshaderc=enabled
+      - -Ddemos=false
+      - -Dtests=false
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/libplacebo.git
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dwerror=false
+      - -Dcplayer=false
+      - -Dlibmpv=true
+      - -Dbuild-date=false
+      - -Dlua=luajit
+      - -Djavascript=disabled
+      - -Dmanpage-build=disabled
+      - -Dhtml-build=disabled
+      - -Dpdf-build=disabled
+      - -Dcdda=disabled
+      - -Ddvbin=disabled
+      - -Ddvdnav=disabled
+      - -Dlibbluray=disabled
+      - -Dvapoursynth=disabled
+      - -Dpipewire=enabled
+      - -Dpulse=enabled
+      - -Dalsa=enabled
+      - -Dwayland=enabled
+      - -Dx11=enabled
+      - -Degl=enabled
+      - -Degl-wayland=enabled
+      - -Degl-x11=enabled
+      - -Dgl=enabled
+      - -Dvaapi=enabled
+      - -Dvaapi-wayland=enabled
+      - -Dvaapi-x11=enabled
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.42.0
+        commit: b0841e8c4d156b8403dc1876c4cbd9011eb583f3
+
+  # yt-dlp für YouTube-Trailer (Python ist in der Laufzeit enthalten)
+  - name: yt-dlp
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 yt-dlp ${FLATPAK_DEST}/bin/yt-dlp
+    sources:
+      - type: file
+        url: https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp
+        sha256: 64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
+
+  - name: jellyrust
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bin/jellyrust ${FLATPAK_DEST}/bin/jellyrust
+      - install -Dm644 io.github.patrick1916.JellyRust.desktop ${FLATPAK_DEST}/share/applications/io.github.patrick1916.JellyRust.desktop
+      - install -Dm644 io.github.patrick1916.JellyRust.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.patrick1916.JellyRust.metainfo.xml
+      - install -Dm644 jellyrust-512.png ${FLATPAK_DEST}/share/icons/hicolor/512x512/apps/io.github.patrick1916.JellyRust.png
+    sources:
+      - type: dir
+        path: bin
+        dest: bin
+      - type: file
+        path: ../linux/io.github.patrick1916.JellyRust.desktop
+      - type: file
+        path: ../linux/io.github.patrick1916.JellyRust.metainfo.xml
+      - type: file
+        path: ../../assets/jellyrust-512.png

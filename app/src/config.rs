@@ -64,6 +64,8 @@ pub struct Config {
     pub seerr_url: Option<String>,
     /// Discord-Status anzeigen (Standard: ja).
     pub discord_presence: Option<bool>,
+    /// Automatisch nach Updates suchen (Standard: ja).
+    pub update_check: Option<bool>,
 }
 
 impl Config {

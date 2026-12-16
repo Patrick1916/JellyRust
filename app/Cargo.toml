@@ -32,6 +32,15 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid.workspace = true
 discord-rich-presence = "1.1"
+reqwest.workspace = true
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(windows))'.dependencies]
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 
 [build-dependencies]
 slint-build = "1.19"

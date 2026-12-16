@@ -150,6 +150,54 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Section {
+                    title: "Updates";
+                    description: "Neue Versionen kommen von der Release-Seite auf GitHub und werden vor der Installation geprüft.";
+                    Switch {
+                        text: "Automatisch nach Updates suchen";
+                        checked <=> SettingsState.update-auto;
+                        toggled => { SettingsState.update-auto-toggled(); }
+                    }
+                    if SettingsState.update-status != "": Text {
+                        text: SettingsState.update-status;
+                        color: SettingsState.update-available ? Theme.text : Theme.muted;
+                        wrap: word-wrap;
+                    }
+                    if SettingsState.update-busy: Rectangle {
+                        height: 6px;
+                        border-radius: 3px;
+                        background: #ffffff17;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * SettingsState.update-progress;
+                            border-radius: 3px;
+                            background: Theme.accent;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        if SettingsState.update-available && SettingsState.update-can-install: PillButton {
+                            text: "Jetzt aktualisieren";
+                            icon: Icons.download;
+                            primary: true;
+                            enabled: !SettingsState.update-busy;
+                            clicked => { SettingsState.update-install(); }
+                        }
+                        if SettingsState.update-available: PillButton {
+                            text: "Was ist neu?";
+                            has-icon: false;
+                            clicked => { SettingsState.update-open-page(); }
+                        }
+                        if !SettingsState.update-available: PillButton {
+                            text: "Nach Updates suchen";
+                            icon: Icons.restart;
+                            enabled: !SettingsState.update-busy;
+                            clicked => { SettingsState.update-check(); }
+                        }
+                    }
+                }
+
+                Section {
                     title: "Über JellyRust";
                     Text {
                         text: "Version " + SettingsState.version;

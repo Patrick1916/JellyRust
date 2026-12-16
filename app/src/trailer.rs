@@ -32,35 +32,41 @@ pub struct Trailer {
 /// Ist yt-dlp verfügbar (im PATH oder neben der App)? Nur dann gehen
 /// YouTube-Trailer.
 fn ytdl_available() -> bool {
-    static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| {
-        let names: &[&str] = if cfg!(windows) {
-            &["yt-dlp.exe"]
-        } else {
-            &["yt-dlp"]
-        };
-        let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|p| std::env::split_paths(&p).collect())
-            .unwrap_or_default();
-        if let Some(dir) = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(PathBuf::from))
-        {
-            dirs.push(dir);
-        }
-        let found = dirs
-            .iter()
-            .any(|d| names.iter().any(|n| d.join(n).is_file()));
-        tracing::info!(
-            "yt-dlp {}",
-            if found {
-                "gefunden: YouTube-Trailer möglich"
+    ytdl_path().is_some()
+}
+
+/// Pfad zu yt-dlp (im PATH oder von den Installern neben die App gelegt).
+fn ytdl_path() -> Option<&'static PathBuf> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND
+        .get_or_init(|| {
+            let names: &[&str] = if cfg!(windows) {
+                &["yt-dlp.exe"]
             } else {
-                "nicht gefunden: nur Trailer-Dateien vom Server"
+                &["yt-dlp"]
+            };
+            let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).collect())
+                .unwrap_or_default();
+            if let Some(dir) = std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(PathBuf::from))
+            {
+                dirs.push(dir);
             }
-        );
-        found
-    })
+            let found = dirs
+                .iter()
+                .flat_map(|d| names.iter().map(move |n| d.join(n)))
+                .find(|p| p.is_file());
+            match &found {
+                Some(p) => {
+                    tracing::info!("yt-dlp gefunden ({}): YouTube-Trailer möglich", p.display())
+                }
+                None => tracing::info!("yt-dlp nicht gefunden: nur Trailer-Dateien vom Server"),
+            }
+            found
+        })
+        .as_ref()
 }
 
 fn is_youtube(url: &str) -> bool {
@@ -143,6 +149,9 @@ fn find_and_play(state: &Rc<AppState>, ui: &AppWindow, item_id: String, source_i
             let was_muted = player.is_muted();
             let _ = player.set_mute(true);
             let _ = player.set_ytdl(remote);
+            if remote && let Some(path) = ytdl_path() {
+                let _ = player.set_ytdl_path(&path.to_string_lossy());
+            }
             // Für YouTube keinen Jellyfin-Zugang mitschicken.
             let headers = if remote {
                 Vec::new()

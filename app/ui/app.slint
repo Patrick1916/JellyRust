@@ -426,6 +426,43 @@ component Sidebar inherits Rectangle {
             }
         }
 
+        // Hinweis auf eine neue Version
+        if SettingsState.update-available: Rectangle {
+            height: upd.preferred-height;
+            border-radius: Theme.radius-small;
+            background: uta.has-hover ? Theme.accent : Theme.accent-soft;
+            upd := HorizontalLayout {
+                padding: 10px;
+                padding-left: 14px;
+                spacing: 12px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.download;
+                    size: 20px;
+                    color: Theme.accent-hover;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "Update verfügbar";
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: SettingsState.update-busy
+                            ? "Lade … " + round(SettingsState.update-progress * 100) + " %"
+                            : "Version " + SettingsState.update-version;
+                        color: Theme.muted;
+                        font-size: 12px;
+                    }
+                }
+            }
+            uta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { NavState.show-settings(); }
+            }
+        }
         NavItem {
             icon: Icons.devices;
             text: SyncPlayState.in-group ? "Gemeinsam (aktiv)" : "Gemeinsam schauen";

@@ -10,10 +10,18 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
 ## [0.5.0] – 2026-12-16
 
-Meilenstein 4, Teile 1 bis 4: Player, Seerr, Mini-Player, Trailer, Discord,
-gemeinsam schauen.
+Meilenstein 4: Player, Seerr, Mini-Player, Trailer, Discord, gemeinsam schauen,
+Installer und automatische Updates.
 
 ### Neu
+- Installer und Pakete: Windows-Installer (MSI, ohne Administratorrechte, mit
+  Startmenü- und Desktop-Verknüpfung) und portables ZIP; für Linux AppImage
+  (bringt libmpv mit), Flatpak und wie bisher das Tarball. yt-dlp für
+  YouTube-Trailer liegt allen Paketen bei.
+- Automatische Updates: Die App sucht beim Start und alle sechs Stunden nach
+  einer neuen Version und zeigt dann „Update verfügbar“ in der Seitenleiste.
+  „Jetzt aktualisieren“ unter *Einstellungen → Updates* lädt das passende
+  Paket, prüft die Prüfsumme und startet die neue Version. Abschaltbar.
 - Gemeinsam schauen (Jellyfin SyncPlay): „Gemeinsam schauen“ in der
   Seitenleiste oder der Knopf in der Steuerleiste öffnet die Gruppen. Neue
   Gruppe anlegen (läuft gerade etwas, kommen die anderen direkt mit) oder

@@ -165,6 +165,7 @@ pub struct AppState {
 
     /// Gemeinsam schauen.
     pub syncplay: RefCell<crate::syncplay::SyncState>,
+    pub update: RefCell<crate::update::UpdateState>,
     /// Startposition für die nächste Wiedergabe (SyncPlay), in Sekunden.
     pub sync_start: Cell<Option<f64>>,
     /// Discord-Status.
@@ -223,6 +224,7 @@ impl AppState {
             seerr: RefCell::new(None),
             prefetched: RefCell::new(None),
             syncplay: Default::default(),
+            update: Default::default(),
             sync_start: Cell::new(None),
             discord: crate::discord::Discord::start(discord_enabled),
             trailer: RefCell::new(None),

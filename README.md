@@ -88,14 +88,27 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
 ## Installation
 
-Fertige Builds gibt es unter [Releases](../../releases) (Windows: ZIP mit `jellyrust.exe`
-und `libmpv-2.dll`; Linux: `jellyrust` als tar.gz). Jede neue Version auf `main` wird
-automatisch gebaut und dort veröffentlicht; was sich geändert hat, steht im
-[CHANGELOG](CHANGELOG.md). Builds einzelner Zwischenstände liegen als Artefakte bei den
-[GitHub Actions](../../actions). Installer (MSI) und Flatpak/AppImage folgen in einem
-späteren Meilenstein.
+Alle Pakete gibt es unter [Releases](../../releases). Was sich geändert hat, steht im
+[CHANGELOG](CHANGELOG.md).
 
-Unter Linux wird libmpv vom System benötigt, z. B.:
+| System | Paket | Hinweis |
+|---|---|---|
+| Windows | `…-windows-x86_64.msi` | Installer, ohne Administratorrechte. Startmenü und Desktop-Verknüpfung |
+| Windows | `…-windows-x86_64.zip` | Portabel: entpacken, `jellyrust.exe` starten |
+| Linux | `…-linux-x86_64.AppImage` | Ausführbar machen (`chmod +x`), starten. Bringt libmpv mit |
+| Linux | `…-linux-x86_64.flatpak` | `flatpak install --user jellyrust-…-linux-x86_64.flatpak` |
+| Linux | `…-linux-x86_64.tar.gz` | Nur das Programm, braucht libmpv vom System (siehe unten) |
+
+**Updates:** JellyRust sucht beim Start und danach alle sechs Stunden nach einer neuen
+Version. Ist eine da, erscheint unten in der Seitenleiste „Update verfügbar“; unter
+*Einstellungen → Updates* lädt „Jetzt aktualisieren“ das passende Paket, prüft es gegen
+`SHA256SUMS.txt` und startet die neue Version. Das klappt mit allen Paketen oben; die
+automatische Suche lässt sich dort abschalten.
+
+YouTube-Trailer auf der Startseite brauchen yt-dlp. Es liegt allen Paketen bei (unter
+Linux braucht es Python 3, das fast jede Distribution mitbringt).
+
+Für das Tarball wird libmpv vom System benötigt, z. B.:
 
 ```sh
 sudo apt install libmpv2        # Debian/Ubuntu
@@ -185,14 +198,15 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (0.1.0)
 2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0)
 3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, Verbesserungen in 0.4.0)
-4. Installer: MSI und portables ZIP für Windows, Flatpak und AppImage für Linux
+4. ~~Player-Ausbau, Seerr, Mini-Player, Trailer, Discord, gemeinsam schauen, Installer, automatische Updates~~ (0.5.0)
 
 ## Versionen veröffentlichen
 
 1. Version in `Cargo.toml` (`[workspace.package]`) erhöhen.
 2. Abschnitt für die neue Version oben in `CHANGELOG.md` ergänzen.
-3. Auf `main` bringen. Die CI baut Windows und Linux und legt das Release `vX.Y.Z`
-   mit beiden Paketen und den Notizen aus dem CHANGELOG an.
+3. Auf `main` bringen. Die CI baut Windows (MSI, ZIP) und Linux (AppImage, Flatpak,
+   Tarball) und legt das Release `vX.Y.Z` mit allen Paketen, `SHA256SUMS.txt` und den
+   Notizen aus dem CHANGELOG an. Die App-Updates suchen genau diese Dateinamen.
 
 ## Lizenz
 

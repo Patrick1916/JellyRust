@@ -185,6 +185,18 @@ export global SettingsState {
     in property <string> log-path;
     in-out property <bool> discord-enabled: true;
     callback discord-toggled();
+    // Updates
+    in property <bool> update-available;
+    in property <bool> update-can-install;
+    in property <string> update-version;
+    in property <string> update-status;
+    in property <bool> update-busy;
+    in property <float> update-progress;
+    in-out property <bool> update-auto: true;
+    callback update-check();
+    callback update-install();
+    callback update-auto-toggled();
+    callback update-open-page();
     callback seerr-connect();
     callback seerr-connect-password();
     callback seerr-disconnect();
