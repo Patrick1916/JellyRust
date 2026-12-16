@@ -13,11 +13,7 @@ const RESUME_LIMIT: u32 = 16;
 const NEXT_UP_LIMIT: u32 = 16;
 const LATEST_LIMIT: u32 = 20;
 
-struct RowData {
-    title: String,
-    wide: bool,
-    items: Vec<BaseItemDto>,
-}
+use crate::cache::Row as RowData;
 
 pub fn clear_ui(ui: &AppWindow) {
     let h = ui.global::<HomeState>();
@@ -47,17 +43,27 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
             client.resume_items(RESUME_LIMIT),
             client.next_up(NEXT_UP_LIMIT)
         );
-        let mut latest = Vec::new();
-        for (id, name, kind) in &libraries {
+        // "Neu in ..." für alle Bibliotheken gleichzeitig anfragen.
+        let mut tasks = tokio::task::JoinSet::new();
+        for (pos, (id, name, kind)) in libraries.into_iter().enumerate() {
             if !matches!(kind.as_deref(), Some("movies" | "tvshows") | None) {
                 continue;
             }
-            match client.latest(Some(id), LATEST_LIMIT).await {
-                Ok(items) if !items.is_empty() => latest.push((name.clone(), items)),
+            let client = client.clone();
+            tasks.spawn(async move { (pos, name, client.latest(Some(&id), LATEST_LIMIT).await) });
+        }
+        let mut latest = Vec::new();
+        while let Some(joined) = tasks.join_next().await {
+            let Ok((pos, name, result)) = joined else {
+                continue;
+            };
+            match result {
+                Ok(items) if !items.is_empty() => latest.push((pos, name, items)),
                 Ok(_) => {}
                 Err(e) => tracing::debug!("Neu in {name}: {e}"),
             }
         }
+        latest.sort_by_key(|(pos, _, _)| *pos);
         let failed = resume.is_err() && next_up.is_err() && latest.is_empty();
         let error = resume.as_ref().err().map(|e| e.to_string());
 
@@ -80,7 +86,7 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
                 items: r.items,
             });
         }
-        for (name, items) in latest {
+        for (_, name, items) in latest {
             rows.push(RowData {
                 title: format!("Neu in {name}"),
                 wide: false,
@@ -94,6 +100,15 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
             }
             let h = ui.global::<HomeState>();
             h.set_loading(false);
+            if failed && !s.home.borrow().rows.is_empty() {
+                // Server gerade nicht erreichbar: der Stand vom letzten
+                // Start bleibt stehen.
+                tracing::warn!(
+                    "Startseite nicht aktualisiert: {}",
+                    error.unwrap_or_default()
+                );
+                return;
+            }
             if failed {
                 h.set_status(
                     format!(
@@ -104,9 +119,19 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
                 );
                 return;
             }
+            crate::cache::save(s, &rows);
             apply(s, ui, generation, rows);
         });
     });
+}
+
+/// Zeigt die Startseite vom letzten Start, bis die frische Antwort da ist.
+pub fn show_cached(state: &Rc<AppState>, ui: &AppWindow, rows: Vec<RowData>) {
+    if rows.is_empty() {
+        return;
+    }
+    let generation = state.home.borrow().generation;
+    apply(state, ui, generation, rows);
 }
 
 fn pick_hero(rows: &[RowData]) -> Option<BaseItemDto> {

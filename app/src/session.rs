@@ -93,7 +93,7 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     l.set_busy(false);
     l.set_quick_code("".into());
     ui.set_page(Page::Main);
-    nav::load_libraries(state);
+    nav::load_libraries(state, ui);
 }
 
 /// Gemeinsamer Abschluss beider Anmeldewege.
@@ -281,6 +281,9 @@ fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
         let c = state.config.borrow();
         (c.server_url.clone(), c.user_id.clone())
     };
+    if let Some(user) = &user {
+        crate::cache::delete(&state.paths, user);
+    }
     if let (Some(server), Some(user)) = (server, user) {
         state.tokens.delete(&server, &user);
     }

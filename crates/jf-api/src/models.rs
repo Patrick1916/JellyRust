@@ -84,7 +84,7 @@ impl BaseItemKind {
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserItemData {
     pub playback_position_ticks: i64,
@@ -95,7 +95,7 @@ pub struct UserItemData {
     pub unplayed_item_count: Option<i32>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct BaseItemDto {
     pub id: String,
@@ -131,6 +131,8 @@ pub struct BaseItemDto {
     pub parent_backdrop_image_tags: Option<Vec<String>>,
     pub parent_thumb_item_id: Option<String>,
     pub parent_thumb_image_tag: Option<String>,
+    /// Trickplay-Infos je Medienquelle und Bildbreite (nur mit `fields=Trickplay`).
+    pub trickplay: HashMap<String, HashMap<String, TrickplayInfo>>,
 }
 
 impl BaseItemDto {
@@ -209,6 +211,79 @@ impl BaseItemDto {
             .map(|d| crate::ticks_to_seconds(d.playback_position_ticks))
             .unwrap_or(0.0)
     }
+}
+
+/// Beschreibung der Trickplay-Vorschaubilder einer Auflösung: mehrere kleine
+/// Bilder sind als Raster in einem großen Kachelbild zusammengefasst.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct TrickplayInfo {
+    pub width: u32,
+    pub height: u32,
+    pub tile_width: u32,
+    pub tile_height: u32,
+    pub thumbnail_count: u32,
+    /// Abstand zwischen zwei Vorschaubildern in Millisekunden.
+    pub interval: u32,
+    pub bandwidth: u32,
+}
+
+impl TrickplayInfo {
+    /// Für eine Position (Sekunden): Nummer des Kachelbildes sowie Spalte
+    /// und Zeile darin.
+    pub fn locate(&self, seconds: f64) -> Option<(u32, u32, u32)> {
+        let per_tile = self.tile_width * self.tile_height;
+        if self.thumbnail_count == 0 || self.interval == 0 || per_tile == 0 {
+            return None;
+        }
+        let index = ((seconds.max(0.0) * 1000.0) / self.interval as f64) as u32;
+        let index = index.min(self.thumbnail_count - 1);
+        let within = index % per_tile;
+        Some((
+            index / per_tile,
+            within % self.tile_width,
+            within / self.tile_width,
+        ))
+    }
+}
+
+/// Art eines Mediensegments (Jellyfin 10.10+, z. B. vom Plugin „Intro Skipper“).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MediaSegmentType {
+    Intro,
+    Outro,
+    Recap,
+    Preview,
+    Commercial,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaSegment {
+    pub id: String,
+    pub item_id: String,
+    #[serde(rename = "Type")]
+    pub kind: MediaSegmentType,
+    pub start_ticks: i64,
+    pub end_ticks: i64,
+}
+
+impl MediaSegment {
+    pub fn start_seconds(&self) -> f64 {
+        crate::ticks_to_seconds(self.start_ticks)
+    }
+    pub fn end_seconds(&self) -> f64 {
+        crate::ticks_to_seconds(self.end_ticks)
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaSegmentsResult {
+    pub items: Vec<MediaSegment>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -419,5 +494,58 @@ mod tests {
         assert_eq!(item.primary_image_tag(), Some("t1"));
         assert_eq!(item.primary_blur_hash(), Some("LEHV6nWB2yk8"));
         assert!(item.kind.is_playable());
+    }
+}
+
+#[cfg(test)]
+mod trickplay_tests {
+    use super::*;
+
+    fn info() -> TrickplayInfo {
+        TrickplayInfo {
+            width: 320,
+            height: 180,
+            tile_width: 10,
+            tile_height: 10,
+            thumbnail_count: 250,
+            interval: 10_000,
+            bandwidth: 0,
+        }
+    }
+
+    #[test]
+    fn locate_thumbnails() {
+        let t = info();
+        assert_eq!(t.locate(0.0), Some((0, 0, 0)));
+        assert_eq!(t.locate(9.9), Some((0, 0, 0)));
+        assert_eq!(t.locate(10.0), Some((0, 1, 0)));
+        // Bild 123: Kachel 1, Zeile 2, Spalte 3
+        assert_eq!(t.locate(1235.0), Some((1, 3, 2)));
+        // hinter dem Ende: letztes Bild (249)
+        assert_eq!(t.locate(99_999.0), Some((2, 9, 4)));
+        assert_eq!(TrickplayInfo::default().locate(5.0), None);
+    }
+
+    #[test]
+    fn parse_segments_and_trickplay() {
+        let segs: MediaSegmentsResult = serde_json::from_str(
+            r#"{"Items":[{"Id":"a","ItemId":"x","Type":"Intro","StartTicks":10000000,"EndTicks":50000000},
+                         {"Id":"b","ItemId":"x","Type":"Something","StartTicks":0,"EndTicks":1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(segs.items[0].kind, MediaSegmentType::Intro);
+        assert_eq!(segs.items[0].end_seconds(), 5.0);
+        assert_eq!(segs.items[1].kind, MediaSegmentType::Unknown);
+
+        let item: BaseItemDto = serde_json::from_str(
+            r#"{"Id":"x","Name":"n","Type":"Movie","Trickplay":{"src":{"320":{"Width":320,"Height":180,"TileWidth":10,"TileHeight":10,"ThumbnailCount":5,"Interval":10000},
+                                                                    "640":{"Width":640,"Height":360,"TileWidth":5,"TileHeight":5,"ThumbnailCount":5,"Interval":10000}}}}"#,
+        )
+        .unwrap();
+        let (source, t) = crate::client::pick_trickplay(&item, None, 300).unwrap();
+        assert_eq!(source, "src");
+        assert_eq!(t.width, 320);
+        let (_, t) = crate::client::pick_trickplay(&item, Some("src"), 600).unwrap();
+        assert_eq!(t.width, 640);
     }
 }

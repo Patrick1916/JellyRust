@@ -8,6 +8,24 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.3.0] – 2026-12-16
+
+### Neu
+- Knopf „Intro überspringen“ im Player, außerdem „Rückblick überspringen“,
+  „Vorschau überspringen“ und „Werbung überspringen“. Beim Abspann einer
+  Folge heißt er „Nächste Folge“. Die Zeiten kommen vom Server
+  (Mediensegmente, z. B. vom Plugin *Intro Skipper*). Enter löst ihn aus.
+- Vorschaubilder beim Spulen: Wer mit der Maus über die Seekbar fährt,
+  sieht ein Standbild der Stelle (Trickplay-Bilder vom Server).
+- Schneller Start: Seitenleiste und Startseite erscheinen sofort mit dem
+  Stand vom letzten Mal und werden danach im Hintergrund aktualisiert.
+  Ist der Server kurz nicht erreichbar, bleibt dieser Stand stehen.
+
+### Geändert
+- Die Reihen „Neu in …“ der Startseite werden gleichzeitig statt
+  nacheinander geladen.
+- Beim Abmelden wird der Start-Cache des Benutzers gelöscht.
+
 ## [0.2.0] – 2026-12-16
 
 ### Neu
@@ -49,5 +67,6 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.3.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Patrick1916/JellyRust/commits/main

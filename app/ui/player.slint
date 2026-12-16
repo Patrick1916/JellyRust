@@ -189,6 +189,13 @@ export component PlayerPage inherits Rectangle {
     init => { keys.focus(); }
 
     property <int> open-menu: 0; // 0 = keins, 1 = Ton, 2 = Untertitel
+    // Position unter der Maus auf der Zeitleiste (-1 = keine)
+    property <float> hover-seconds: seekbar.hovering ? seekbar.preview : -1;
+    changed hover-seconds => {
+        if root.hover-seconds >= 0 {
+            PlayerState.preview-at(root.hover-seconds);
+        }
+    }
     property <bool> show-ui: PlayerState.controls-visible || self.open-menu != 0;
 
     keys := FocusScope {
@@ -228,6 +235,10 @@ export component PlayerPage inherits Rectangle {
             }
             if e.text == "j" || e.text == "s" {
                 PlayerState.cycle-subtitle();
+                return accept;
+            }
+            if e.text == Key.Return && PlayerState.skip-label != "" {
+                PlayerState.skip-segment();
                 return accept;
             }
             if e.text == "n" && PlayerState.has-next {
@@ -472,21 +483,81 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
-        // Zeitvorschau über der Zeitleiste
+        // Zeitvorschau (mit Trickplay-Bild) über der Zeitleiste
         if seekbar.hovering && PlayerState.duration > 0: Rectangle {
-            x: 28px + 66px + seekbar.width * clamp(seekbar.preview / PlayerState.duration, 0, 1) - self.width / 2;
-            y: 34px;
-            width: 64px;
-            height: 26px;
-            border-radius: 6px;
+            property <length> box-w: PlayerState.has-preview ? 240px : 64px;
+            property <length> box-h: PlayerState.has-preview ? 135px + 30px : 26px;
+            x: clamp(28px + 66px + seekbar.width * clamp(seekbar.preview / PlayerState.duration, 0, 1) - self.width / 2, 8px, parent.width - self.width - 8px);
+            y: 40px - self.height;
+            width: self.box-w;
+            height: self.box-h;
+            border-radius: 8px;
             background: #000000e0;
+            border-width: PlayerState.has-preview ? 2px : 0px;
+            border-color: #ffffffd0;
+            clip: true;
+
+            if PlayerState.has-preview: Image {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: 135px;
+                source: PlayerState.preview-image;
+                image-fit: cover;
+            }
             Text {
+                y: parent.height - 26px;
+                height: 26px;
+                width: parent.width;
+                horizontal-alignment: center;
+                vertical-alignment: center;
                 text: floor(seekbar.preview / 3600) > 0
                     ? floor(seekbar.preview / 3600) + ":" + (mod(floor(seekbar.preview / 60), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview / 60), 60) + ":" + (mod(floor(seekbar.preview), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview), 60)
                     : floor(seekbar.preview / 60) + ":" + (mod(floor(seekbar.preview), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview), 60);
                 color: white;
-                font-size: 12px;
+                font-size: 13px;
+                font-weight: 600;
             }
+        }
+    }
+
+    // Überspringen-Knopf (Intro, Abspann ...), unabhängig von den Bedienelementen
+    // `visible` statt `if`: das Element darf beim Klick nicht verschwinden,
+    // sonst landet das Loslassen beim Pause-TouchArea darunter.
+    Rectangle {
+        visible: PlayerState.skip-label != "" && PlayerState.error == "";
+        x: parent.width - self.width - 36px;
+        // Feste Position über der Steuerleiste: der Knopf darf nicht
+        // wegspringen, wenn die Maus die Leiste einblendet.
+        y: parent.height - self.height - 170px;
+        height: 48px;
+        width: skip-row.preferred-width;
+        border-radius: 8px;
+        background: skip-ta.pressed ? #ffffffd8 : (skip-ta.has-hover ? #ffffff : #ffffffe8);
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000080;
+
+        skip-row := HorizontalLayout {
+            padding-left: 18px;
+            padding-right: 22px;
+            spacing: 8px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.skip-next;
+                size: 22px;
+                color: #111111;
+            }
+            Text {
+                text: PlayerState.skip-label;
+                color: #111111;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+        skip-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { PlayerState.skip-segment(); }
         }
     }
 

@@ -1,6 +1,7 @@
 // Unter Windows ohne Konsolenfenster starten (nur im Release-Build).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod cache;
 mod cards;
 mod config;
 mod detail;
@@ -12,6 +13,7 @@ mod playback;
 mod search;
 mod session;
 mod state;
+mod trickplay;
 mod util;
 mod video;
 
@@ -244,6 +246,16 @@ fn wire_callbacks(ui: &AppWindow) {
     on!(PlayerState, on_play_next, |s, ui| playback::play_next(
         &s, &ui
     ));
+    on!(
+        PlayerState,
+        on_skip_segment,
+        |s, ui| playback::skip_segment(&s, &ui)
+    );
+    on!(
+        PlayerState,
+        on_preview_at,
+        |s, ui, v| trickplay::preview_at(&s, &ui, v as f64)
+    );
     on!(PlayerState, on_close, |s, ui| playback::close(&s, &ui));
     on!(PlayerState, on_activity, |s, ui| playback::show_controls(
         &s, &ui

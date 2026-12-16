@@ -111,6 +111,14 @@ async fn live_login_and_browse() {
         "Suche nach '{term}' findet '{name}' nicht"
     );
 
+    // Mediensegmente und Trickplay: Endpunkte antworten (ohne Plugin bzw.
+    // ohne erzeugte Bilder ist das Ergebnis einfach leer).
+    let movie_id = any_movie.items[0].id.clone();
+    let segments = client.media_segments(&movie_id).await.unwrap();
+    println!("Segmente: {}", segments.len());
+    let trickplay = client.trickplay_info(&movie_id, None, 320).await.unwrap();
+    println!("Trickplay: {trickplay:?}");
+
     // Quick Connect: neues Gerät startet, angemeldete Sitzung bestätigt
     if client.quick_connect_enabled().await.unwrap() {
         let other = Client::new(
