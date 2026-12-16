@@ -1,26 +1,35 @@
 import { Spinner } from "std-widgets.slint";
-import { Theme } from "theme.slint";
+import { Theme, Icons } from "theme.slint";
+import { PlayerState, TrackItem } from "state.slint";
+import { Icon, IconButton } from "components.slint";
 
-// Leiste zum Spulen bzw. für die Lautstärke. Zeigt beim Ziehen eine Vorschau
-// und meldet den Wert erst beim Loslassen.
+// Zeitleiste bzw. Lautstärkeregler. Zeigt beim Ziehen eine Vorschau und
+// meldet den Wert erst beim Loslassen.
 component ValueBar inherits Rectangle {
     in property <float> value;
     in property <float> maximum: 1;
-    in property <length> bar-height: 5px;
-    out property <bool> dragging: ta.pressed;
-    out property <float> preview: ta.pressed || ta.has-hover ? clamp(ta.mouse-x / self.width, 0, 1) * root.maximum : root.value;
+    in property <length> bar-height: 4px;
+    out property <bool> hovering: ta.has-hover || ta.pressed;
+    out property <float> preview: clamp(ta.mouse-x / self.width, 0, 1) * root.maximum;
     callback committed(float);
 
-    height: 22px;
+    height: 24px;
     property <float> shown: ta.pressed ? root.preview : root.value;
     property <float> fraction: root.maximum > 0 ? clamp(root.shown / root.maximum, 0, 1) : 0;
 
     Rectangle {
         y: (parent.height - self.height) / 2;
-        height: ta.has-hover || ta.pressed ? root.bar-height + 2px : root.bar-height;
+        height: root.hovering ? root.bar-height + 2px : root.bar-height;
         border-radius: self.height / 2;
-        background: #ffffff40;
+        background: #ffffff38;
+        animate height { duration: 100ms; }
 
+        if ta.has-hover && !ta.pressed: Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.preview / max(root.maximum, 0.001), 0, 1);
+            border-radius: parent.border-radius;
+            background: #ffffff30;
+        }
         Rectangle {
             x: 0;
             width: parent.width * root.fraction;
@@ -32,7 +41,7 @@ component ValueBar inherits Rectangle {
     Rectangle {
         x: parent.width * root.fraction - self.width / 2;
         y: (parent.height - self.height) / 2;
-        width: ta.has-hover || ta.pressed ? 14px : 0px;
+        width: root.hovering ? 14px : 0px;
         height: self.width;
         border-radius: self.width / 2;
         background: white;
@@ -49,21 +58,28 @@ component ValueBar inherits Rectangle {
     }
 }
 
-component IconButton inherits Rectangle {
-    in property <string> icon;
-    in property <string> tooltip;
-    in property <length> icon-size: 20px;
+// Sprungtaste mit Pfeilkreis und Sekundenzahl (wie in gängigen Playern).
+component SkipButton inherits Rectangle {
+    in property <bool> forward;
+    in property <string> seconds;
     callback clicked();
 
-    width: 40px;
-    height: 40px;
-    border-radius: 20px;
-    background: ta.has-hover ? #ffffff26 : transparent;
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background: ta.has-hover ? Theme.hover : transparent;
 
-    Text {
-        text: root.icon;
+    Icon {
+        source: root.forward ? Icons.forward : Icons.replay;
+        size: 32px;
         color: white;
-        font-size: root.icon-size;
+    }
+    Text {
+        y: parent.height / 2 - 4px;
+        text: root.seconds;
+        font-size: 9px;
+        font-weight: 800;
+        color: white;
     }
 
     ta := TouchArea {
@@ -72,88 +88,164 @@ component IconButton inherits Rectangle {
     }
 }
 
+// Auswahlmenü für Ton- bzw. Untertitelspuren.
+component TrackMenu inherits Rectangle {
+    in property <string> title;
+    in property <[TrackItem]> tracks;
+    in property <bool> offer-off;
+    in property <bool> off-selected;
+    callback selected(int);
+
+    width: 300px;
+    height: list.preferred-height;
+    border-radius: 12px;
+    background: #16171ef5;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: #00000090;
+
+    list := VerticalLayout {
+        padding: 8px;
+        spacing: 2px;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            Text {
+                text: root.title;
+                color: Theme.muted;
+                font-size: 12px;
+                font-weight: 700;
+                height: 30px;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.offer-off: Rectangle {
+            height: 38px;
+            border-radius: 8px;
+            background: off-ta.has-hover ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding-left: 12px;
+                spacing: 10px;
+                Rectangle {
+                    width: 18px;
+                    if root.off-selected: Icon {
+                        source: Icons.check;
+                        size: 18px;
+                        color: Theme.accent;
+                    }
+                }
+                Text {
+                    text: "Aus";
+                    color: Theme.text;
+                    font-weight: root.off-selected ? 600 : 400;
+                    vertical-alignment: center;
+                }
+            }
+            off-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.selected(-1); }
+            }
+        }
+
+        for track in root.tracks: Rectangle {
+            height: 38px;
+            border-radius: 8px;
+            background: t-ta.has-hover ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+                Rectangle {
+                    width: 18px;
+                    if track.selected: Icon {
+                        source: Icons.check;
+                        size: 18px;
+                        color: Theme.accent;
+                    }
+                }
+                Text {
+                    text: track.label;
+                    color: track.selected ? Theme.text : Theme.muted;
+                    font-weight: track.selected ? 700 : 400;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            t-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.selected(track.id); }
+            }
+        }
+    }
+}
+
 // Wiedergabeansicht. Der Hintergrund ist durchsichtig: darunter zeichnet mpv
 // das Video direkt in das Fenster.
 export component PlayerPage inherits Rectangle {
-    in property <string> title;
-    in property <string> subtitle;
-    in property <float> position;
-    in property <float> duration;
-    in property <string> position-text;
-    in property <string> duration-text;
-    in property <bool> paused;
-    in property <bool> buffering;
-    in property <float> volume: 100;
-    in property <string> audio-label;
-    in property <string> subtitle-label;
-    in property <bool> fullscreen;
-    in property <string> error;
-    in property <bool> controls-visible: true;
-
-    callback toggle-pause();
-    callback seek(float);
-    callback seek-relative(float);
-    callback set-volume(float);
-    callback change-volume(float);
-    callback toggle-mute();
-    callback cycle-audio();
-    callback cycle-subtitle();
-    callback toggle-fullscreen();
-    callback close();
-    callback activity();
-
     background: transparent;
     forward-focus: keys;
+    init => { keys.focus(); }
+
+    property <int> open-menu: 0; // 0 = keins, 1 = Ton, 2 = Untertitel
+    property <bool> show-ui: PlayerState.controls-visible || self.open-menu != 0;
 
     keys := FocusScope {
         key-pressed(e) => {
-            root.activity();
+            PlayerState.activity();
             if e.text == " " || e.text == "k" || e.text == "p" {
-                root.toggle-pause();
+                PlayerState.toggle-pause();
                 return accept;
             }
             if e.text == Key.LeftArrow {
-                root.seek-relative(e.modifiers.shift ? -60 : -5);
+                PlayerState.seek-relative(e.modifiers.shift ? -60 : -10);
                 return accept;
             }
             if e.text == Key.RightArrow {
-                root.seek-relative(e.modifiers.shift ? 60 : 5);
+                PlayerState.seek-relative(e.modifiers.shift ? 60 : 30);
                 return accept;
             }
             if e.text == Key.UpArrow || e.text == "0" {
-                root.change-volume(5);
+                PlayerState.change-volume(5);
                 return accept;
             }
             if e.text == Key.DownArrow || e.text == "9" {
-                root.change-volume(-5);
+                PlayerState.change-volume(-5);
                 return accept;
             }
             if e.text == "f" || e.text == Key.F11 {
-                root.toggle-fullscreen();
+                PlayerState.toggle-fullscreen();
                 return accept;
             }
             if e.text == "m" {
-                root.toggle-mute();
+                PlayerState.toggle-mute();
                 return accept;
             }
             if e.text == "#" || e.text == "a" {
-                root.cycle-audio();
+                PlayerState.cycle-audio();
                 return accept;
             }
             if e.text == "j" || e.text == "s" {
-                root.cycle-subtitle();
+                PlayerState.cycle-subtitle();
+                return accept;
+            }
+            if e.text == "n" && PlayerState.has-next {
+                PlayerState.play-next();
                 return accept;
             }
             if e.text == Key.Escape {
-                if root.fullscreen {
-                    root.toggle-fullscreen();
+                if root.open-menu != 0 {
+                    root.open-menu = 0;
+                } else if PlayerState.fullscreen {
+                    PlayerState.toggle-fullscreen();
                 } else {
-                    root.close();
+                    PlayerState.close();
                 }
                 return accept;
             }
             if e.text == "q" || e.text == Key.Backspace {
-                root.close();
+                PlayerState.close();
                 return accept;
             }
             reject
@@ -161,35 +253,54 @@ export component PlayerPage inherits Rectangle {
     }
 
     TouchArea {
-        mouse-cursor: root.controls-visible ? MouseCursor.default : MouseCursor.none;
+        mouse-cursor: root.show-ui ? MouseCursor.default : MouseCursor.none;
         // Hover-Bewegung (moved feuert nur bei gedrückter Taste)
-        changed mouse-x => { root.activity(); }
-        changed mouse-y => { root.activity(); }
+        changed mouse-x => { PlayerState.activity(); }
+        changed mouse-y => { PlayerState.activity(); }
         clicked => {
             keys.focus();
-            root.toggle-pause();
-            root.activity();
+            if root.open-menu != 0 {
+                root.open-menu = 0;
+            } else {
+                PlayerState.toggle-pause();
+            }
+            PlayerState.activity();
         }
-        double-clicked => { root.toggle-fullscreen(); }
+        double-clicked => { PlayerState.toggle-fullscreen(); }
         scroll-event(e) => {
-            root.change-volume(e.delta-y > 0 ? 5 : -5);
+            PlayerState.change-volume(e.delta-y > 0 ? 5 : -5);
             accept
         }
     }
 
-    if root.buffering: Spinner {
+    if PlayerState.buffering && PlayerState.error == "": Spinner {
         indeterminate: true;
-        width: 56px;
-        height: 56px;
+        width: 64px;
+        height: 64px;
     }
 
-    if root.error != "": Rectangle {
-        width: min(parent.width - 40px, 520px);
-        height: 120px;
-        border-radius: 12px;
-        background: #000000cc;
+    // Großer Pausenknopf in der Mitte
+    if PlayerState.paused && !PlayerState.buffering && PlayerState.error == "": Rectangle {
+        width: 84px;
+        height: 84px;
+        border-radius: 42px;
+        background: #00000080;
+        border-width: 2px;
+        border-color: #ffffffb0;
+        Icon {
+            source: Icons.play;
+            size: 48px;
+            color: white;
+        }
+    }
+
+    if PlayerState.error != "": Rectangle {
+        width: min(parent.width - 40px, 540px);
+        height: 130px;
+        border-radius: 14px;
+        background: #000000d0;
         VerticalLayout {
-            padding: 20px;
+            padding: 22px;
             spacing: 8px;
             Text {
                 text: "Wiedergabe nicht möglich";
@@ -198,152 +309,177 @@ export component PlayerPage inherits Rectangle {
                 font-weight: 700;
             }
             Text {
-                text: root.error;
+                text: PlayerState.error;
                 color: Theme.muted;
                 wrap: word-wrap;
             }
         }
     }
 
-    // Obere Leiste: Zurück und Titel
-    top-bar := Rectangle {
+    // Obere Leiste
+    Rectangle {
         y: 0;
-        height: 90px;
-        opacity: root.controls-visible ? 1 : 0;
-        animate opacity { duration: 200ms; }
-        background: @linear-gradient(180deg, #000000b0 0%, #00000000 100%);
+        height: 110px;
+        opacity: root.show-ui ? 1 : 0;
+        animate opacity { duration: 220ms; }
+        background: @linear-gradient(180deg, #000000c0 0%, #00000000 100%);
 
         HorizontalLayout {
-            padding: 16px;
-            spacing: 12px;
+            padding: 20px;
+            spacing: 14px;
             alignment: start;
             IconButton {
-                icon: "←";
-                y: 0;
-                clicked => { root.close(); }
+                icon: Icons.arrow-back;
+                size: 44px;
+                icon-size: 26px;
+                clicked => { PlayerState.close(); }
             }
             VerticalLayout {
                 alignment: start;
+                spacing: 2px;
                 Text {
-                    text: root.title;
+                    text: PlayerState.title;
                     color: white;
                     font-size: 20px;
                     font-weight: 700;
                     overflow: elide;
                 }
                 Text {
-                    text: root.subtitle;
-                    color: #ffffffb0;
+                    text: PlayerState.subtitle;
+                    color: #ffffffb8;
                     overflow: elide;
                 }
             }
         }
     }
 
-    // Untere Leiste: Zeitleiste und Bedienelemente
-    bottom-bar := Rectangle {
+    // Untere Leiste
+    bottom := Rectangle {
         y: parent.height - self.height;
-        height: 120px;
-        opacity: root.controls-visible ? 1 : 0;
-        animate opacity { duration: 200ms; }
-        background: @linear-gradient(0deg, #000000c0 0%, #00000000 100%);
+        height: 150px;
+        opacity: root.show-ui ? 1 : 0;
+        animate opacity { duration: 220ms; }
+        background: @linear-gradient(0deg, #000000d8 0%, #00000000 100%);
 
         VerticalLayout {
-            padding-left: 24px;
-            padding-right: 24px;
-            padding-bottom: 14px;
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 18px;
             alignment: end;
-            spacing: 4px;
+            spacing: 6px;
 
-            seekbar := ValueBar {
-                value: root.position;
-                maximum: root.duration;
-                committed(v) => { root.seek(v); }
+            HorizontalLayout {
+                spacing: 14px;
+                Text {
+                    text: PlayerState.position-text;
+                    color: white;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    min-width: 52px;
+                }
+                seekbar := ValueBar {
+                    value: PlayerState.position;
+                    maximum: PlayerState.duration;
+                    committed(v) => { PlayerState.seek(v); }
+                }
+                Text {
+                    text: PlayerState.duration-text;
+                    color: #ffffffb0;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    min-width: 52px;
+                    horizontal-alignment: right;
+                }
             }
 
             HorizontalLayout {
-                spacing: 6px;
-                height: 44px;
+                spacing: 8px;
+                height: 56px;
 
-                IconButton {
-                    icon: "⏪";
-                    icon-size: 16px;
-                    clicked => { root.seek-relative(-10); }
+                SkipButton {
+                    y: (parent.height - self.height) / 2;
+                    seconds: "10";
+                    clicked => { PlayerState.seek-relative(-10); }
                 }
-                IconButton {
-                    icon: root.paused ? "▶" : "⏸";
-                    clicked => { root.toggle-pause(); }
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 28px;
+                    background: play-ta.has-hover ? Theme.accent-hover : Theme.accent;
+                    Icon {
+                        source: PlayerState.paused ? Icons.play : Icons.pause;
+                        size: 32px;
+                        color: white;
+                    }
+                    play-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { PlayerState.toggle-pause(); }
+                    }
                 }
-                IconButton {
-                    icon: "⏩";
-                    icon-size: 16px;
-                    clicked => { root.seek-relative(30); }
+                SkipButton {
+                    y: (parent.height - self.height) / 2;
+                    forward: true;
+                    seconds: "30";
+                    clicked => { PlayerState.seek-relative(30); }
                 }
-
-                Text {
-                    text: root.position-text + " / " + root.duration-text;
-                    color: white;
-                    vertical-alignment: center;
+                if PlayerState.has-next: IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.skip-next;
+                    size: 48px;
+                    icon-size: 30px;
+                    clicked => { PlayerState.play-next(); }
                 }
 
                 Rectangle { horizontal-stretch: 1; }
 
-                Text {
-                    text: root.audio-label;
-                    color: #ffffffb0;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    max-width: 180px;
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.audio;
+                    size: 46px;
+                    icon-size: 24px;
+                    active: root.open-menu == 1;
+                    clicked => { root.open-menu = root.open-menu == 1 ? 0 : 1; }
                 }
                 IconButton {
-                    icon: "♪";
-                    clicked => { root.cycle-audio(); }
-                }
-                Text {
-                    text: root.subtitle-label;
-                    color: #ffffffb0;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    max-width: 180px;
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.subtitles;
+                    size: 46px;
+                    icon-size: 24px;
+                    active: root.open-menu == 2;
+                    clicked => { root.open-menu = root.open-menu == 2 ? 0 : 2; }
                 }
                 IconButton {
-                    icon: "💬";
-                    icon-size: 16px;
-                    clicked => { root.cycle-subtitle(); }
-                }
-
-                IconButton {
-                    icon: root.volume <= 0 ? "🔇" : "🔊";
-                    icon-size: 16px;
-                    clicked => { root.toggle-mute(); }
+                    y: (parent.height - self.height) / 2;
+                    icon: PlayerState.muted || PlayerState.volume <= 0 ? Icons.volume-off : Icons.volume-up;
+                    size: 46px;
+                    icon-size: 24px;
+                    clicked => { PlayerState.toggle-mute(); }
                 }
                 ValueBar {
-                    width: 100px;
+                    width: 110px;
                     y: (parent.height - self.height) / 2;
-                    value: root.volume;
+                    value: PlayerState.muted ? 0 : PlayerState.volume;
                     maximum: 100;
-                    bar-height: 4px;
-                    committed(v) => { root.set-volume(v); }
+                    committed(v) => { PlayerState.set-volume(v); }
                 }
-
                 IconButton {
-                    icon: root.fullscreen ? "🗗" : "⛶";
-                    icon-size: 18px;
-                    clicked => { root.toggle-fullscreen(); }
+                    y: (parent.height - self.height) / 2;
+                    icon: PlayerState.fullscreen ? Icons.fullscreen-exit : Icons.fullscreen;
+                    size: 46px;
+                    icon-size: 26px;
+                    clicked => { PlayerState.toggle-fullscreen(); }
                 }
             }
         }
 
-        // Zeitvorschau über der Zeitleiste beim Zeigen
-        if seekbar.preview != root.position && root.duration > 0: Rectangle {
-            x: 24px + seekbar.width * clamp(seekbar.preview / root.duration, 0, 1) - self.width / 2;
-            y: 10px;
-            width: 70px;
-            height: 24px;
+        // Zeitvorschau über der Zeitleiste
+        if seekbar.hovering && PlayerState.duration > 0: Rectangle {
+            x: 28px + 66px + seekbar.width * clamp(seekbar.preview / PlayerState.duration, 0, 1) - self.width / 2;
+            y: 34px;
+            width: 64px;
+            height: 26px;
             border-radius: 6px;
-            background: #000000d0;
+            background: #000000e0;
             Text {
                 text: floor(seekbar.preview / 3600) > 0
                     ? floor(seekbar.preview / 3600) + ":" + (mod(floor(seekbar.preview / 60), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview / 60), 60) + ":" + (mod(floor(seekbar.preview), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview), 60)
@@ -351,6 +487,30 @@ export component PlayerPage inherits Rectangle {
                 color: white;
                 font-size: 12px;
             }
+        }
+    }
+
+    if root.open-menu == 1: TrackMenu {
+        x: parent.width - self.width - 28px;
+        y: parent.height - self.height - 140px;
+        title: "TONSPUR";
+        tracks: PlayerState.audio-tracks;
+        selected(id) => {
+            PlayerState.select-audio(id);
+            root.open-menu = 0;
+        }
+    }
+
+    if root.open-menu == 2: TrackMenu {
+        x: parent.width - self.width - 28px;
+        y: parent.height - self.height - 140px;
+        title: "UNTERTITEL";
+        offer-off: true;
+        off-selected: PlayerState.subtitles-off;
+        tracks: PlayerState.subtitle-tracks;
+        selected(id) => {
+            PlayerState.select-subtitle(id);
+            root.open-menu = 0;
         }
     }
 }

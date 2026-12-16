@@ -1,23 +1,28 @@
 // Unter Windows ohne Konsolenfenster starten (nur im Release-Build).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod browse;
+mod cards;
 mod config;
+mod detail;
+mod home;
 mod images;
+mod library;
+mod nav;
 mod playback;
+mod search;
 mod session;
 mod state;
 mod util;
 mod video;
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use jr_player::{Player, PlayerEvent, PlayerOptions, TrackKind};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::ComponentHandle;
 
-use crate::config::{Config, Paths, TokenStore};
+use crate::config::{Config, Paths};
 use crate::state::{AppState, run_ui, state};
 
 slint::include_modules!();
@@ -75,9 +80,6 @@ fn main() -> anyhow::Result<()> {
         let _ = p.set_volume(v);
     }
 
-    let items_model = Rc::new(VecModel::<ItemCard>::default());
-    ui.set_items(ModelRc::from(items_model.clone()));
-
     let video_active = Rc::new(Cell::new(false));
     if let Some(p) = &player
         && let Err(e) = video::install(&ui, p.clone(), video_active.clone())
@@ -85,24 +87,14 @@ fn main() -> anyhow::Result<()> {
         tracing::error!("Video-Underlay nicht verfügbar: {e:?}");
     }
 
-    let state = state::install(AppState {
-        rt: runtime.handle().clone(),
-        tokens: TokenStore::new(&paths),
+    let state = AppState::install(
+        runtime.handle().clone(),
         paths,
-        config: RefCell::new(config),
-        client: RefCell::new(None),
-        ui: ui.as_weak(),
-        items_model,
-        browse: Default::default(),
-        posters: Default::default(),
-        visible: Arc::new(Mutex::new(Default::default())),
-        image_limit: Arc::new(tokio::sync::Semaphore::new(6)),
+        config,
+        &ui,
         player,
-        playback: RefCell::new(None),
         video_active,
-        hide_controls_timer: slint::Timer::default(),
-        progress_timer: slint::Timer::default(),
-    });
+    );
 
     wire_callbacks(&ui);
     session::restore(&state, &ui);
@@ -118,10 +110,11 @@ fn main() -> anyhow::Result<()> {
 
 /// Verbindet die Callbacks der Oberfläche mit der Logik.
 fn wire_callbacks(ui: &AppWindow) {
+    // `on!(Global, on_callback, |s, ui, args...| body)`
     macro_rules! on {
-        ($setter:ident, |$s:ident, $ui:ident $(, $arg:ident)*| $body:expr) => {{
+        ($global:ident, $setter:ident, |$s:ident, $ui:ident $(, $arg:ident)*| $body:expr) => {{
             let weak = ui.as_weak();
-            ui.$setter(move |$($arg),*| {
+            ui.global::<$global>().$setter(move |$($arg),*| {
                 if let Some($ui) = weak.upgrade() {
                     let $s = state();
                     let _ = (&$s, &$ui);
@@ -131,51 +124,128 @@ fn wire_callbacks(ui: &AppWindow) {
         }};
     }
 
-    on!(on_login, |s, ui| session::login(&s, &ui));
-    on!(on_logout, |s, ui| session::logout(&s, &ui));
-
-    on!(on_select_library, |s, ui, index| browse::select_library(
-        &s,
-        &ui,
-        index.max(0) as usize
-    ));
-    on!(on_open_item, |s, ui, index| browse::open_item(
-        &s,
-        &ui,
-        index.max(0) as usize
-    ));
-    on!(on_go_back, |s, ui| browse::go_back(&s, &ui));
-    on!(on_reload, |s, ui| browse::reload(&s, &ui));
+    on!(LoginState, on_login, |s, ui| session::login(&s, &ui));
     on!(
-        on_visible_range,
-        |s, ui, first, last| images::visible_range(&s, first.max(0) as usize, last.max(0) as usize)
+        LoginState,
+        on_quick_connect,
+        |s, ui| session::quick_connect(&s, &ui)
     );
+    on!(LoginState, on_cancel_quick_connect, |s, ui| {
+        session::cancel_quick_connect(&s, &ui)
+    });
 
-    on!(on_player_toggle_pause, |s, ui| playback::toggle_pause(&s));
-    on!(on_player_seek, |s, ui, v| playback::seek(&s, v as f64));
-    on!(on_player_seek_relative, |s, ui, v| playback::seek_relative(
+    on!(NavState, on_show_home, |s, ui| nav::show_home(&s, &ui));
+    on!(NavState, on_show_search, |s, ui| nav::show_search(&s, &ui));
+    on!(NavState, on_select_library, |s, ui, index| {
+        nav::select_library(&s, &ui, index.max(0) as usize)
+    });
+    on!(NavState, on_go_back, |s, ui| nav::go_back(&s, &ui));
+    on!(NavState, on_logout, |s, ui| session::logout(&s, &ui));
+
+    on!(
+        HomeState,
+        on_open_item,
+        |s, ui, row, index| home::open_item(&s, &ui, row, index)
+    );
+    on!(
+        HomeState,
+        on_play_item,
+        |s, ui, row, index| home::play_item(&s, &ui, row, index)
+    );
+    on!(HomeState, on_open_hero, |s, ui| home::open_hero(&s, &ui));
+    on!(HomeState, on_play_hero, |s, ui| home::play_hero(&s, &ui));
+    on!(HomeState, on_reload, |s, ui| home::load(&s, &ui));
+
+    on!(LibraryState, on_open_item, |s, ui, index| {
+        library::open_item(&s, &ui, index)
+    });
+    on!(LibraryState, on_play_item, |s, ui, index| {
+        library::play_item(&s, &ui, index)
+    });
+    on!(LibraryState, on_visible_range, |s, ui, first, last| {
+        library::visible_range(&s, first.max(0) as usize, last.max(0) as usize)
+    });
+    on!(LibraryState, on_sort_changed, |s, ui| library::reload(
+        &s, &ui
+    ));
+    on!(LibraryState, on_reload, |s, ui| library::reload(&s, &ui));
+
+    on!(DetailState, on_play, |s, ui| detail::play(&s, &ui, false));
+    on!(DetailState, on_play_from_start, |s, ui| detail::play(
+        &s, &ui, true
+    ));
+    on!(
+        DetailState,
+        on_toggle_played,
+        |s, ui| detail::toggle_played(&s, &ui)
+    );
+    on!(DetailState, on_toggle_favorite, |s, ui| {
+        detail::toggle_favorite(&s, &ui)
+    });
+    on!(DetailState, on_select_season, |s, ui, index| {
+        detail::select_season(&s, &ui, index)
+    });
+    on!(DetailState, on_play_episode, |s, ui, index| {
+        detail::play_episode(&s, &ui, index)
+    });
+    on!(DetailState, on_toggle_episode_played, |s, ui, index| {
+        detail::toggle_episode_played(&s, index)
+    });
+
+    on!(
+        SearchState,
+        on_query_changed,
+        |s, ui| search::query_changed(&s, &ui)
+    );
+    on!(SearchState, on_open_item, |s, ui, index| search::open_item(
+        &s, &ui, index
+    ));
+    on!(SearchState, on_play_item, |s, ui, index| search::play_item(
+        &s, &ui, index
+    ));
+
+    on!(
+        PlayerState,
+        on_toggle_pause,
+        |s, ui| playback::toggle_pause(&s)
+    );
+    on!(PlayerState, on_seek, |s, ui, v| playback::seek(
         &s, v as f64
     ));
-    on!(on_player_set_volume, |s, ui, v| playback::set_volume(
+    on!(PlayerState, on_seek_relative, |s, ui, v| {
+        playback::seek_relative(&s, v as f64)
+    });
+    on!(PlayerState, on_set_volume, |s, ui, v| playback::set_volume(
         &s, v as f64
     ));
-    on!(on_player_change_volume, |s, ui, v| playback::change_volume(
-        &s, &ui, v as f64
+    on!(PlayerState, on_change_volume, |s, ui, v| {
+        playback::change_volume(&s, &ui, v as f64)
+    });
+    on!(PlayerState, on_toggle_mute, |s, ui| playback::toggle_mute(
+        &s
     ));
-    on!(on_player_toggle_mute, |s, ui| playback::toggle_mute(&s));
-    on!(on_player_cycle_audio, |s, ui| playback::cycle_track(
+    on!(PlayerState, on_select_audio, |s, ui, id| {
+        playback::select_audio(&s, &ui, id)
+    });
+    on!(PlayerState, on_select_subtitle, |s, ui, id| {
+        playback::select_subtitle(&s, &ui, id)
+    });
+    on!(PlayerState, on_cycle_audio, |s, ui| playback::cycle_track(
         &s,
         &ui,
         TrackKind::Audio
     ));
-    on!(on_player_cycle_subtitle, |s, ui| playback::cycle_track(
-        &s,
-        &ui,
-        TrackKind::Subtitle
-    ));
-    on!(on_player_toggle_fullscreen, |s, ui| {
+    on!(PlayerState, on_cycle_subtitle, |s, ui| {
+        playback::cycle_track(&s, &ui, TrackKind::Subtitle)
+    });
+    on!(PlayerState, on_toggle_fullscreen, |s, ui| {
         playback::toggle_fullscreen(&ui)
     });
-    on!(on_player_close, |s, ui| playback::close(&s, &ui));
-    on!(on_player_activity, |s, ui| playback::show_controls(&s, &ui));
+    on!(PlayerState, on_play_next, |s, ui| playback::play_next(
+        &s, &ui
+    ));
+    on!(PlayerState, on_close, |s, ui| playback::close(&s, &ui));
+    on!(PlayerState, on_activity, |s, ui| playback::show_controls(
+        &s, &ui
+    ));
 }

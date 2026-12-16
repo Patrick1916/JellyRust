@@ -121,6 +121,16 @@ pub struct BaseItemDto {
     pub backdrop_image_tags: Vec<String>,
     pub image_blur_hashes: HashMap<String, HashMap<String, String>>,
     pub user_data: Option<UserItemData>,
+    pub genres: Vec<String>,
+    pub taglines: Vec<String>,
+    pub premiere_date: Option<String>,
+    pub end_date: Option<String>,
+    pub status: Option<String>,
+    pub series_primary_image_tag: Option<String>,
+    pub parent_backdrop_item_id: Option<String>,
+    pub parent_backdrop_image_tags: Option<Vec<String>>,
+    pub parent_thumb_item_id: Option<String>,
+    pub parent_thumb_image_tag: Option<String>,
 }
 
 impl BaseItemDto {
@@ -136,6 +146,60 @@ impl BaseItemDto {
             .get("Primary")?
             .get(tag)
             .map(String::as_str)
+    }
+
+    /// Bild für Querformat-Karten (16:9): eigenes Vorschaubild, sonst
+    /// Hintergrundbild, sonst das der Serie. Liefert (Eintrags-ID, Bildtyp, Tag).
+    pub fn wide_image(&self) -> Option<(String, &'static str, String)> {
+        if self.kind == BaseItemKind::Episode
+            && let Some(tag) = self.primary_image_tag()
+        {
+            return Some((self.id.clone(), "Primary", tag.to_owned()));
+        }
+        if let Some(tag) = self.image_tags.get("Thumb") {
+            return Some((self.id.clone(), "Thumb", tag.clone()));
+        }
+        if let Some(tag) = self.backdrop_image_tags.first() {
+            return Some((self.id.clone(), "Backdrop", tag.clone()));
+        }
+        if let (Some(id), Some(tag)) = (&self.parent_thumb_item_id, &self.parent_thumb_image_tag) {
+            return Some((id.clone(), "Thumb", tag.clone()));
+        }
+        if let (Some(id), Some(tags)) = (
+            &self.parent_backdrop_item_id,
+            &self.parent_backdrop_image_tags,
+        ) && let Some(tag) = tags.first()
+        {
+            return Some((id.clone(), "Backdrop", tag.clone()));
+        }
+        self.primary_image_tag()
+            .map(|t| (self.id.clone(), "Primary", t.to_owned()))
+    }
+
+    /// Hochformat-Poster: eigenes Hauptbild, bei Folgen das der Serie.
+    pub fn poster_image(&self) -> Option<(String, &'static str, String)> {
+        if self.kind == BaseItemKind::Episode
+            && let (Some(id), Some(tag)) = (&self.series_id, &self.series_primary_image_tag)
+        {
+            return Some((id.clone(), "Primary", tag.clone()));
+        }
+        self.primary_image_tag()
+            .map(|t| (self.id.clone(), "Primary", t.to_owned()))
+    }
+
+    /// Großes Hintergrundbild für Detailseiten.
+    pub fn backdrop_image(&self) -> Option<(String, &'static str, String)> {
+        if let Some(tag) = self.backdrop_image_tags.first() {
+            return Some((self.id.clone(), "Backdrop", tag.clone()));
+        }
+        if let (Some(id), Some(tags)) = (
+            &self.parent_backdrop_item_id,
+            &self.parent_backdrop_image_tags,
+        ) && let Some(tag) = tags.first()
+        {
+            return Some((id.clone(), "Backdrop", tag.clone()));
+        }
+        None
     }
 
     /// Gespeicherte Wiedergabeposition in Sekunden (0, wenn keine).
@@ -317,6 +381,14 @@ pub struct PlaybackReport {
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,
     pub volume_level: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct QuickConnectResult {
+    pub authenticated: bool,
+    pub secret: String,
+    pub code: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

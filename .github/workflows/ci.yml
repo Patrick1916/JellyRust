@@ -9,7 +9,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Auf main nie abbrechen, damit kein Release halb fertig liegen bleibt.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -59,7 +60,7 @@ jobs:
       - name: Paket
         run: |
           mkdir -p dist/jellyrust-linux-x86_64
-          cp target/release/jellyrust LICENSE README.md dist/jellyrust-linux-x86_64/
+          cp target/release/jellyrust LICENSE README.md CHANGELOG.md dist/jellyrust-linux-x86_64/
           cp assets/jellyrust.png dist/jellyrust-linux-x86_64/
           tar -C dist -czf dist/jellyrust-linux-x86_64.tar.gz jellyrust-linux-x86_64
 
@@ -96,10 +97,57 @@ jobs:
         run: |
           $out = "dist/jellyrust-windows-x86_64"
           New-Item -ItemType Directory -Force $out | Out-Null
-          Copy-Item target/release/jellyrust.exe, third_party/mpv/libmpv-2.dll, LICENSE, README.md $out
+          Copy-Item target/release/jellyrust.exe, third_party/mpv/libmpv-2.dll, LICENSE, README.md, CHANGELOG.md $out
           Compress-Archive -Path "$out/*" -DestinationPath "dist/jellyrust-windows-x86_64.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: jellyrust-windows-x86_64
           path: dist/jellyrust-windows-x86_64.zip
+
+  # Neue Version auf main: GitHub-Release mit beiden Paketen anlegen.
+  # Die Version kommt aus Cargo.toml, die Notizen aus CHANGELOG.md.
+  # Gibt es das Tag schon, passiert nichts (z. B. bei Doku-Änderungen).
+  release:
+    name: Release veröffentlichen
+    needs: [linux, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        id: version
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Release v$version gibt es schon, nichts zu tun."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Release anlegen
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          mkdir -p release
+          cp artifacts/jellyrust-linux-x86_64.tar.gz "release/jellyrust-$v-linux-x86_64.tar.gz"
+          cp artifacts/jellyrust-windows-x86_64.zip "release/jellyrust-$v-windows-x86_64.zip"
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          ./scripts/release-notes.sh "$v" > notes.md
+          gh release create "v$v" release/* \
+            --target "$GITHUB_SHA" \
+            --title "JellyRust $v" \
+            --notes-file notes.md

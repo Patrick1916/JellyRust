@@ -1,0 +1,186 @@
+// Datenmodelle und globale Zustände, über die Rust und Oberfläche sprechen.
+
+export struct ItemCard {
+    id: string,
+    title: string,
+    subtitle: string,
+    overview: string,
+    kind: string,
+    image: image,
+    has-image: bool,
+    played: bool,
+    favorite: bool,
+    // Fortschritt 0..1 für "Weiterschauen"
+    progress: float,
+}
+
+export struct HomeRow {
+    title: string,
+    // Querformat (16:9) statt Poster
+    wide: bool,
+    items: [ItemCard],
+}
+
+export struct LibraryEntry {
+    id: string,
+    name: string,
+    kind: string,
+}
+
+export struct SeasonTab {
+    id: string,
+    name: string,
+}
+
+export struct TrackItem {
+    id: int,
+    label: string,
+    selected: bool,
+}
+
+export enum Page { login, main, player }
+export enum MainView { home, library, detail, search }
+
+// Anmeldung
+export global LoginState {
+    in-out property <string> server;
+    in-out property <string> username;
+    in-out property <string> password;
+    in property <string> error;
+    in property <bool> busy;
+    // Quick Connect: angezeigter Code, leer = nicht aktiv
+    in property <string> quick-code;
+    callback login();
+    callback quick-connect();
+    callback cancel-quick-connect();
+}
+
+// Navigation, Seitenleiste
+export global NavState {
+    in property <MainView> view: MainView.home;
+    in property <[LibraryEntry]> libraries;
+    // -1 = keine Bibliothek ausgewählt
+    in property <int> selected-library: -1;
+    in property <bool> can-go-back;
+    in property <string> user-name;
+    in property <string> user-initial;
+    in property <string> server-name;
+    callback show-home();
+    callback show-search();
+    callback select-library(int);
+    callback go-back();
+    callback logout();
+}
+
+// Startseite
+export global HomeState {
+    in property <[HomeRow]> rows;
+    in property <bool> loading;
+    in property <string> status;
+    // Großes Titelbild oben
+    in property <bool> has-hero;
+    in property <ItemCard> hero;
+    in property <image> hero-backdrop;
+    in property <string> hero-meta;
+    callback open-item(int /* row */, int /* index */);
+    callback play-item(int /* row */, int /* index */);
+    callback open-hero();
+    callback play-hero();
+    callback reload();
+}
+
+// Bibliotheksraster
+export global LibraryState {
+    in property <string> title;
+    in property <[ItemCard]> items;
+    in property <int> total-count;
+    in property <bool> loading;
+    in property <string> status;
+    // Höhe/Breite der Bilder: 1.5 Poster, 0.5625 Querformat
+    in property <float> aspect: 1.5;
+    in-out property <int> sort-index: 0;
+    in-out property <bool> unplayed-only;
+    // Scrollposition, damit sie beim Zurückkehren erhalten bleibt
+    in-out property <length> scroll-y;
+    in property <bool> show-filters: true;
+    callback open-item(int);
+    callback play-item(int);
+    callback visible-range(int, int);
+    callback sort-changed();
+    callback reload();
+}
+
+// Detailseite
+export global DetailState {
+    in property <bool> loading;
+    in property <ItemCard> item;
+    in property <string> meta;
+    in property <string> tagline;
+    in property <string> genres;
+    in property <string> rating;
+    in property <string> official-rating;
+    in property <image> backdrop;
+    in property <bool> has-backdrop;
+    in property <bool> is-series;
+    in property <bool> can-resume;
+    in property <string> resume-label;
+    in property <string> play-label: "Abspielen";
+    in property <[SeasonTab]> seasons;
+    in property <int> selected-season;
+    in property <[ItemCard]> episodes;
+    in property <bool> episodes-loading;
+    callback play();
+    callback play-from-start();
+    callback toggle-played();
+    callback toggle-favorite();
+    callback select-season(int);
+    callback play-episode(int);
+    callback toggle-episode-played(int);
+}
+
+// Suche
+export global SearchState {
+    in-out property <string> query;
+    in property <[ItemCard]> results;
+    in property <bool> loading;
+    in property <string> status;
+    callback query-changed();
+    callback open-item(int);
+    callback play-item(int);
+}
+
+// Player
+export global PlayerState {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text: "0:00";
+    in property <string> duration-text: "0:00";
+    in property <bool> paused;
+    in property <bool> buffering;
+    in property <float> volume: 100;
+    in property <bool> muted;
+    in property <[TrackItem]> audio-tracks;
+    in property <[TrackItem]> subtitle-tracks;
+    in property <bool> subtitles-off: true;
+    in property <bool> fullscreen;
+    in property <string> error;
+    in property <bool> controls-visible: true;
+    in property <bool> has-next;
+    in property <string> next-title;
+    callback toggle-pause();
+    callback seek(float);
+    callback seek-relative(float);
+    callback set-volume(float);
+    callback change-volume(float);
+    callback toggle-mute();
+    callback select-audio(int);
+    callback select-subtitle(int);
+    callback cycle-audio();
+    callback cycle-subtitle();
+    callback toggle-fullscreen();
+    callback play-next();
+    callback close();
+    callback activity();
+}

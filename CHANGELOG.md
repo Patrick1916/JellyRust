@@ -1,0 +1,53 @@
+# Changelog
+
+Alle nennenswerten Änderungen an JellyRust stehen in dieser Datei.
+Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
+die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
+
+Jede neue Version auf `main` wird automatisch gebaut und unter
+[Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
+Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
+
+## [0.2.0] – 2026-12-16
+
+### Neu
+- Komplett überarbeitete Oberfläche im Stil gängiger Mediaplayer:
+  Seitenleiste mit Startseite, Suche und Bibliotheken, dunkles Design,
+  echte Symbole statt Emojis.
+- Startseite mit großem Titelbild sowie den Reihen „Weiterschauen“,
+  „Nächste Folgen“ und „Neu in …“ je Bibliothek.
+- Detailseiten für Filme, Serien und Folgen mit Hintergrundbild, Poster,
+  Genres, Bewertung, Altersfreigabe, Beschreibung und Fortschritt.
+- Serien: Staffelauswahl und Folgenliste mit Vorschaubildern; „Abspielen“
+  startet die nächste ungesehene Folge.
+- „Fortsetzen“ und „Von vorn“, als gesehen markieren, Favoriten.
+- Suche über Filme, Serien und Folgen (Ergebnisse schon beim Tippen).
+- Bibliothek: Sortierung (Name, zuletzt hinzugefügt, Erscheinungsjahr,
+  Bewertung) und Filter „Nur ungesehene“; die Scrollposition bleibt beim
+  Zurückkehren erhalten.
+- Neuer Player: Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor,
+  Menüs für Tonspur und Untertitel, Lautstärkeregler, Taste für die
+  nächste Folge.
+- Anmeldung per Quick Connect (Code in der Jellyfin-Weboberfläche bestätigen).
+- Releases werden automatisch auf GitHub veröffentlicht.
+
+### Geändert
+- Tastenkürzel im Player: ← / → springen 10 s zurück bzw. 30 s vor
+  (mit Umschalt 60 s), `N` startet die nächste Folge.
+- Bilder werden im Speicher zwischengespeichert, Seitenwechsel sind dadurch
+  schneller.
+
+### Behoben
+- Video konnte schwarz bleiben, wenn vorher zugeschnittene Bereiche der
+  Oberfläche gezeichnet wurden.
+
+## [0.1.0] – 2026-12-16
+
+### Neu
+- Erste Version: Anmeldung am Jellyfin-Server (ab Version 12),
+  Bibliotheken mit Postern, Wiedergabe über mpv mit Hardware-Dekodierung,
+  Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
+- Builds für Windows und Linux.
+
+[0.2.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.2.0
+[0.1.0]: https://github.com/Patrick1916/JellyRust/commits/main

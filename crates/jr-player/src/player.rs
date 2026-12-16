@@ -26,6 +26,8 @@ pub enum PlayerEvent {
     /// mpv puffert gerade (Netzwerk).
     Buffering(bool),
     Volume(f64),
+    /// Ton stummgeschaltet.
+    Muted(bool),
     /// Datei ist geladen, Spuren sind bekannt.
     FileLoaded,
     /// Wiedergabe beendet. `eof` ist `true`, wenn das Ende erreicht wurde.
@@ -70,6 +72,7 @@ const OBS_DURATION: u64 = 2;
 const OBS_PAUSE: u64 = 3;
 const OBS_BUFFERING: u64 = 4;
 const OBS_VOLUME: u64 = 5;
+const OBS_MUTE: u64 = 6;
 
 /// Steuerung einer mpv-Instanz.
 ///
@@ -125,6 +128,7 @@ impl Player {
         mpv.observe_property("pause", Format::Flag, OBS_PAUSE)?;
         mpv.observe_property("paused-for-cache", Format::Flag, OBS_BUFFERING)?;
         mpv.observe_property("volume", Format::Double, OBS_VOLUME)?;
+        mpv.observe_property("mute", Format::Flag, OBS_MUTE)?;
 
         let events = std::thread::Builder::new()
             .name("mpv-events".into())
@@ -300,6 +304,7 @@ fn event_loop(mpv: &'static Mpv, on_event: impl Fn(PlayerEvent)) {
                     (OBS_PAUSE, PropertyData::Flag(v)) => PlayerEvent::Paused(v),
                     (OBS_BUFFERING, PropertyData::Flag(v)) => PlayerEvent::Buffering(v),
                     (OBS_VOLUME, PropertyData::Double(v)) => PlayerEvent::Volume(v),
+                    (OBS_MUTE, PropertyData::Flag(v)) => PlayerEvent::Muted(v),
                     _ => continue,
                 };
                 on_event(ev);

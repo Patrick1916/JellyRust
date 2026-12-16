@@ -262,6 +262,182 @@ impl Client {
         Self::json(req).await
     }
 
+    fn home_query(user_id: &str, limit: u32) -> Vec<(&'static str, String)> {
+        vec![
+            ("userId", user_id.to_owned()),
+            ("limit", limit.to_string()),
+            ("fields", "PrimaryImageAspectRatio,Overview".into()),
+            ("enableImageTypes", "Primary,Backdrop,Thumb".into()),
+            ("imageTypeLimit", "1".into()),
+            ("enableUserData", "true".into()),
+        ]
+    }
+
+    /// `GET /UserItems/Resume`: angefangene Filme und Folgen.
+    pub async fn resume_items(&self, limit: u32) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let mut q = Self::home_query(user_id, limit);
+        q.push(("mediaTypes", "Video".into()));
+        Self::json(
+            self.request(Method::GET, self.endpoint(&["UserItems", "Resume"]))
+                .query(&q),
+        )
+        .await
+    }
+
+    /// `GET /Shows/NextUp`: die jeweils nächste Folge laufender Serien.
+    pub async fn next_up(&self, limit: u32) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let mut q = Self::home_query(user_id, limit);
+        q.push(("enableResumable", "false".into()));
+        Self::json(
+            self.request(Method::GET, self.endpoint(&["Shows", "NextUp"]))
+                .query(&q),
+        )
+        .await
+    }
+
+    /// `GET /Items/Latest`: zuletzt hinzugefügt, optional je Bibliothek.
+    pub async fn latest(&self, parent_id: Option<&str>, limit: u32) -> Result<Vec<BaseItemDto>> {
+        let user_id = self.user_id()?;
+        let mut q = Self::home_query(user_id, limit);
+        if let Some(p) = parent_id {
+            q.push(("parentId", p.to_owned()));
+        }
+        Self::json(
+            self.request(Method::GET, self.endpoint(&["Items", "Latest"]))
+                .query(&q),
+        )
+        .await
+    }
+
+    /// `GET /Shows/{id}/Seasons`.
+    pub async fn seasons(&self, series_id: &str) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Shows", series_id, "Seasons"]))
+            .query(&[
+                ("userId", user_id),
+                ("enableImageTypes", "Primary"),
+                ("imageTypeLimit", "1"),
+            ]);
+        Self::json(req).await
+    }
+
+    /// `GET /Shows/{id}/Episodes?seasonId=`: Folgen einer Staffel.
+    pub async fn season_episodes(&self, series_id: &str, season_id: &str) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(
+                Method::GET,
+                self.endpoint(&["Shows", series_id, "Episodes"]),
+            )
+            .query(&[
+                ("userId", user_id),
+                ("seasonId", season_id),
+                ("fields", "Overview,PrimaryImageAspectRatio"),
+                ("enableImageTypes", "Primary,Thumb"),
+                ("imageTypeLimit", "1"),
+            ]);
+        Self::json(req).await
+    }
+
+    /// Suche über Filme, Serien und Folgen.
+    pub async fn search(&self, term: &str, limit: u32) -> Result<ItemsResult> {
+        let q = ItemsQuery {
+            search_term: Some(term.to_owned()),
+            recursive: true,
+            include_item_types: vec![
+                crate::models::BaseItemKind::Movie,
+                crate::models::BaseItemKind::Series,
+                crate::models::BaseItemKind::Episode,
+            ],
+            limit: Some(limit),
+            fields: vec!["PrimaryImageAspectRatio".into()],
+            ..Default::default()
+        };
+        self.items(&q).await
+    }
+
+    /// Als gesehen bzw. ungesehen markieren.
+    pub async fn set_played(&self, item_id: &str, played: bool) -> Result<()> {
+        let user_id = self.user_id()?;
+        let method = if played { Method::POST } else { Method::DELETE };
+        let req = self
+            .request(method, self.endpoint(&["UserPlayedItems", item_id]))
+            .query(&[("userId", user_id)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// Als Favorit markieren bzw. entfernen.
+    pub async fn set_favorite(&self, item_id: &str, favorite: bool) -> Result<()> {
+        let user_id = self.user_id()?;
+        let method = if favorite {
+            Method::POST
+        } else {
+            Method::DELETE
+        };
+        let req = self
+            .request(method, self.endpoint(&["UserFavoriteItems", item_id]))
+            .query(&[("userId", user_id)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// `GET /QuickConnect/Enabled`.
+    pub async fn quick_connect_enabled(&self) -> Result<bool> {
+        Self::json(self.request(Method::GET, self.endpoint(&["QuickConnect", "Enabled"]))).await
+    }
+
+    /// `POST /QuickConnect/Initiate`: liefert Code (zum Anzeigen) und Secret.
+    pub async fn quick_connect_initiate(&self) -> Result<QuickConnectResult> {
+        Self::json(self.request(Method::POST, self.endpoint(&["QuickConnect", "Initiate"]))).await
+    }
+
+    /// `GET /QuickConnect/Connect`: Status einer Quick-Connect-Anfrage.
+    pub async fn quick_connect_status(&self, secret: &str) -> Result<QuickConnectResult> {
+        let req = self
+            .request(Method::GET, self.endpoint(&["QuickConnect", "Connect"]))
+            .query(&[("secret", secret)]);
+        Self::json(req).await
+    }
+
+    /// `POST /QuickConnect/Authorize`: bestätigt einen Code mit der eigenen
+    /// Sitzung (z. B. um ein anderes Gerät anzumelden).
+    pub async fn quick_connect_authorize(&self, code: &str) -> Result<()> {
+        self.user_id()?;
+        let req = self
+            .request(Method::POST, self.endpoint(&["QuickConnect", "Authorize"]))
+            .query(&[("code", code)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// `POST /Users/AuthenticateWithQuickConnect`, nachdem der Code bestätigt wurde.
+    pub async fn authenticate_with_quick_connect(
+        &self,
+        secret: &str,
+    ) -> Result<(Client, AuthenticationResult)> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Body<'a> {
+            secret: &'a str,
+        }
+        let req = self
+            .request(
+                Method::POST,
+                self.endpoint(&["Users", "AuthenticateWithQuickConnect"]),
+            )
+            .json(&Body { secret });
+        let result: AuthenticationResult = Self::json(req).await?;
+        let client = self.clone().with_session(Session {
+            access_token: result.access_token.clone(),
+            user_id: result.user.id.clone(),
+        });
+        Ok((client, result))
+    }
+
     /// URL eines Bildes in der gewünschten Höhe (in Pixeln).
     pub fn image_url(
         &self,

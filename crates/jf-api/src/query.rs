@@ -22,6 +22,8 @@ pub struct ItemsQuery {
     pub limit: Option<u32>,
     pub search_term: Option<String>,
     pub fields: Vec<String>,
+    /// Filter wie `IsUnplayed` oder `IsFavorite`.
+    pub filters: Vec<String>,
 }
 
 impl ItemsQuery {
@@ -74,6 +76,9 @@ impl ItemsQuery {
         }
         if !self.fields.is_empty() {
             q.push(("fields", self.fields.join(",")));
+        }
+        if !self.filters.is_empty() {
+            q.push(("filters", self.filters.join(",")));
         }
         q.push(("enableImageTypes", "Primary,Backdrop,Thumb".into()));
         q.push(("imageTypeLimit", "1".into()));

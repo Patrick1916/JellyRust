@@ -103,6 +103,27 @@ impl SavedGlState {
     }
 }
 
+/// Neutraler Zustand für mpv: Slint kann z. B. noch einen Scissor-Bereich
+/// vom letzten Zuschneiden aktiv haben, der das Video sonst abschneidet.
+unsafe fn reset_for_mpv(gl: &glow::Context, width: i32, height: i32) {
+    unsafe {
+        gl.disable(glow::SCISSOR_TEST);
+        gl.disable(glow::STENCIL_TEST);
+        gl.disable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.disable(glow::BLEND);
+        gl.use_program(None);
+        gl.bind_vertex_array(None);
+        gl.bind_buffer(glow::ARRAY_BUFFER, None);
+        gl.active_texture(glow::TEXTURE0);
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+        gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
+        gl.color_mask(true, true, true, true);
+        gl.viewport(0, 0, width, height);
+    }
+}
+
 fn native(id: i32) -> Option<std::num::NonZeroU32> {
     std::num::NonZeroU32::new(id as u32)
 }
@@ -153,6 +174,7 @@ pub fn install(
                 unsafe {
                     let fbo = u.gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING);
                     let saved = SavedGlState::save(&u.gl);
+                    reset_for_mpv(&u.gl, size.width as i32, size.height as i32);
                     if let Err(e) = u
                         .renderer
                         .render(fbo, size.width as i32, size.height as i32)

@@ -1,0 +1,194 @@
+import { ScrollView, Spinner } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { HomeState, ItemCard } from "state.slint";
+import { MediaCard, IconButton, PillButton, Icon } from "components.slint";
+
+// Horizontale Reihe mit Karten und Pfeilen zum Blättern.
+component MediaRow inherits VerticalLayout {
+    in property <string> title;
+    in property <bool> wide;
+    in property <[ItemCard]> items;
+    in property <int> row-index;
+
+    property <length> card-w: root.wide ? 300px : 170px;
+    property <float> aspect: root.wide ? 0.5625 : 1.5;
+    property <length> gap: 16px;
+    property <length> content-w: root.items.length * (self.card-w + self.gap) - self.gap + 2 * 40px;
+
+    spacing: 12px;
+
+    HorizontalLayout {
+        padding-left: 40px;
+        padding-right: 32px;
+        spacing: 4px;
+        Text {
+            text: root.title;
+            font-size: 20px;
+            font-weight: 700;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-height: 34px;
+        }
+        IconButton {
+            visible: root.content-w > flick.width;
+            icon: Icons.chevron-left;
+            size: 34px;
+            idle-background: #ffffff0d;
+            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.8); }
+        }
+        IconButton {
+            visible: root.content-w > flick.width;
+            icon: Icons.chevron-right;
+            size: 34px;
+            idle-background: #ffffff0d;
+            clicked => { flick.content-x = max(min(0px, flick.width - root.content-w), flick.content-x - flick.width * 0.8); }
+        }
+    }
+
+    flick := Flickable {
+        height: root.card-w * root.aspect + 54px;
+        content-width: max(self.width, root.content-w);
+        content-height: self.height;
+        interactive: true;
+
+        HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            spacing: root.gap;
+            alignment: start;
+            for item[i] in root.items: MediaCard {
+                data: item;
+                card-width: root.card-w;
+                aspect: root.aspect;
+                clicked => { HomeState.open-item(root.row-index, i); }
+                play => { HomeState.play-item(root.row-index, i); }
+            }
+        }
+    }
+}
+
+// Großes Titelbild mit Hintergrundbild, Titel und Schaltflächen.
+component Hero inherits Rectangle {
+    height: 440px;
+    clip: true;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: HomeState.hero-backdrop;
+        image-fit: cover;
+    }
+    Rectangle {
+        background: @linear-gradient(90deg, #0b0c10f0 0%, #0b0c10b0 45%, #0b0c1000 100%);
+    }
+    Rectangle {
+        background: @linear-gradient(0deg, Theme.bg 0%, #0b0c1000 40%);
+    }
+
+    VerticalLayout {
+        padding-left: 40px;
+        padding-bottom: 40px;
+        alignment: end;
+        spacing: 12px;
+        x: 0;
+        width: min(parent.width, 720px);
+
+        Text {
+            text: HomeState.hero.title;
+            font-size: 40px;
+            font-weight: 800;
+            color: white;
+            wrap: word-wrap;
+        }
+        Text {
+            text: HomeState.hero-meta;
+            color: #ffffffc0;
+            font-size: 14px;
+        }
+        Text {
+            text: HomeState.hero.overview;
+            color: #ffffffb0;
+            wrap: word-wrap;
+            max-height: 66px;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            padding-top: 6px;
+            PillButton {
+                text: HomeState.hero.progress > 0 ? "Fortsetzen" : "Abspielen";
+                icon: Icons.play;
+                primary: true;
+                clicked => { HomeState.play-hero(); }
+            }
+            PillButton {
+                text: "Details";
+                has-icon: false;
+                clicked => { HomeState.open-hero(); }
+            }
+        }
+    }
+}
+
+export component HomePage inherits Rectangle {
+    background: Theme.bg;
+
+    if HomeState.status != "": VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+        Text {
+            text: HomeState.status;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            PillButton {
+                text: "Erneut versuchen";
+                icon: Icons.refresh;
+                clicked => { HomeState.reload(); }
+            }
+        }
+    }
+
+    if HomeState.status == "": ScrollView {
+        VerticalLayout {
+            padding-bottom: 40px;
+            spacing: 34px;
+
+            if HomeState.has-hero: Hero { }
+            if !HomeState.has-hero: Rectangle {
+                height: 72px;
+                HorizontalLayout {
+                    padding-left: 40px;
+                    padding-top: 24px;
+                    Text {
+                        text: "Startseite";
+                        font-size: 28px;
+                        font-weight: 800;
+                        color: Theme.text;
+                    }
+                }
+            }
+
+            if HomeState.loading && HomeState.rows.length == 0: HorizontalLayout {
+                alignment: center;
+                Spinner {
+                    indeterminate: true;
+                    width: 40px;
+                    height: 40px;
+                }
+            }
+
+            for row[r] in HomeState.rows: MediaRow {
+                title: row.title;
+                wide: row.wide;
+                items: row.items;
+                row-index: r;
+            }
+        }
+    }
+}

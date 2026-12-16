@@ -1,137 +1,221 @@
-import { Theme } from "theme.slint";
+import { Theme, Icons } from "theme.slint";
+import {
+    ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState
+} from "state.slint";
+import { Icon, IconButton } from "components.slint";
 import { LoginPage } from "login.slint";
-import { BrowsePage, LibraryEntry, ItemCard } from "browse.slint";
+import { HomePage } from "home.slint";
+import { LibraryPage } from "library.slint";
+import { DetailPage } from "detail.slint";
+import { SearchPage } from "search.slint";
 import { PlayerPage } from "player.slint";
 
-export { LibraryEntry, ItemCard }
+export {
+    ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState
+}
 
-export enum Page { login, browse, player }
+// Eintrag in der Seitenleiste.
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Theme.radius-small;
+    background: root.selected ? Theme.accent-soft : (ta.has-hover ? Theme.hover : transparent);
+
+    // Markierung links
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: root.selected ? 20px : 0px;
+        border-radius: 2px;
+        background: Theme.accent;
+        animate height { duration: 150ms; easing: ease-out; }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            size: 20px;
+            color: root.selected ? Theme.accent-hover : Theme.muted;
+        }
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.text : Theme.muted;
+            font-size: 14px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Sidebar inherits Rectangle {
+    background: Theme.sidebar;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 18px;
+        spacing: 4px;
+
+        // Logo
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-bottom: 18px;
+            spacing: 10px;
+            Image {
+                source: @image-url("../../assets/jellyrust.png");
+                width: 30px;
+                height: 30px;
+            }
+            Text {
+                text: "JellyRust";
+                color: Theme.text;
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+
+        NavItem {
+            icon: Icons.home;
+            text: "Startseite";
+            selected: NavState.view == MainView.home;
+            clicked => { NavState.show-home(); }
+        }
+        NavItem {
+            icon: Icons.search;
+            text: "Suche";
+            selected: NavState.view == MainView.search;
+            clicked => { NavState.show-search(); }
+        }
+
+        Text {
+            text: "BIBLIOTHEKEN";
+            color: Theme.faint;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            height: 44px;
+            vertical-alignment: bottom;
+            horizontal-alignment: left;
+        }
+        Rectangle { height: 4px; }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: libs.preferred-height;
+            libs := VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                for lib[i] in NavState.libraries: NavItem {
+                    icon: lib.kind == "movies" ? Icons.movie : (lib.kind == "tvshows" ? Icons.tv : Icons.folder);
+                    text: lib.name;
+                    selected: NavState.selected-library == i;
+                    clicked => { NavState.select-library(i); }
+                }
+            }
+        }
+
+        // Benutzer
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        HorizontalLayout {
+            padding-top: 10px;
+            spacing: 10px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: Theme.accent;
+                Text {
+                    text: NavState.user-initial;
+                    color: white;
+                    font-size: 15px;
+                    font-weight: 700;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: NavState.user-name;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: NavState.server-name;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.logout;
+                size: 34px;
+                icon-size: 18px;
+                tint: Theme.muted;
+                clicked => { NavState.logout(); }
+            }
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "JellyRust";
     icon: @image-url("../../assets/jellyrust.png");
-    preferred-width: 1280px;
-    preferred-height: 800px;
-    min-width: 760px;
-    min-height: 480px;
+    preferred-width: 1360px;
+    preferred-height: 840px;
+    min-width: 900px;
+    min-height: 560px;
     // Im Player schwarz: mpv zeichnet nach dem Löschen direkt darüber.
     background: root.page == Page.player ? #000000 : Theme.bg;
     default-font-size: 14px;
 
     in-out property <Page> page: Page.login;
 
-    // Anmeldung
-    in-out property <string> login-server;
-    in-out property <string> login-user;
-    in-out property <string> login-password;
-    in property <string> login-error;
-    in property <bool> login-busy;
-    callback login();
+    if root.page == Page.login: LoginPage { }
 
-    // Bibliothek
-    in property <[LibraryEntry]> libraries;
-    in property <int> selected-library: -1;
-    in property <string> heading;
-    in property <string> user-name;
-    in property <string> user-initial;
-    in property <string> server-name;
-    in property <[ItemCard]> items;
-    in property <int> total-count;
-    in property <bool> loading;
-    in property <bool> can-go-back;
-    in property <string> browse-status;
-    in property <float> poster-aspect: 1.5;
-    callback select-library(int);
-    callback open-item(int);
-    callback go-back();
-    callback logout();
-    callback reload();
-    callback visible-range(int, int);
-
-    // Player
-    in property <string> player-title;
-    in property <string> player-subtitle;
-    in property <float> player-position;
-    in property <float> player-duration;
-    in property <string> player-position-text: "0:00";
-    in property <string> player-duration-text: "0:00";
-    in property <bool> player-paused;
-    in property <bool> player-buffering;
-    in property <float> player-volume: 100;
-    in property <string> player-audio-label;
-    in property <string> player-subtitle-label;
-    in property <bool> player-fullscreen;
-    in property <string> player-error;
-    in property <bool> player-controls-visible: true;
-    callback player-toggle-pause();
-    callback player-seek(float);
-    callback player-seek-relative(float);
-    callback player-set-volume(float);
-    callback player-change-volume(float);
-    callback player-toggle-mute();
-    callback player-cycle-audio();
-    callback player-cycle-subtitle();
-    callback player-toggle-fullscreen();
-    callback player-close();
-    callback player-activity();
-
-    if root.page == Page.login: LoginPage {
-        server <=> root.login-server;
-        username <=> root.login-user;
-        password <=> root.login-password;
-        error: root.login-error;
-        busy: root.login-busy;
-        login => { root.login(); }
-        init => { self.focus(); }
+    if root.page == Page.main: HorizontalLayout {
+        Sidebar {
+            width: 232px;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if NavState.view == MainView.home: HomePage { }
+            if NavState.view == MainView.library: LibraryPage { }
+            if NavState.view == MainView.detail: DetailPage { }
+            if NavState.view == MainView.search: SearchPage { }
+        }
     }
 
-    if root.page == Page.browse: BrowsePage {
-        libraries: root.libraries;
-        selected-library: root.selected-library;
-        heading: root.heading;
-        user-name: root.user-name;
-        user-initial: root.user-initial;
-        server-name: root.server-name;
-        items: root.items;
-        total-count: root.total-count;
-        loading: root.loading;
-        can-go-back: root.can-go-back;
-        status: root.browse-status;
-        poster-aspect: root.poster-aspect;
-        select-library(i) => { root.select-library(i); }
-        open-item(i) => { root.open-item(i); }
-        back => { root.go-back(); }
-        logout => { root.logout(); }
-        reload => { root.reload(); }
-        visible-range(a, b) => { root.visible-range(a, b); }
-    }
-
-    if root.page == Page.player: PlayerPage {
-        title: root.player-title;
-        subtitle: root.player-subtitle;
-        position: root.player-position;
-        duration: root.player-duration;
-        position-text: root.player-position-text;
-        duration-text: root.player-duration-text;
-        paused: root.player-paused;
-        buffering: root.player-buffering;
-        volume: root.player-volume;
-        audio-label: root.player-audio-label;
-        subtitle-label: root.player-subtitle-label;
-        fullscreen: root.player-fullscreen;
-        error: root.player-error;
-        controls-visible: root.player-controls-visible;
-        toggle-pause => { root.player-toggle-pause(); }
-        seek(v) => { root.player-seek(v); }
-        seek-relative(v) => { root.player-seek-relative(v); }
-        set-volume(v) => { root.player-set-volume(v); }
-        change-volume(v) => { root.player-change-volume(v); }
-        toggle-mute => { root.player-toggle-mute(); }
-        cycle-audio => { root.player-cycle-audio(); }
-        cycle-subtitle => { root.player-cycle-subtitle(); }
-        toggle-fullscreen => { root.player-toggle-fullscreen(); }
-        close => { root.player-close(); }
-        activity => { root.player-activity(); }
-        init => { self.focus(); }
-    }
+    if root.page == Page.player: PlayerPage { }
 }

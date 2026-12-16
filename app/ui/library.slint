@@ -1,0 +1,132 @@
+import { ListView, Spinner, ComboBox, Switch } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { LibraryState, NavState } from "state.slint";
+import { MediaCard, IconButton } from "components.slint";
+
+// Raster aller Einträge einer Bibliothek oder eines Ordners.
+export component LibraryPage inherits Rectangle {
+    background: Theme.bg;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 32px;
+            padding-top: 24px;
+            padding-bottom: 16px;
+            spacing: 14px;
+            height: 88px;
+
+            if NavState.can-go-back: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.arrow-back;
+                idle-background: #ffffff0d;
+                clicked => { NavState.go-back(); }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: LibraryState.title;
+                    font-size: 28px;
+                    font-weight: 800;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                Text {
+                    text: LibraryState.total-count == 1 ? "1 Titel" : (LibraryState.total-count > 1 ? LibraryState.total-count + " Titel" : " ");
+                    color: Theme.muted;
+                    font-size: 13px;
+                }
+            }
+
+            if LibraryState.loading: Spinner {
+                y: (parent.height - self.height) / 2;
+                indeterminate: true;
+                width: 26px;
+                height: 26px;
+            }
+
+            if LibraryState.show-filters: HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                Text {
+                    text: "Nur ungesehene";
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                Switch {
+                    checked <=> LibraryState.unplayed-only;
+                    toggled => { LibraryState.sort-changed(); }
+                }
+            }
+
+            if LibraryState.show-filters: VerticalLayout {
+                alignment: center;
+                ComboBox {
+                width: 190px;
+                model: ["Name A–Z", "Zuletzt hinzugefügt", "Erscheinungsjahr", "Bewertung"];
+                current-index <=> LibraryState.sort-index;
+                selected => { LibraryState.sort-changed(); }
+                }
+            }
+
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.refresh;
+                idle-background: #ffffff0d;
+                clicked => { LibraryState.reload(); }
+            }
+        }
+
+        if LibraryState.status != "": Text {
+            text: LibraryState.status;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            vertical-stretch: 1;
+        }
+
+        if LibraryState.status == "": grid := ListView {
+            property <length> gap: 22px;
+            property <length> side: 40px;
+            property <length> card-w: LibraryState.aspect > 1 ? 172px : 290px;
+            property <int> cols: max(1, floor((self.visible-width - self.side * 2 + self.gap) / (self.card-w + self.gap)));
+            // Karten strecken, damit das Raster die Breite füllt
+            property <length> real-w: (self.visible-width - self.side * 2 - (self.cols - 1) * self.gap) / self.cols;
+            property <length> row-h: self.real-w * LibraryState.aspect + 54px + self.gap;
+            property <int> rows: ceil(LibraryState.items.length / self.cols);
+            property <int> first-visible: max(0, floor(-self.content-y / self.row-h)) * self.cols;
+            property <int> last-visible: min(LibraryState.items.length, ceil((-self.content-y + self.visible-height) / self.row-h) * self.cols);
+
+            vertical-stretch: 1;
+            content-y <=> LibraryState.scroll-y;
+
+            changed first-visible => { LibraryState.visible-range(self.first-visible, self.last-visible); }
+            changed last-visible => { LibraryState.visible-range(self.first-visible, self.last-visible); }
+
+            for r in grid.rows: HorizontalLayout {
+                padding-left: grid.side;
+                padding-right: grid.side;
+                padding-bottom: grid.gap;
+                spacing: grid.gap;
+                alignment: start;
+
+                for c in grid.cols: Rectangle {
+                    property <int> idx: r * grid.cols + c;
+                    width: grid.real-w;
+                    height: grid.real-w * LibraryState.aspect + 54px;
+
+                    if self.idx < LibraryState.items.length: MediaCard {
+                        data: LibraryState.items[parent.idx];
+                        card-width: grid.real-w;
+                        aspect: LibraryState.aspect;
+                        clicked => { LibraryState.open-item(parent.idx); }
+                        play => { LibraryState.play-item(parent.idx); }
+                    }
+                }
+            }
+        }
+    }
+}

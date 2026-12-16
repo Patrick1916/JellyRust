@@ -1,0 +1,242 @@
+//! Startseite: Titelbild, Weiterschauen, nächste Folgen, Neues je Bibliothek.
+
+use std::rc::Rc;
+
+use jf_api::models::{BaseItemDto, BaseItemKind};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use crate::images::{self, ImageSpec};
+use crate::state::{AppState, run_ui};
+use crate::{AppWindow, HomeRow, HomeState, ItemCard, cards, util};
+
+const RESUME_LIMIT: u32 = 16;
+const NEXT_UP_LIMIT: u32 = 16;
+const LATEST_LIMIT: u32 = 20;
+
+struct RowData {
+    title: String,
+    wide: bool,
+    items: Vec<BaseItemDto>,
+}
+
+pub fn clear_ui(ui: &AppWindow) {
+    let h = ui.global::<HomeState>();
+    h.set_rows(ModelRc::new(VecModel::from(Vec::<HomeRow>::new())));
+    h.set_has_hero(false);
+    h.set_status("".into());
+}
+
+/// Lädt die Startseite (neu). Bestehende Zeilen bleiben bis zur Antwort stehen.
+pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
+    let Some(client) = state.client() else { return };
+    let generation = state.next_generation();
+    state.home.borrow_mut().generation = generation;
+    let h = ui.global::<HomeState>();
+    h.set_loading(true);
+    h.set_status("".into());
+
+    let libraries: Vec<(String, String, Option<String>)> = state
+        .libraries
+        .borrow()
+        .iter()
+        .map(|l| (l.id.clone(), l.name.clone(), l.collection_type.clone()))
+        .collect();
+
+    state.rt.spawn(async move {
+        let (resume, next_up) = tokio::join!(
+            client.resume_items(RESUME_LIMIT),
+            client.next_up(NEXT_UP_LIMIT)
+        );
+        let mut latest = Vec::new();
+        for (id, name, kind) in &libraries {
+            if !matches!(kind.as_deref(), Some("movies" | "tvshows") | None) {
+                continue;
+            }
+            match client.latest(Some(id), LATEST_LIMIT).await {
+                Ok(items) if !items.is_empty() => latest.push((name.clone(), items)),
+                Ok(_) => {}
+                Err(e) => tracing::debug!("Neu in {name}: {e}"),
+            }
+        }
+        let failed = resume.is_err() && next_up.is_err() && latest.is_empty();
+        let error = resume.as_ref().err().map(|e| e.to_string());
+
+        let mut rows = Vec::new();
+        if let Ok(r) = resume
+            && !r.items.is_empty()
+        {
+            rows.push(RowData {
+                title: "Weiterschauen".into(),
+                wide: true,
+                items: r.items,
+            });
+        }
+        if let Ok(r) = next_up
+            && !r.items.is_empty()
+        {
+            rows.push(RowData {
+                title: "Nächste Folgen".into(),
+                wide: true,
+                items: r.items,
+            });
+        }
+        for (name, items) in latest {
+            rows.push(RowData {
+                title: format!("Neu in {name}"),
+                wide: false,
+                items,
+            });
+        }
+
+        run_ui(move |s, ui| {
+            if s.home.borrow().generation != generation {
+                return;
+            }
+            let h = ui.global::<HomeState>();
+            h.set_loading(false);
+            if failed {
+                h.set_status(
+                    format!(
+                        "Die Startseite konnte nicht geladen werden.\n{}",
+                        error.unwrap_or_default()
+                    )
+                    .into(),
+                );
+                return;
+            }
+            apply(s, ui, generation, rows);
+        });
+    });
+}
+
+fn pick_hero(rows: &[RowData]) -> Option<BaseItemDto> {
+    let with_backdrop = |i: &&BaseItemDto| i.backdrop_image().is_some();
+    // Zuerst Angefangenes, dann das Neueste mit Hintergrundbild.
+    rows.iter()
+        .flat_map(|r| r.items.iter())
+        .find(with_backdrop)
+        .cloned()
+}
+
+pub fn hero_meta(item: &BaseItemDto) -> String {
+    let mut parts = vec![];
+    if item.kind == BaseItemKind::Episode {
+        let code = cards::episode_code(item);
+        parts.push(if code.is_empty() {
+            item.name.clone()
+        } else {
+            format!("{code} · {}", item.name)
+        });
+    } else if let Some(y) = item.production_year {
+        parts.push(y.to_string());
+    }
+    if let Some(r) = cards::runtime_seconds(item) {
+        parts.push(util::format_runtime(r));
+    }
+    if let Some(rating) = &item.official_rating {
+        parts.push(rating.clone());
+    }
+    if let Some(c) = item.community_rating {
+        parts.push(format!("★ {c:.1}"));
+    }
+    parts.join("  ·  ")
+}
+
+fn apply(state: &Rc<AppState>, ui: &AppWindow, generation: u64, rows: Vec<RowData>) {
+    let h = ui.global::<HomeState>();
+    let hero = pick_hero(&rows);
+    let models: Vec<Rc<VecModel<ItemCard>>> = rows
+        .iter()
+        .map(|r| {
+            Rc::new(VecModel::from(
+                r.items.iter().map(cards::card_for).collect::<Vec<_>>(),
+            ))
+        })
+        .collect();
+    let ui_rows: Vec<HomeRow> = rows
+        .iter()
+        .zip(&models)
+        .map(|(r, m)| HomeRow {
+            title: r.title.clone().into(),
+            wide: r.wide,
+            items: ModelRc::from(m.clone()),
+        })
+        .collect();
+    h.set_rows(ModelRc::new(VecModel::from(ui_rows)));
+    if rows.is_empty() {
+        h.set_status("Noch nichts zu sehen. Füge in Jellyfin Filme oder Serien hinzu.".into());
+    }
+
+    match &hero {
+        Some(item) => {
+            let mut card = cards::card_for(item);
+            if item.kind == BaseItemKind::Episode
+                && let Some(series) = &item.series_name
+            {
+                card.title = series.clone().into();
+            }
+            h.set_hero(card);
+            h.set_hero_meta(hero_meta(item).into());
+            h.set_has_hero(true);
+        }
+        None => h.set_has_hero(false),
+    }
+
+    {
+        let mut home = state.home.borrow_mut();
+        home.rows = rows.iter().map(|r| r.items.clone()).collect();
+        home.models = models.clone();
+        home.hero = hero.clone();
+    }
+
+    let still_current = move |s: &AppState| s.home.borrow().generation == generation;
+    for (row, model) in rows.iter().zip(&models) {
+        cards::load_all_images(state, model, &row.items, row.wide, None);
+    }
+    if let Some(item) = hero
+        && let Some(spec) = ImageSpec::backdrop(&item)
+    {
+        images::load(state, spec, None, move |s, image| {
+            if !still_current(s) {
+                return;
+            }
+            if let (Some(image), Some(ui)) = (image, s.ui.upgrade()) {
+                ui.global::<HomeState>().set_hero_backdrop(image);
+            }
+        });
+    }
+}
+
+fn item_at(state: &AppState, row: i32, index: i32) -> Option<BaseItemDto> {
+    let home = state.home.borrow();
+    home.rows
+        .get(row.max(0) as usize)?
+        .get(index.max(0) as usize)
+        .cloned()
+}
+
+pub fn open_item(state: &Rc<AppState>, ui: &AppWindow, row: i32, index: i32) {
+    if let Some(item) = item_at(state, row, index) {
+        crate::nav::open_item(state, ui, &item);
+    }
+}
+
+pub fn play_item(state: &Rc<AppState>, ui: &AppWindow, row: i32, index: i32) {
+    if let Some(item) = item_at(state, row, index) {
+        crate::nav::play_item(state, ui, &item);
+    }
+}
+
+pub fn open_hero(state: &Rc<AppState>, ui: &AppWindow) {
+    let hero = state.home.borrow().hero.clone();
+    if let Some(item) = hero {
+        crate::nav::open_item(state, ui, &item);
+    }
+}
+
+pub fn play_hero(state: &Rc<AppState>, ui: &AppWindow) {
+    let hero = state.home.borrow().hero.clone();
+    if let Some(item) = hero {
+        crate::nav::play_item(state, ui, &item);
+    }
+}

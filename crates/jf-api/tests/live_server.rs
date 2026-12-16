@@ -58,5 +58,90 @@ async fn live_login_and_browse() {
             .unwrap();
         eprintln!("{} -> {url} ({method:?})", item.name);
     }
+    // Startseite
+    let resume = client.resume_items(12).await.unwrap();
+    let next = client.next_up(12).await.unwrap();
+    eprintln!(
+        "Weiterschauen: {}, Nächste Folge: {}",
+        resume.items.len(),
+        next.items.len()
+    );
+    for view in &views.items {
+        let latest = client.latest(Some(&view.id), 16).await.unwrap();
+        eprintln!("Neu in {}: {}", view.name, latest.len());
+    }
+
+    // Serien mit Staffeln
+    let series = client
+        .items(&jf_api::ItemsQuery {
+            include_item_types: vec![jf_api::models::BaseItemKind::Series],
+            recursive: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    if let Some(s) = series.items.first() {
+        let seasons = client.seasons(&s.id).await.unwrap();
+        let season = seasons.items.first().expect("Serie ohne Staffel");
+        let eps = client.season_episodes(&s.id, &season.id).await.unwrap();
+        assert!(!eps.items.is_empty());
+        let ep = &eps.items[0];
+        client.set_played(&ep.id, false).await.unwrap();
+        client.set_favorite(&ep.id, true).await.unwrap();
+        let reloaded = client.item(&ep.id).await.unwrap();
+        assert!(reloaded.user_data.as_ref().unwrap().is_favorite);
+        client.set_favorite(&ep.id, false).await.unwrap();
+    }
+
+    // Suche
+    let any_movie = client
+        .items(&jf_api::ItemsQuery {
+            include_item_types: vec![jf_api::models::BaseItemKind::Movie],
+            recursive: true,
+            limit: Some(1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let name = &any_movie.items.first().expect("kein Film").name;
+    let term: String = name.chars().take(4).collect();
+    let found = client.search(&term, 20).await.unwrap();
+    assert!(
+        found.items.iter().any(|i| &i.name == name),
+        "Suche nach '{term}' findet '{name}' nicht"
+    );
+
+    // Quick Connect: neues Gerät startet, angemeldete Sitzung bestätigt
+    if client.quick_connect_enabled().await.unwrap() {
+        let other = Client::new(
+            &url,
+            ClientInfo::new("JellyRust-Test", "0.1.0", "CI2", "jellyrust-ci-qc"),
+        )
+        .unwrap();
+        let qc = other.quick_connect_initiate().await.unwrap();
+        assert!(!qc.code.is_empty());
+        assert!(
+            !other
+                .quick_connect_status(&qc.secret)
+                .await
+                .unwrap()
+                .authenticated
+        );
+        client.quick_connect_authorize(&qc.code).await.unwrap();
+        assert!(
+            other
+                .quick_connect_status(&qc.secret)
+                .await
+                .unwrap()
+                .authenticated
+        );
+        let (other, auth) = other
+            .authenticate_with_quick_connect(&qc.secret)
+            .await
+            .unwrap();
+        assert_eq!(auth.user.name, user);
+        other.logout().await.unwrap();
+    }
+
     client.logout().await.unwrap();
 }
