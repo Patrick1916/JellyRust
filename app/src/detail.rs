@@ -88,6 +88,7 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, id: &str) {
     d.set_can_resume(false);
     d.set_seasons(ModelRc::new(VecModel::from(Vec::<SeasonTab>::new())));
     d.set_episodes(ModelRc::from(state.episodes_model.clone()));
+    crate::people::clear_detail(state, ui);
     fetch(state, id.to_owned(), generation, true);
 }
 
@@ -141,6 +142,7 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, item: BaseItemDto, generation: u6
         card.has_image = true;
     }
     d.set_item(card);
+    crate::people::show_on_detail(state, &item);
     d.set_meta(meta(&item).into());
     d.set_tagline(item.taglines.first().cloned().unwrap_or_default().into());
     d.set_genres(

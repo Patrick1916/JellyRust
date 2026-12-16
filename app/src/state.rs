@@ -34,6 +34,7 @@ pub enum Route {
     Search,
     Library(LibView),
     Detail { id: String },
+    Person { id: String },
     Settings,
 }
 
@@ -75,6 +76,18 @@ pub struct DetailData {
     pub seasons: Vec<BaseItemDto>,
     pub episodes: Vec<BaseItemDto>,
     pub episodes_generation: u64,
+    /// Besetzung und Team, passend zu `people_model`.
+    pub people: Vec<jf_api::models::BaseItemPerson>,
+}
+
+#[derive(Default)]
+pub struct PersonData {
+    pub generation: u64,
+    pub person: Option<BaseItemDto>,
+    /// Titel in der Bibliothek, passend zu `person_model`.
+    pub items: Vec<BaseItemDto>,
+    /// Fehlende Titel aus Seerr, passend zu `person_missing_model`.
+    pub missing: Vec<seerr::SearchResult>,
 }
 
 #[derive(Default)]
@@ -83,8 +96,10 @@ pub struct SearchData {
     pub items: Vec<BaseItemDto>,
     /// Fehlende Titel aus Seerr, passend zu `seerr_model`.
     pub seerr_items: Vec<seerr::SearchResult>,
+    /// Gefundene Personen, passend zu `search_people_model`.
+    pub people: Vec<BaseItemDto>,
     /// Eintrag im offenen Anfrage-Dialog.
-    pub request_index: Option<usize>,
+    pub request_item: Option<seerr::SearchResult>,
 }
 
 /// Laufende Wiedergabe.
@@ -140,6 +155,11 @@ pub struct AppState {
     pub episodes_model: Rc<VecModel<ItemCard>>,
     pub search: RefCell<SearchData>,
     pub search_model: Rc<VecModel<ItemCard>>,
+    pub search_people_model: Rc<VecModel<crate::PersonCard>>,
+    pub people_model: Rc<VecModel<crate::PersonCard>>,
+    pub person: RefCell<PersonData>,
+    pub person_model: Rc<VecModel<ItemCard>>,
+    pub person_missing_model: Rc<VecModel<ItemCard>>,
     pub search_timer: slint::Timer,
 
     pub images: RefCell<ImageCache>,
@@ -246,6 +266,11 @@ impl AppState {
             episodes_model: Rc::new(VecModel::default()),
             search: Default::default(),
             search_model: Rc::new(VecModel::default()),
+            search_people_model: Rc::new(VecModel::default()),
+            people_model: Rc::new(VecModel::default()),
+            person: Default::default(),
+            person_model: Rc::new(VecModel::default()),
+            person_missing_model: Rc::new(VecModel::default()),
             search_timer: Default::default(),
             images: Default::default(),
             image_limit: Arc::new(tokio::sync::Semaphore::new(10)),

@@ -380,6 +380,42 @@ impl Client {
         self.items(&q).await
     }
 
+    /// Personen (Schauspieler, Regie usw.) nach Namen suchen.
+    pub async fn search_people(&self, term: &str, limit: u32) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Persons"]))
+            .query(&[
+                ("userId", user_id),
+                ("searchTerm", term),
+                ("limit", &limit.to_string()),
+                ("enableImageTypes", "Primary"),
+                ("imageTypeLimit", "1"),
+            ]);
+        Self::json(req).await
+    }
+
+    /// Filme und Serien, an denen eine Person mitgewirkt hat, neueste zuerst.
+    pub async fn person_items(&self, person_id: &str) -> Result<ItemsResult> {
+        let q = ItemsQuery {
+            person_ids: vec![person_id.to_owned()],
+            recursive: true,
+            include_item_types: vec![
+                crate::models::BaseItemKind::Movie,
+                crate::models::BaseItemKind::Series,
+            ],
+            sort_by: vec![
+                "PremiereDate".into(),
+                "ProductionYear".into(),
+                "SortName".into(),
+            ],
+            sort_order: crate::query::SortOrder::Descending,
+            fields: vec!["PrimaryImageAspectRatio".into()],
+            ..Default::default()
+        };
+        self.items(&q).await
+    }
+
     /// Als gesehen bzw. ungesehen markieren.
     pub async fn set_played(&self, item_id: &str, played: bool) -> Result<()> {
         let user_id = self.user_id()?;

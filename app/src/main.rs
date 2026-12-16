@@ -12,6 +12,7 @@ mod home;
 mod images;
 mod library;
 mod nav;
+mod people;
 mod playback;
 mod search;
 mod seerr_ui;
@@ -207,6 +208,21 @@ fn wire_callbacks(ui: &AppWindow) {
     );
     on!(SearchState, on_close_request, |s, ui| {
         seerr_ui::close_request(&s, &ui)
+    });
+    on!(DetailState, on_open_person, |s, ui, i| {
+        people::open_from_detail(&s, &ui, i)
+    });
+    on!(SearchState, on_open_person, |s, ui, i| {
+        people::open_from_search(&s, &ui, i)
+    });
+    on!(PersonState, on_open_item, |s, ui, i| people::open_item(
+        &s, &ui, i
+    ));
+    on!(PersonState, on_play_item, |s, ui, i| people::play_item(
+        &s, &ui, i
+    ));
+    on!(PersonState, on_open_missing, |s, ui, i| {
+        seerr_ui::open_person_missing(&s, &ui, i)
     });
     on!(SyncPlayState, on_show, |s, ui| syncplay::show(&s, &ui));
     on!(SyncPlayState, on_close, |_s, ui| syncplay::close_dialog(

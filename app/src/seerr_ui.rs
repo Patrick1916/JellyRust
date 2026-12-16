@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use seerr::{Availability, MediaType, SearchResult};
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::state::{AppState, run_ui};
 use crate::{AppWindow, ItemCard, SearchState, SettingsState, cards, images};
@@ -295,7 +295,7 @@ pub fn search(state: &Rc<AppState>, ui: &AppWindow, term: &str, generation: u64)
                     });
                     st.seerr_model
                         .set_vec(missing.iter().map(card_for).collect::<Vec<_>>());
-                    load_posters(st, &missing, generation);
+                    load_posters(st, PosterTarget::Search(generation), &missing);
                     st.search.borrow_mut().seerr_items = missing;
                 }
                 Err(seerr::Error::Unauthorized) => {
@@ -316,9 +316,31 @@ pub fn search(state: &Rc<AppState>, ui: &AppWindow, term: &str, generation: u64)
     });
 }
 
+/// Wohin geladene Poster gehören; im UI-Thread wird geprüft, ob die
+/// Ergebnisse noch angezeigt werden.
+#[derive(Clone, Copy)]
+enum PosterTarget {
+    Search(u64),
+    Person(u64),
+}
+
+impl PosterTarget {
+    fn model(self, state: &AppState) -> Option<Rc<VecModel<ItemCard>>> {
+        match self {
+            Self::Search(g) if state.search.borrow().generation == g => {
+                Some(state.seerr_model.clone())
+            }
+            Self::Person(g) if state.person.borrow().generation == g => {
+                Some(state.person_missing_model.clone())
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Lädt die Poster von TMDB (über die Adresse, die Seerr liefert; ohne
-/// Jellyfin- oder Seerr-Zugangsdaten).
-fn load_posters(state: &Rc<AppState>, results: &[SearchResult], generation: u64) {
+/// Jellyfin- oder Seerr-Zugangsdaten) in die Karten eines Modells.
+fn load_posters(state: &Rc<AppState>, target: PosterTarget, results: &[SearchResult]) {
     let Some(client) = state.seerr.borrow().clone() else {
         return;
     };
@@ -356,11 +378,11 @@ fn load_posters(state: &Rc<AppState>, results: &[SearchResult], generation: u64)
                     .flatten();
             let Some(pixels) = pixels else { return };
             run_ui(move |s, ui| {
-                if s.search.borrow().generation != generation {
+                let Some(model) = target.model(s) else {
                     return;
-                }
+                };
                 let image = slint::Image::from_rgba8(pixels);
-                cards::set_image(&s.seerr_model, index, &id, image.clone());
+                cards::set_image(&model, index, &id, image.clone());
                 let search = ui.global::<SearchState>();
                 if search.get_request_open() && search.get_request_card().id.as_str() == id {
                     let mut card = search.get_request_card();
@@ -373,20 +395,30 @@ fn load_posters(state: &Rc<AppState>, results: &[SearchResult], generation: u64)
     }
 }
 
-/// Öffnet den Anfrage-Dialog für einen fehlenden Titel.
+/// Öffnet den Anfrage-Dialog für einen fehlenden Titel aus der Suche.
 pub fn open(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
     let index = index.max(0) as usize;
-    let Some(item) = state.search.borrow().seerr_items.get(index).cloned() else {
-        return;
-    };
-    let Some(card) = state.seerr_model.row_data(index) else {
-        return;
-    };
-    state.search.borrow_mut().request_index = Some(index);
+    let item = state.search.borrow().seerr_items.get(index).cloned();
+    if let (Some(item), Some(card)) = (item, state.seerr_model.row_data(index)) {
+        open_dialog(state, ui, item, card);
+    }
+}
+
+/// Öffnet den Anfrage-Dialog für einen fehlenden Titel einer Person.
+pub fn open_person_missing(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    let index = index.max(0) as usize;
+    let item = state.person.borrow().missing.get(index).cloned();
+    if let (Some(item), Some(card)) = (item, state.person_missing_model.row_data(index)) {
+        open_dialog(state, ui, item, card);
+    }
+}
+
+fn open_dialog(state: &Rc<AppState>, ui: &AppWindow, item: SearchResult, card: ItemCard) {
     let s = ui.global::<SearchState>();
     s.set_request_card(card);
     s.set_request_busy(false);
     show_availability(ui, &item);
+    state.search.borrow_mut().request_item = Some(item);
     s.set_request_open(true);
 }
 
@@ -410,10 +442,7 @@ fn show_availability(ui: &AppWindow, item: &SearchResult) {
 }
 
 pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
-    let Some(index) = state.search.borrow().request_index else {
-        return;
-    };
-    let Some(item) = state.search.borrow().seerr_items.get(index).cloned() else {
+    let Some(item) = state.search.borrow().request_item.clone() else {
         return;
     };
     let Some(client) = state.seerr.borrow().clone() else {
@@ -432,12 +461,20 @@ pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
                     tracing::info!("Bei Seerr angefragt: {}", item.title);
                     let mut updated = item.clone();
                     updated.availability = Availability::Pending;
-                    if let Some(entry) = st.search.borrow_mut().seerr_items.get_mut(index)
-                        && card_id(entry) == id
-                    {
-                        entry.availability = Availability::Pending;
+                    let mark = |entry: &mut SearchResult| {
+                        if card_id(entry) == id {
+                            entry.availability = Availability::Pending;
+                        }
+                    };
+                    st.search.borrow_mut().seerr_items.iter_mut().for_each(mark);
+                    st.person.borrow_mut().missing.iter_mut().for_each(mark);
+                    if let Some(entry) = st.search.borrow_mut().request_item.as_mut() {
+                        mark(entry);
                     }
                     cards::update_cards(&st.seerr_model, &id, |c| c.badge = "Angefragt".into());
+                    cards::update_cards(&st.person_missing_model, &id, |c| {
+                        c.badge = "Angefragt".into()
+                    });
                     if s.get_request_card().id.as_str() == id {
                         show_availability(ui, &updated);
                         s.set_request_state("Angefragt".into());
@@ -465,7 +502,7 @@ pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
 }
 
 pub fn close_request(state: &Rc<AppState>, ui: &AppWindow) {
-    state.search.borrow_mut().request_index = None;
+    state.search.borrow_mut().request_item = None;
     ui.global::<SearchState>().set_request_open(false);
 }
 
@@ -473,4 +510,81 @@ pub fn close_request(state: &Rc<AppState>, ui: &AppWindow) {
 pub fn attach(state: &Rc<AppState>, ui: &AppWindow) {
     ui.global::<SearchState>()
         .set_seerr_results(ModelRc::from(state.seerr_model.clone()));
+}
+
+/// Personenseite: fehlende Filme und Serien der Person bei Seerr suchen.
+pub fn person_missing(
+    state: &Rc<AppState>,
+    ui: &AppWindow,
+    person: &jf_api::models::BaseItemDto,
+    generation: u64,
+) {
+    let Some(client) = state.seerr.borrow().clone() else {
+        return;
+    };
+    let p = ui.global::<crate::PersonState>();
+    p.set_seerr_enabled(true);
+    p.set_seerr_loading(true);
+    let tmdb = person
+        .provider_ids
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("tmdb"))
+        .and_then(|(_, v)| v.parse::<i64>().ok());
+    let name = person.name.clone();
+    state.rt.spawn(async move {
+        let result: seerr::Result<Option<Vec<SearchResult>>> = async {
+            let id = match tmdb {
+                Some(id) => Some(id),
+                // Ohne TMDB-Kennung in Jellyfin: über den Namen suchen.
+                None => client
+                    .search_people(&name, LANGUAGE)
+                    .await?
+                    .into_iter()
+                    .find(|p| p.name.eq_ignore_ascii_case(&name))
+                    .map(|p| p.tmdb_id),
+            };
+            match id {
+                Some(id) => Ok(Some(client.person_credits(id, LANGUAGE).await?)),
+                None => Ok(None),
+            }
+        }
+        .await;
+        run_ui(move |st, ui| {
+            if st.person.borrow().generation != generation {
+                return;
+            }
+            let p = ui.global::<crate::PersonState>();
+            p.set_seerr_loading(false);
+            match result {
+                Ok(Some(credits)) => {
+                    let missing: Vec<SearchResult> = credits
+                        .into_iter()
+                        .filter(|r| r.availability != Availability::Available)
+                        .collect();
+                    p.set_seerr_status(if missing.is_empty() {
+                        "Alles von dieser Person ist schon da oder Seerr kennt nichts weiter.".into()
+                    } else {
+                        "".into()
+                    });
+                    st.person_missing_model
+                        .set_vec(missing.iter().map(card_for).collect::<Vec<_>>());
+                    load_posters(st, PosterTarget::Person(generation), &missing);
+                    st.person.borrow_mut().missing = missing;
+                }
+                Ok(None) => p.set_seerr_status("Seerr kennt diese Person nicht.".into()),
+                Err(seerr::Error::Unauthorized) => {
+                    set_connected(
+                        st,
+                        ui,
+                        None,
+                        "Die Seerr-Sitzung ist abgelaufen. Bitte in den Einstellungen neu verbinden.",
+                    );
+                    p.set_seerr_enabled(false);
+                }
+                Err(e) => p.set_seerr_status(
+                    format!("Seerr-Abfrage fehlgeschlagen: {}", error_text(&e)).into(),
+                ),
+            }
+        });
+    });
 }

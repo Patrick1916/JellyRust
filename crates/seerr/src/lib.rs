@@ -78,7 +78,7 @@ impl Availability {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MediaType {
     Movie,
     Tv,
@@ -141,6 +141,36 @@ struct RawSearch {
     results: Vec<RawResult>,
 }
 
+#[derive(Debug, Deserialize)]
+struct RawPersonHit {
+    id: i64,
+    #[serde(rename = "mediaType")]
+    media_type: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawPersonSearch {
+    #[serde(default)]
+    results: Vec<RawPersonHit>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCredits {
+    #[serde(default)]
+    cast: Vec<RawResult>,
+    #[serde(default)]
+    crew: Vec<RawResult>,
+}
+
+/// Eine Person bei TMDB (aus der Seerr-Suche).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Person {
+    pub tmdb_id: i64,
+    pub name: String,
+}
+
 impl RawResult {
     fn into_result(self) -> Option<SearchResult> {
         let media_type = match self.media_type.as_str() {
@@ -165,6 +195,20 @@ impl RawResult {
                 .unwrap_or_default(),
         })
     }
+}
+
+/// Besetzung und Team zusammenführen: doppelte Titel weg, neueste zuerst.
+fn merge_credits(raw: RawCredits) -> Vec<SearchResult> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<SearchResult> = raw
+        .cast
+        .into_iter()
+        .chain(raw.crew)
+        .filter_map(RawResult::into_result)
+        .filter(|r| seen.insert((r.media_type, r.tmdb_id)))
+        .collect();
+    out.sort_by_key(|r| std::cmp::Reverse(r.year.unwrap_or(0)));
+    out
 }
 
 /// Angemeldeter Seerr-Benutzer.
@@ -402,6 +446,44 @@ impl Client {
             .collect())
     }
 
+    /// Sucht Personen mit diesem Namen (TMDB über Seerr).
+    pub async fn search_people(&self, name: &str, language: &str) -> Result<Vec<Person>> {
+        let mut url = self.url("search");
+        let encoded: String = url::form_urlencoded::byte_serialize(name.as_bytes())
+            .collect::<String>()
+            .replace('+', "%20");
+        url.set_query(Some(&format!("query={encoded}&page=1&language={language}")));
+        let mut req = self
+            .http
+            .get(url)
+            .header(header::ACCEPT, "application/json");
+        if let Some(sid) = &self.session {
+            req = req.header(header::COOKIE, format!("connect.sid={sid}"));
+        }
+        let raw: RawPersonSearch = Self::check(req.send().await?).await?.json().await?;
+        Ok(raw
+            .results
+            .into_iter()
+            .filter(|r| r.media_type == "person")
+            .map(|r| Person {
+                tmdb_id: r.id,
+                name: r.name.unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// Alle Filme und Serien einer Person (Besetzung und Team), jeder Titel
+    /// einmal, neueste zuerst.
+    pub async fn person_credits(&self, tmdb_id: i64, language: &str) -> Result<Vec<SearchResult>> {
+        let resp = self
+            .request(Method::GET, &format!("person/{tmdb_id}/combined_credits"))
+            .query(&[("language", language)])
+            .send()
+            .await?;
+        let raw: RawCredits = Self::check(resp).await?.json().await?;
+        Ok(merge_credits(raw))
+    }
+
     /// Fragt einen Film bzw. alle (fehlenden) Staffeln einer Serie an.
     pub async fn request_media(&self, media_type: MediaType, tmdb_id: i64) -> Result<()> {
         let body = match media_type {
@@ -446,6 +528,50 @@ mod tests {
             "https://example.org/seerr/api/v1/auth/me"
         );
         assert!(Client::new("ftp://x").is_err());
+    }
+
+    #[tokio::test]
+    async fn person_search_and_credits() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/search"))
+            .and(query_param("query", "Lena Vogt"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "results": [
+                    {"id": 1, "mediaType": "movie", "title": "Lena Vogt"},
+                    {"id": 77, "mediaType": "person", "name": "Lena Vogt"}
+                ]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/person/77/combined_credits"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "cast": [
+                    {"id": 10, "mediaType": "movie", "title": "Alt", "releaseDate": "2001-01-01"},
+                    {"id": 11, "mediaType": "tv", "name": "Neu", "firstAirDate": "2024-02-02",
+                     "mediaInfo": {"status": 5}}
+                ],
+                "crew": [
+                    {"id": 10, "mediaType": "movie", "title": "Alt", "releaseDate": "2001-01-01"},
+                    {"id": 12, "mediaType": "movie", "title": "Mitte", "releaseDate": "2015-05-05"}
+                ]
+            })))
+            .mount(&server)
+            .await;
+        let c = Client::new(&server.uri()).unwrap().with_session("s");
+        let people = c.search_people("Lena Vogt", "de").await.unwrap();
+        assert_eq!(
+            people,
+            vec![Person {
+                tmdb_id: 77,
+                name: "Lena Vogt".into()
+            }]
+        );
+        let credits = c.person_credits(77, "de").await.unwrap();
+        let titles: Vec<_> = credits.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["Neu", "Mitte", "Alt"]);
+        assert_eq!(credits[0].availability, Availability::Available);
     }
 
     #[tokio::test]

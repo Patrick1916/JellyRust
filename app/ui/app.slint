@@ -2,21 +2,22 @@ import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState
+    SyncGroup, SyncPlayState, PersonCard, PersonState
 } from "state.slint";
 import { Icon, IconButton, PillButton } from "components.slint";
 import { LoginPage } from "login.slint";
 import { HomePage } from "home.slint";
 import { LibraryPage } from "library.slint";
 import { DetailPage } from "detail.slint";
-import { SearchPage } from "search.slint";
+import { SearchPage, RequestDialog } from "search.slint";
+import { PersonPage } from "person.slint";
 import { PlayerPage } from "player.slint";
 import { SettingsPage } from "settings.slint";
 
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState
+    SyncGroup, SyncPlayState, PersonCard, PersonState
 }
 
 // Kleines Videofenster unten rechts, während man weiter stöbert.
@@ -552,6 +553,7 @@ export component AppWindow inherits Window {
             if NavState.view == MainView.library: LibraryPage { }
             if NavState.view == MainView.detail: DetailPage { }
             if NavState.view == MainView.search: SearchPage { }
+            if NavState.view == MainView.person: PersonPage { }
             if NavState.view == MainView.settings: SettingsPage { }
         }
     }
@@ -562,6 +564,8 @@ export component AppWindow inherits Window {
     }
 
     if root.page == Page.player: PlayerPage { }
+
+    if root.page == Page.main && SearchState.request-open: RequestDialog { }
 
     if root.page != Page.login && SyncPlayState.open: SyncPlayDialog { }
 }

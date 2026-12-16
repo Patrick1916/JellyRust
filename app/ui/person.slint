@@ -1,0 +1,118 @@
+import { ScrollView, Spinner } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { PersonState, NavState } from "state.slint";
+import { IconButton } from "components.slint";
+import { CardGrid, SectionTitle } from "search.slint";
+
+// Seite einer Person: Foto, Steckbrief, ihre Titel in der Bibliothek und,
+// mit Seerr, die fehlenden zum Anfragen.
+export component PersonPage inherits Rectangle {
+    background: Theme.bg;
+
+    sv := ScrollView {
+        VerticalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 24px;
+            padding-bottom: 40px;
+            spacing: 22px;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: start;
+                IconButton {
+                    icon: Icons.arrow-back;
+                    idle-background: #ffffff0d;
+                    clicked => { NavState.go-back(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 32px;
+                alignment: start;
+
+                Rectangle {
+                    width: 200px;
+                    height: 300px;
+                    border-radius: Theme.radius;
+                    clip: true;
+                    background: Theme.surface-2;
+                    if !PersonState.has-image: Text {
+                        text: PersonState.initial;
+                        color: Theme.muted;
+                        font-size: 72px;
+                        font-weight: 700;
+                    }
+                    if PersonState.has-image: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: PersonState.image;
+                        image-fit: cover;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: PersonState.name;
+                        color: Theme.text;
+                        font-size: 34px;
+                        font-weight: 800;
+                        wrap: word-wrap;
+                    }
+                    if PersonState.facts != "": Text {
+                        text: PersonState.facts;
+                        color: Theme.muted;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    if PersonState.overview != "": Text {
+                        text: PersonState.overview;
+                        color: #e2e3ea;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                        max-width: 860px;
+                    }
+                    if PersonState.loading: Spinner {
+                        indeterminate: true;
+                        width: 26px;
+                        height: 26px;
+                    }
+                }
+            }
+
+            SectionTitle { text: "In deiner Bibliothek (" + PersonState.items.length + ")"; }
+            if PersonState.status != "": Text {
+                text: PersonState.status;
+                color: Theme.muted;
+            }
+            CardGrid {
+                items: PersonState.items;
+                available-width: sv.visible-width - 80px;
+                clicked(i) => { PersonState.open-item(i); }
+                play(i) => { PersonState.play-item(i); }
+            }
+
+            if PersonState.seerr-enabled: VerticalLayout {
+                spacing: 18px;
+                padding-top: 12px;
+                SectionTitle {
+                    text: "Nicht in deiner Bibliothek";
+                    busy: PersonState.seerr-loading;
+                }
+                Text {
+                    text: PersonState.seerr-status != "" ? PersonState.seerr-status : "Über Seerr anfragen: Titel anklicken.";
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                CardGrid {
+                    items: PersonState.missing;
+                    available-width: sv.visible-width - 80px;
+                    clicked(i) => { PersonState.open-missing(i); }
+                }
+            }
+        }
+    }
+}
