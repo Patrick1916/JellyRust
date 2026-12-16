@@ -80,6 +80,9 @@ pub struct HomeData {
     pub rows: Vec<Vec<BaseItemDto>>,
     pub models: Vec<Rc<VecModel<ItemCard>>>,
     pub hero: Option<BaseItemDto>,
+    /// Wechselnde Titel im großen Titelbild (zufällig aus allen Bibliotheken).
+    pub heroes: Vec<BaseItemDto>,
+    pub hero_index: usize,
 }
 
 #[derive(Default)]
@@ -257,6 +260,8 @@ pub struct AppState {
     /// Trailer im Titelbild der Startseite.
     pub trailer: RefCell<Option<crate::trailer::Trailer>>,
     pub trailer_timer: slint::Timer,
+    /// Wechselt das Titelbild der Startseite weiter.
+    pub hero_timer: slint::Timer,
     pub trailer_seen: RefCell<std::collections::HashSet<String>>,
     /// Vorbereitete nächste Folge.
     pub prefetched: RefCell<Option<crate::playback::Prepared>>,
@@ -313,6 +318,7 @@ impl AppState {
             discord: crate::discord::Discord::start(discord_enabled),
             trailer: RefCell::new(None),
             trailer_timer: Default::default(),
+            hero_timer: Default::default(),
             trailer_seen: Default::default(),
             prefetch_timer: Default::default(),
             seerr_model: Rc::new(VecModel::default()),

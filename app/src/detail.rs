@@ -400,7 +400,7 @@ fn load_episodes(state: &Rc<AppState>, ui: &AppWindow, season_index: usize, keep
             let list = episodes.clone();
             s.detail.borrow_mut().episodes = episodes;
             let model = s.episodes_model.clone();
-            cards::load_all_images(s, &model, &list, true, None);
+            cards::load_all_images(s, &model, &list, cards::CardImage::Wide, None);
         });
     });
 }

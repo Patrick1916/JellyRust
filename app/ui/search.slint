@@ -114,13 +114,19 @@ export component RequestDialog inherits Rectangle {
                     text: SearchState.request-card.subtitle;
                     color: Theme.muted;
                 }
-                Text {
-                    text: SearchState.request-card.overview;
-                    color: Theme.text;
-                    wrap: word-wrap;
-                    overflow: elide;
+                // Lange Beschreibungen scrollen, die Knöpfe bleiben stehen.
+                overview-flick := Flickable {
                     vertical-stretch: 1;
-                    vertical-alignment: top;
+                    min-height: 40px;
+                    preferred-height: 0px;
+                    content-height: max(self.height, overview-text.preferred-height);
+                    overview-text := Text {
+                        width: overview-flick.width;
+                        text: SearchState.request-card.overview;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
                 }
                 if SearchState.request-info != "": Text {
                     text: SearchState.request-info;
@@ -205,6 +211,8 @@ export component SearchPage inherits Rectangle {
                 padding-right: 40px;
                 padding-bottom: 30px;
                 spacing: 18px;
+                // Wenig Inhalt nicht über die ganze Höhe verteilen
+                alignment: start;
 
                 if SearchState.people.length > 0: PeopleRow {
                     title: "Personen";
@@ -226,6 +234,7 @@ export component SearchPage inherits Rectangle {
                 if root.show-seerr: VerticalLayout {
                     spacing: 18px;
                     padding-top: 12px;
+                    alignment: start;
                     SectionTitle {
                         text: "Nicht in deiner Bibliothek";
                         busy: SearchState.seerr-loading;

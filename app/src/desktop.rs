@@ -39,12 +39,29 @@ fn write_entry() -> std::io::Result<()> {
         .map(PathBuf::from)
         .map_or_else(std::env::current_exe, Ok)?;
 
-    let icon_dir = data.join("icons/hicolor/512x512/apps");
-    std::fs::create_dir_all(&icon_dir)?;
-    let icon = icon_dir.join(format!("{APP_ID}.png"));
+    // Symbol in mehreren Größen: manche Desktops (KDE) suchen nur in den
+    // Größen, die sie gerade brauchen, und skalieren 512 px nicht herunter.
     const ICON: &[u8] = include_bytes!("../../assets/jellyrust-512.png");
-    if std::fs::read(&icon).ok().as_deref() != Some(ICON) {
-        std::fs::write(&icon, ICON)?;
+    let mut changed = false;
+    for size in [512u32, 256, 128, 64, 48, 32, 24, 16] {
+        let icon_dir = data.join(format!("icons/hicolor/{size}x{size}/apps"));
+        let icon = icon_dir.join(format!("{APP_ID}.png"));
+        if icon.exists() && size != 512 {
+            continue;
+        }
+        let bytes = if size == 512 {
+            ICON.to_vec()
+        } else {
+            match resize_icon(ICON, size) {
+                Some(b) => b,
+                None => continue,
+            }
+        };
+        if std::fs::read(&icon).ok().as_deref() != Some(bytes.as_slice()) {
+            std::fs::create_dir_all(&icon_dir)?;
+            std::fs::write(&icon, &bytes)?;
+            changed = true;
+        }
     }
 
     let apps = data.join("applications");
@@ -56,6 +73,63 @@ fn write_entry() -> std::io::Result<()> {
     if std::fs::read_to_string(&entry).ok().as_deref() != Some(content.as_str()) {
         std::fs::write(&entry, content)?;
         tracing::info!("Desktop-Eintrag angelegt: {}", entry.display());
+        changed = true;
+    }
+    if changed {
+        refresh_desktop_caches(&apps);
     }
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn resize_icon(png: &[u8], size: u32) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(png).ok()?;
+    let small = img.resize_exact(size, size, image::imageops::FilterType::Lanczos3);
+    let mut out = std::io::Cursor::new(Vec::new());
+    small.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+/// Sagt dem Desktop Bescheid, dass es einen neuen Starter gibt. KDE Plasma
+/// liest neue `.desktop`-Dateien sonst erst später ein; das Fenster, das
+/// gleich aufgeht, bekäme dann kein Symbol. Läuft nur, wenn sich etwas
+/// geändert hat (erster Start, neuer Ort des Programms).
+#[cfg(target_os = "linux")]
+fn refresh_desktop_caches(apps: &std::path::Path) {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let run = |program: &str, args: &[&std::ffi::OsStr]| {
+        let Ok(mut child) = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return;
+        };
+        // Nicht ewig warten: höchstens ein paar Sekunden.
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = child.kill();
+    };
+    run("update-desktop-database", &[apps.as_os_str()]);
+    // KDE Plasma 6 bzw. 5
+    if Command::new("kbuildsycoca6")
+        .arg("--help")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok()
+    {
+        run("kbuildsycoca6", &[]);
+    } else {
+        run("kbuildsycoca5", &[]);
+    }
 }

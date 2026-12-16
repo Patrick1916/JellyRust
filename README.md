@@ -32,6 +32,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
 - **Ähnliche Titel** auf Film- und Serienseiten
+- **Mittlere Maustaste** zum automatischen Scrollen (klicken, Maus bewegen)
 - **Favoriten** als eigene Seite in der Seitenleiste
 - **Eigene Listen** (Jellyfin-Wiedergabelisten): auf jeder Film- und Serienseite mit „Zur Liste“
   hinzufügen oder entfernen, neue Listen anlegen, umbenennen, löschen und mit „Alle abspielen“

@@ -74,7 +74,7 @@ fn run(state: &Rc<AppState>, ui: &AppWindow) {
                         .set_vec(items.iter().map(cards::card_for).collect::<Vec<_>>());
                     st.search.borrow_mut().items = items.clone();
                     let model = st.search_model.clone();
-                    cards::load_all_images(st, &model, &items, false, None);
+                    cards::load_all_images(st, &model, &items, cards::CardImage::Poster, None);
                 }
                 Err(e) => s.set_status(format!("Suche fehlgeschlagen: {e}").into()),
             }

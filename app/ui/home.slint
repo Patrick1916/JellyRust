@@ -142,6 +142,37 @@ component Hero inherits Rectangle {
         }
     }
 
+    // Weitere Titel: Pfeile und Punkte
+    if HomeState.hero-count > 1: HorizontalLayout {
+        x: parent.width - self.preferred-width - 32px;
+        y: 24px;
+        spacing: 8px;
+        height: 34px;
+        for i in HomeState.hero-count: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: i == HomeState.hero-index ? 22px : 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: i == HomeState.hero-index ? white : #ffffff60;
+            animate width { duration: 200ms; }
+        }
+        Rectangle { width: 4px; }
+        IconButton {
+            icon: Icons.chevron-left;
+            size: 34px;
+            icon-size: 22px;
+            idle-background: #00000060;
+            clicked => { HomeState.hero-step(-1); }
+        }
+        IconButton {
+            icon: Icons.chevron-right;
+            size: 34px;
+            icon-size: 22px;
+            idle-background: #00000060;
+            clicked => { HomeState.hero-step(1); }
+        }
+    }
+
     // Ton des Trailers an/aus
     IconButton {
         x: parent.width - self.width - 32px;

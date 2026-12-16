@@ -26,7 +26,25 @@ Favoriten, eigene Listen, ähnliche Titel und Filter.
 - Filter in den Bibliotheken: Genre, Jahrzehnt und Mindestbewertung, dazu
   wie bisher „Nur ungesehene“. „Filter zurücksetzen“ zeigt wieder alles.
 
+- Startseite: Das große Titelbild zeigt wechselnde Zufallstitel aus allen
+  Bibliotheken (alle 12 Sekunden, mit Pfeilen und Punkten zum Blättern).
+- Das Profilbild des Jellyfin-Benutzers erscheint unten in der Seitenleiste.
+- Mittlere Maustaste: Klicken und die Maus bewegen scrollt die Seite
+  automatisch, je weiter weg, desto schneller (wie im Browser). Ein weiterer
+  Klick beendet es; gedrückt halten und ziehen geht auch.
+
 ### Verbessert
+- Das Mausrad scrollt schneller.
+- Die Menüs im Player (Tempo, Tonspur, Untertitel) öffnen sich direkt über
+  ihrem Knopf statt am rechten Rand.
+- „Weiterschauen“ und „Nächste Folgen“ zeigen das Vorschaubild der Serie
+  bzw. des Films statt eines Standbilds aus der Folge.
+- Seerr-Anfrage: Lange Beschreibungen lassen sich scrollen, die Knöpfe
+  bleiben immer sichtbar. Die Suche verteilt wenige Ergebnisse nicht mehr
+  über die ganze Höhe.
+- Linux (Tarball, AppImage): Das Symbol wird in allen Größen abgelegt, und
+  KDE Plasma wird beim ersten Start sofort über den neuen Starter
+  informiert, damit das Fenster gleich sein Symbol bekommt.
 - Bei einer Liste mit Filmen heißt die Karte am Ende „Als Nächstes“ statt
   „Nächste Folge“.
 

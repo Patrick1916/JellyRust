@@ -45,6 +45,10 @@ impl ImageSpec {
         Self::from_tuple(item.wide_image(), CARD_HEIGHT)
     }
 
+    pub fn thumb(item: &BaseItemDto) -> Option<Self> {
+        Self::from_tuple(item.thumb_image(), CARD_HEIGHT)
+    }
+
     pub fn backdrop(item: &BaseItemDto) -> Option<Self> {
         Self::from_tuple(item.backdrop_image(), BACKDROP_HEIGHT)
     }
