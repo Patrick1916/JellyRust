@@ -8,6 +8,28 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.4.0] – 2026-12-16
+
+### Neu
+- Staffelübersicht auf der Serienseite: alle Staffeln als Kacheln mit
+  Poster und Stand („2 Folgen“, „1 von 2 offen“, „Gesehen“), darunter die
+  Folgen der gewählten Staffel.
+- Unscharfe Farbvorschau (BlurHash vom Server) für alle Bilder, bis das
+  echte Bild geladen ist, wie in der Jellyfin-Weboberfläche.
+- Log-Datei `jellyrust.log` im Cache-Ordner, mit Zeitmessung für den
+  Wiedergabestart. Hilft bei Problemberichten (vor allem unter Windows).
+
+### Geändert
+- Deutlich flüssigerer Player: Das Zeichnen des Videos wartet nicht mehr
+  im Oberflächen-Thread auf die Anzeigezeit jedes Bildes. Vorher hat das
+  bei jedem Videobild kurz die Bedienung angehalten.
+- Externe Untertitel werden erst nach dem Start der Wiedergabe geladen und
+  verzögern den Start nicht mehr.
+- Bis zu 10 Bilder werden gleichzeitig geladen (vorher 6).
+- Sammlungen: Die Seite zeigt nur noch die Sammlungen selbst; der Eintrag
+  steht in der Seitenleiste nach Filmen und Serien.
+- Staffeln ohne eigenes Bild zeigen das Poster der Serie.
+
 ## [0.3.0] – 2026-12-16
 
 ### Neu
@@ -67,6 +89,7 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.4.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Patrick1916/JellyRust/commits/main

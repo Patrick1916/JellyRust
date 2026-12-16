@@ -33,8 +33,10 @@ pub fn load_libraries(state: &Rc<AppState>, ui: &AppWindow) {
         let result = client.user_views().await;
         run_ui(move |s, ui| match result {
             Ok(views) => {
-                let libs: Vec<BaseItemDto> =
+                let mut libs: Vec<BaseItemDto> =
                     views.items.into_iter().filter(is_video_library).collect();
+                // Sammlungen ans Ende: sie fassen nur Filme und Serien zusammen.
+                libs.sort_by_key(|l| l.collection_type.as_deref() == Some("boxsets"));
                 let changed = !same_libraries(&s.libraries.borrow(), &libs);
                 if changed {
                     set_libraries(s, ui, libs);

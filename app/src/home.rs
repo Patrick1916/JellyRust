@@ -221,6 +221,11 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, generation: u64, rows: Vec<RowDat
     if let Some(item) = hero
         && let Some(spec) = ImageSpec::backdrop(&item)
     {
+        if !images::is_cached(state, &spec)
+            && let Some(blur) = images::placeholder(&item, &spec)
+        {
+            ui.global::<HomeState>().set_hero_backdrop(blur);
+        }
         images::load(state, spec, None, move |s, image| {
             if !still_current(s) {
                 return;

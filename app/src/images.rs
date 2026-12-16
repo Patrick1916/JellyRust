@@ -132,6 +132,23 @@ impl ImageCache {
     }
 }
 
+/// Liegt das Bild schon dekodiert im Speicher?
+pub fn is_cached(state: &AppState, spec: &ImageSpec) -> bool {
+    state.images.borrow().entries.contains_key(&spec.key())
+}
+
+/// Unscharfe Farbvorschau aus dem BlurHash des Servers (wie in der
+/// Jellyfin-Weboberfläche), sofort verfügbar, bis das echte Bild da ist.
+pub fn placeholder(item: &BaseItemDto, spec: &ImageSpec) -> Option<Image> {
+    let hash = item.blur_hash(spec.image_type, &spec.tag)?;
+    // Winzig dekodieren; die Oberfläche skaliert weich hoch.
+    let (w, h) = (24, 24);
+    let pixels = blurhash::decode(hash, w, h, 1.0).ok()?;
+    Some(Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+        &pixels, w, h,
+    )))
+}
+
 /// Prüft vor dem Download, ob das Bild noch gebraucht wird.
 pub type StillWanted = Arc<dyn Fn() -> bool + Send + Sync>;
 

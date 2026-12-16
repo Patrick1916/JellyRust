@@ -141,6 +141,14 @@ impl BaseItemDto {
         self.image_tags.get("Primary").map(String::as_str)
     }
 
+    /// BlurHash eines bestimmten Bildes (Typ und Tag), falls vorhanden.
+    pub fn blur_hash(&self, image_type: &str, tag: &str) -> Option<&str> {
+        self.image_blur_hashes
+            .get(image_type)?
+            .get(tag)
+            .map(String::as_str)
+    }
+
     /// BlurHash des Hauptbildes, falls der Server einen liefert.
     pub fn primary_blur_hash(&self) -> Option<&str> {
         let tag = self.primary_image_tag()?;
@@ -185,8 +193,16 @@ impl BaseItemDto {
         {
             return Some((id.clone(), "Primary", tag.clone()));
         }
-        self.primary_image_tag()
-            .map(|t| (self.id.clone(), "Primary", t.to_owned()))
+        if let Some(t) = self.primary_image_tag() {
+            return Some((self.id.clone(), "Primary", t.to_owned()));
+        }
+        // Staffeln ohne eigenes Bild zeigen das Poster der Serie.
+        if self.kind == BaseItemKind::Season
+            && let (Some(id), Some(tag)) = (&self.series_id, &self.series_primary_image_tag)
+        {
+            return Some((id.clone(), "Primary", tag.clone()));
+        }
+        None
     }
 
     /// Großes Hintergrundbild für Detailseiten.

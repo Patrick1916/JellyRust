@@ -1,7 +1,7 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { DetailState, NavState, ItemCard } from "state.slint";
-import { IconButton, PillButton, Chip, Icon } from "components.slint";
+import { IconButton, PillButton, Icon, MediaCard } from "components.slint";
 
 // Zeile einer Folge: Vorschaubild, Titel, Beschreibung, Gesehen-Haken.
 component EpisodeRow inherits Rectangle {
@@ -308,14 +308,66 @@ export component DetailPage inherits Rectangle {
                 padding-top: 30px;
                 spacing: 16px;
 
+                // Staffelübersicht: alle Staffeln als Kacheln, die gewählte
+                // ist hervorgehoben; darunter ihre Folgen.
                 HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
-                    for season[i] in DetailState.seasons: Chip {
-                        text: season.name;
-                        selected: i == DetailState.selected-season;
-                        clicked => { DetailState.select-season(i); }
+                    spacing: 4px;
+                    Text {
+                        text: DetailState.seasons.length == 1 ? "Staffel" : "Staffeln (" + DetailState.seasons.length + ")";
+                        color: Theme.text;
+                        font-size: 20px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        min-height: 34px;
                     }
+                    IconButton {
+                        visible: season-row.preferred-width > season-flick.width;
+                        icon: Icons.chevron-left;
+                        size: 34px;
+                        idle-background: #ffffff0d;
+                        clicked => { season-flick.content-x = min(0px, season-flick.content-x + season-flick.width * 0.8); }
+                    }
+                    IconButton {
+                        visible: season-row.preferred-width > season-flick.width;
+                        icon: Icons.chevron-right;
+                        size: 34px;
+                        idle-background: #ffffff0d;
+                        clicked => { season-flick.content-x = max(min(0px, season-flick.width - season-row.preferred-width), season-flick.content-x - season-flick.width * 0.8); }
+                    }
+                }
+                season-flick := Flickable {
+                    height: 140px * 1.5 + 54px;
+                    content-width: max(self.width, season-row.preferred-width);
+                    content-height: self.height;
+                    interactive: true;
+                    season-row := HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+                        for season[i] in DetailState.seasons: Rectangle {
+                            width: 140px;
+                            MediaCard {
+                                data: season.card;
+                                card-width: 140px;
+                                clicked => { DetailState.select-season(i); }
+                            }
+                            if i == DetailState.selected-season: Rectangle {
+                                x: 0;
+                                y: 0;
+                                width: 140px;
+                                height: 140px * 1.5;
+                                border-radius: Theme.radius;
+                                border-width: 3px;
+                                border-color: Theme.accent;
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: DetailState.seasons.length > 0 ? DetailState.seasons[max(0, DetailState.selected-season)].name : "";
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
                 }
 
                 if DetailState.episodes-loading: HorizontalLayout {

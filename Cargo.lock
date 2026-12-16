@@ -635,6 +635,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "blurhash"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e79769241dcd44edf79a732545e8b5cec84c247ac060f5252cd51885d093a8fc"
+
+[[package]]
 name = "borsh"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1201,7 +1207,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2739,6 +2745,7 @@ name = "jellyrust"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "blurhash",
  "directories",
  "gethostname",
  "glow",
@@ -2845,6 +2852,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "libmpv2",
+ "libmpv2-sys",
  "thiserror 2.0.21",
  "tracing",
 ]

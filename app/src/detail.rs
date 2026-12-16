@@ -177,6 +177,14 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, item: BaseItemDto, generation: u6
 
     let current = move |s: &AppState| s.detail.borrow().generation == generation;
     if let Some(spec) = ImageSpec::poster(&item) {
+        if !images::is_cached(state, &spec)
+            && let Some(blur) = images::placeholder(&item, &spec)
+        {
+            let mut card = d.get_item();
+            card.image = blur;
+            card.has_image = true;
+            d.set_item(card);
+        }
         let id = item.id.clone();
         images::load(state, spec, None, move |s, image| {
             if !current(s) {
@@ -195,6 +203,12 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, item: BaseItemDto, generation: u6
     }
     match ImageSpec::backdrop(&item) {
         Some(spec) => {
+            if !images::is_cached(state, &spec)
+                && let Some(blur) = images::placeholder(&item, &spec)
+            {
+                d.set_backdrop(blur);
+                d.set_has_backdrop(true);
+            }
             images::load(state, spec, None, move |s, image| {
                 if !current(s) {
                     return;
@@ -250,6 +264,7 @@ fn load_seasons(state: &Rc<AppState>, series_id: &str, generation: u64, fresh: b
                 .map(|s| SeasonTab {
                     id: s.id.clone().into(),
                     name: s.name.clone().into(),
+                    card: season_card(s),
                 })
                 .collect();
             // Erste Staffel mit ungesehenen Folgen vorauswählen.
@@ -266,10 +281,64 @@ fn load_seasons(state: &Rc<AppState>, series_id: &str, generation: u64, fresh: b
             let d = ui.global::<DetailState>();
             d.set_seasons(ModelRc::new(VecModel::from(tabs)));
             d.set_selected_season(selected as i32);
+            load_season_images(s, ui, &seasons, generation);
             s.detail.borrow_mut().seasons = seasons;
             load_episodes(s, ui, selected, !fresh);
         });
     });
+}
+
+/// Kachel einer Staffel: Poster, Folgenzahl bzw. was noch offen ist.
+fn season_card(season: &BaseItemDto) -> crate::ItemCard {
+    let mut card = cards::card_for(season);
+    let total = season.child_count.unwrap_or(0);
+    let unplayed = season
+        .user_data
+        .as_ref()
+        .and_then(|d| d.unplayed_item_count);
+    card.subtitle = match (total, unplayed) {
+        (_, _) if card.played => "Gesehen".into(),
+        (t, Some(u)) if u > 0 && u < t => format!("{u} von {t} offen").into(),
+        (1, _) => "1 Folge".into(),
+        (t, _) if t > 0 => format!("{t} Folgen").into(),
+        _ => "".into(),
+    };
+    card
+}
+
+fn load_season_images(
+    state: &Rc<AppState>,
+    ui: &AppWindow,
+    seasons: &[BaseItemDto],
+    generation: u64,
+) {
+    for (index, season) in seasons.iter().enumerate() {
+        let Some(spec) = ImageSpec::poster(season) else {
+            continue;
+        };
+        let set = move |ui: &AppWindow, image: slint::Image| {
+            let d = ui.global::<DetailState>();
+            let model = d.get_seasons();
+            if let Some(mut tab) = model.row_data(index) {
+                tab.card.image = image;
+                tab.card.has_image = true;
+                model.set_row_data(index, tab);
+            }
+        };
+        if !images::is_cached(state, &spec)
+            && let Some(blur) = images::placeholder(season, &spec)
+        {
+            set(ui, blur);
+        }
+        images::load(state, spec, None, move |s, image| {
+            if s.detail.borrow().generation != generation {
+                return;
+            }
+            if let (Some(image), Some(ui)) = (image, s.ui.upgrade()) {
+                set(&ui, image);
+            }
+        });
+    }
 }
 
 fn load_episodes(state: &Rc<AppState>, ui: &AppWindow, season_index: usize, keep: bool) {

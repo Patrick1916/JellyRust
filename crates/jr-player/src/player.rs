@@ -30,6 +30,8 @@ pub enum PlayerEvent {
     Muted(bool),
     /// Datei ist geladen, Spuren sind bekannt.
     FileLoaded,
+    /// Wiedergabe läuft (wieder), nach dem Laden oder nach einem Sprung.
+    Restarted,
     /// Wiedergabe beendet. `eof` ist `true`, wenn das Ende erreicht wurde.
     Ended {
         eof: bool,
@@ -310,6 +312,7 @@ fn event_loop(mpv: &'static Mpv, on_event: impl Fn(PlayerEvent)) {
                 on_event(ev);
             }
             Ok(Event::FileLoaded) => on_event(PlayerEvent::FileLoaded),
+            Ok(Event::PlaybackRestart) => on_event(PlayerEvent::Restarted),
             Ok(Event::EndFile(reason)) => {
                 // 0 = EOF, 2 = Stop, 3 = Quit, 4 = Fehler, 5 = Weiterleitung
                 if reason == 5 {
