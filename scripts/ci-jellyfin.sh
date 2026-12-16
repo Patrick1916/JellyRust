@@ -28,7 +28,8 @@ for _ in $(seq 1 90); do
   if curl -fsS "$URL/System/Info/Public" >/dev/null 2>&1; then break; fi
   sleep 2
 done
-curl -fsS "$URL/System/Info/Public"; echo
+# Jellyfin startet beim ersten Mal kurz neu; deshalb hier mit Wiederholungen.
+curl -fsS --retry 15 --retry-all-errors --retry-delay 2 "$URL/System/Info/Public"; echo
 
 post() { curl -fsS -X POST "$URL$1" -H "$H" -H 'Content-Type: application/json' -d "$2" >/dev/null; }
 
