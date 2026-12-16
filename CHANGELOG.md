@@ -48,6 +48,10 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
 - Das Log des vorherigen Starts bleibt als `jellyrust.old.log` erhalten.
 
 ### Behoben
+- „Nächste Folge“ hat manchmal eine Folge übersprungen: Nach dem Wechsel
+  kamen noch Positionsmeldungen der vorigen Folge an und ließen den
+  Countdown der neuen Folge sofort ablaufen. Außerdem zählt ein Doppelklick
+  nur noch einmal.
 - Linux/Wayland (z. B. KDE Plasma): Das App-Symbol fehlte in Taskleiste
   und Fensterliste. Das Fenster meldet jetzt die App-ID
   `io.github.patrick1916.JellyRust`, und die App legt beim Start einen

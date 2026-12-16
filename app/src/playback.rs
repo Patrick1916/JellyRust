@@ -622,7 +622,16 @@ fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
 
 pub fn up_next_play(state: &Rc<AppState>, ui: &AppWindow) {
     ui.global::<PlayerState>().set_up_next(false);
-    advance(state, ui);
+    play_next(state, ui);
+}
+
+/// Ist die Datei der aktuellen Sitzung schon geladen?
+fn current_loaded(state: &AppState) -> bool {
+    state
+        .playback
+        .borrow()
+        .as_ref()
+        .is_some_and(|pb| pb.started)
 }
 
 pub fn up_next_cancel(state: &Rc<AppState>, ui: &AppWindow) {
@@ -902,6 +911,12 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
     let p = ui.global::<PlayerState>();
     match event {
         PlayerEvent::Position(pos) => {
+            // Bis die neue Datei geladen ist, kommen noch Positionen der
+            // vorigen. Die würden sonst z. B. den Countdown der neuen Folge
+            // sofort ablaufen lassen und eine Folge überspringen.
+            if !current_loaded(state) {
+                return;
+            }
             if let Some(pb) = state.playback.borrow_mut().as_mut() {
                 pb.position = pos;
             }
@@ -996,6 +1011,10 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             if state.playback.borrow().is_none() {
                 return;
             }
+            // Ende der vorigen Datei nach einem Wechsel: nicht weiterspringen.
+            if !current_loaded(state) && error.is_none() {
+                return;
+            }
             if let Some(err) = error {
                 p.set_buffering(false);
                 p.set_error(format!("mpv konnte den Stream nicht abspielen ({err}).").into());
@@ -1041,6 +1060,11 @@ fn advance(state: &Rc<AppState>, ui: &AppWindow) -> bool {
 // --- Bedienung aus der Oberfläche ---
 
 pub fn play_next(state: &Rc<AppState>, ui: &AppWindow) {
+    // Doppelklick bzw. Klick während die nächste Folge noch lädt: ignorieren,
+    // sonst wird eine Folge übersprungen.
+    if !current_loaded(state) {
+        return;
+    }
     advance(state, ui);
 }
 
