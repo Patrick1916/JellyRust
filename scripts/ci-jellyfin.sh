@@ -5,7 +5,8 @@
 set -euo pipefail
 
 PORT="${JELLYFIN_PORT:-8096}"
-IMAGE="${JELLYFIN_IMAGE:-jellyfin/jellyfin:latest}"
+# GHCR statt Docker Hub: Docker Hub drosselt anonyme Abrufe von CI-Rechnern.
+IMAGE="${JELLYFIN_IMAGE:-ghcr.io/jellyfin/jellyfin:latest}"
 MEDIA="${JELLYFIN_MEDIA:-/tmp/jellyrust-media}"
 URL="http://localhost:${PORT}"
 H='Authorization: MediaBrowser Client="jellyrust-ci", Device="ci", DeviceId="jellyrust-ci-setup", Version="1"'
@@ -19,6 +20,15 @@ if [ ! -f "$MEDIA/Filme/Testfilm (2024)/Testfilm (2024).mkv" ]; then
       -t 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$MEDIA/Serien/Testserie/Season 01/Testserie S01E$e.mkv"
   done
 fi
+
+# Abruf mit Wiederholung; als letzte Möglichkeit Docker Hub.
+pulled=false
+for image in "$IMAGE" "$IMAGE" "$IMAGE" jellyfin/jellyfin:latest; do
+  if docker pull -q "$image"; then IMAGE="$image"; pulled=true; break; fi
+  echo "Abruf von $image fehlgeschlagen, neuer Versuch ..."
+  sleep 10
+done
+$pulled || { echo "Jellyfin-Image nicht abrufbar"; exit 1; }
 
 docker rm -f jellyrust-jellyfin >/dev/null 2>&1 || true
 docker run -d --name jellyrust-jellyfin -p "${PORT}:8096" -v "$MEDIA:/media:ro" "$IMAGE" >/dev/null

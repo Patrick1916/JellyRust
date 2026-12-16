@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Auf main für das Release; alle anderen Zweige laufen über ihren Pull Request
+  # (sonst liefe jeder Push doppelt).
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
