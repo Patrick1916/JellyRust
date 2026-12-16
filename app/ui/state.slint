@@ -87,6 +87,10 @@ export global HomeState {
     in property <ItemCard> hero;
     in property <image> hero-backdrop;
     in property <string> hero-meta;
+    // Trailer im Hintergrund des Titelbilds
+    in property <bool> trailer-visible;
+    in property <bool> trailer-muted: true;
+    callback toggle-trailer-sound();
     callback open-item(int /* row */, int /* index */);
     callback play-item(int /* row */, int /* index */);
     callback open-hero();

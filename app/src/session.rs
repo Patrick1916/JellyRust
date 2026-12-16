@@ -289,6 +289,8 @@ fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
         state.tokens.delete(&server, &user);
     }
     crate::seerr_ui::clear(state, ui);
+    crate::trailer::stop(state, ui);
+    state.trailer_seen.borrow_mut().clear();
     state.config.borrow_mut().user_id = None;
     state.save_config();
     *state.client.borrow_mut() = None;

@@ -163,6 +163,10 @@ pub struct AppState {
     /// Gemerkte Ton- und Untertitelspuren je Serie.
     pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
 
+    /// Trailer im Titelbild der Startseite.
+    pub trailer: RefCell<Option<crate::trailer::Trailer>>,
+    pub trailer_timer: slint::Timer,
+    pub trailer_seen: RefCell<std::collections::HashSet<String>>,
     /// Vorbereitete nächste Folge.
     pub prefetched: RefCell<Option<crate::playback::Prepared>>,
     pub prefetch_timer: slint::Timer,
@@ -211,6 +215,9 @@ impl AppState {
             seerr_tokens: TokenStore::seerr(&paths),
             seerr: RefCell::new(None),
             prefetched: RefCell::new(None),
+            trailer: RefCell::new(None),
+            trailer_timer: Default::default(),
+            trailer_seen: Default::default(),
             prefetch_timer: Default::default(),
             seerr_model: Rc::new(VecModel::default()),
             paths,

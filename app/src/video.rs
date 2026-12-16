@@ -11,6 +11,8 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use glow::HasContext;
 use jr_player::{Player, VideoRenderer};
@@ -95,19 +97,14 @@ impl Target {
 }
 
 impl Underlay {
-    /// Zeichnet das aktuelle mpv-Bild in die Textur. Gibt ein neues
-    /// Slint-Bild zurück, wenn die Textur neu angelegt wurde; sonst bleibt das
-    /// bisherige Bild gültig (gleiche Textur, neuer Inhalt).
-    ///
-    /// mpv wird bei jedem Neuzeichnen gerendert (nicht nur bei
-    /// `MPV_RENDER_UPDATE_FRAME`), sonst liefert es in eigene Texturen nur
-    /// schwarze Bilder. Neu gezeichnet wird, wenn mpv ein Bild meldet.
-    unsafe fn render_texture(&mut self, width: u32, height: u32) -> Option<slint::Image> {
+    /// Zeichnet das aktuelle mpv-Bild in eine eigene Textur und liest es als
+    /// Pixel zurück. Slint bekommt ein gewöhnliches Bild; eine geteilte
+    /// OpenGL-Textur zeigte femtovg nicht zuverlässig an.
+    unsafe fn render_image(&mut self, width: u32, height: u32, read: bool) -> Option<slint::Image> {
         let gl = &self.gl;
         unsafe {
             let fbo = gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING);
             let saved = SavedGlState::save(gl);
-            let mut created = false;
             if self
                 .target
                 .as_ref()
@@ -117,7 +114,6 @@ impl Underlay {
             }
             if self.target.is_none() {
                 self.target = Target::new(gl, width, height);
-                created = true;
             }
             let mut image = None;
             if let Some(t) = &self.target {
@@ -126,29 +122,31 @@ impl Underlay {
                     t.fbo.0.get() as i32,
                     width as i32,
                     height as i32,
-                    // In eigenen Texturen liegt Zeile 0 oben, wie Slint es erwartet.
+                    // Beim Zurücklesen liegt Zeile 0 dann oben.
                     false,
                 ) {
+                    Ok(()) if !read => {}
                     Ok(()) => {
-                        // mpv lässt den Alphakanal offen; Slint würde das Bild
-                        // sonst (teilweise) durchsichtig zeichnen.
+                        let mut buffer =
+                            slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(width, height);
                         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(t.fbo));
-                        gl.disable(glow::SCISSOR_TEST);
-                        gl.color_mask(false, false, false, true);
-                        gl.clear_color(0.0, 0.0, 0.0, 1.0);
-                        gl.clear(glow::COLOR_BUFFER_BIT);
-                        gl.color_mask(true, true, true, true);
+                        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+                        gl.read_pixels(
+                            0,
+                            0,
+                            width as i32,
+                            height as i32,
+                            glow::RGBA,
+                            glow::UNSIGNED_BYTE,
+                            glow::PixelPackData::Slice(Some(buffer.make_mut_bytes())),
+                        );
+                        // mpv lässt den Alphakanal offen.
+                        for px in buffer.make_mut_slice() {
+                            px.a = 255;
+                        }
+                        image = Some(slint::Image::from_rgba8(buffer));
                     }
                     Err(e) => tracing::warn!("mpv-Bild nicht gezeichnet: {e}"),
-                }
-                if created {
-                    image = Some(
-                        slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(
-                            t.texture.0,
-                            (width, height).into(),
-                        )
-                        .build(),
-                    );
                 }
             }
             saved.restore(gl, fbo);
@@ -278,6 +276,8 @@ pub fn install(
 ) -> Result<(), slint::SetRenderingNotifierError> {
     let weak = ui.as_weak();
     let mut underlay: Option<Underlay> = None;
+    // Von mpv gesetzt, wenn ein neues Bild bereitliegt.
+    let pending = Arc::new(AtomicBool::new(true));
 
     ui.window()
         .set_rendering_notifier(move |state, api| match state {
@@ -291,7 +291,9 @@ pub fn install(
                 match unsafe { VideoRenderer::new(&player, get_proc_address) } {
                     Ok(mut renderer) => {
                         let weak = weak.clone();
+                        let pending = pending.clone();
                         renderer.set_update_callback(move || {
+                            pending.store(true, Ordering::Release);
                             let weak = weak.clone();
                             let _ = slint::invoke_from_event_loop(move || {
                                 if let Some(ui) = weak.upgrade() {
@@ -314,12 +316,26 @@ pub fn install(
                     return;
                 };
                 if !active.get() {
-                    if let Some((w, h)) = texture.get() {
-                        if let Some(image) = unsafe { u.render_texture(w.max(16), h.max(16)) } {
-                            ui.global::<VideoState>().set_frame(image);
+                    // Nur bei einem neuen mpv-Bild: das neue Slint-Bild löst
+                    // selbst ein Neuzeichnen aus.
+                    let Some((w, h)) = texture.get() else {
+                        // Textur frei geben; beim nächsten Mal neu anlegen.
+                        if let Some(t) = u.target.take() {
+                            unsafe { t.delete(&u.gl) };
                         }
-                        u.renderer.report_swap();
+                        return;
+                    };
+                    let (w, h) = (w.max(16), h.max(16));
+                    let fresh = u.target.as_ref().map(|t| (t.width, t.height)) != Some((w, h));
+                    // mpv bei jedem Neuzeichnen rendern (sonst liefert es nach dem
+                    // Wechsel vom Vollbild teils nur Schwarz), das Bild aber nur
+                    // bei neuem Inhalt übernehmen: Das neue Bild löst selbst ein
+                    // Neuzeichnen aus.
+                    let read = pending.swap(false, Ordering::AcqRel) || fresh;
+                    if let Some(image) = unsafe { u.render_image(w, h, read) } {
+                        ui.global::<VideoState>().set_frame(image);
                     }
+                    u.renderer.report_swap();
                     return;
                 }
                 let size = ui.window().size();

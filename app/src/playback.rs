@@ -242,6 +242,7 @@ pub fn play(
     from_start: bool,
 ) {
     let Some(client) = state.client() else { return };
+    crate::trailer::stop(state, ui);
     let p = ui.global::<PlayerState>();
     let Some(player) = state.player.clone() else {
         p.set_error("libmpv konnte nicht geladen werden.".into());
@@ -948,6 +949,10 @@ fn mark_selected(ui: &AppWindow, kind: TrackKind, id: Option<i32>) {
 
 /// Verarbeitet Ereignisse aus mpv (im UI-Thread).
 pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent) {
+    if crate::trailer::active(state) {
+        crate::trailer::on_player_event(state, ui, event);
+        return;
+    }
     let p = ui.global::<PlayerState>();
     match event {
         PlayerEvent::Position(pos) => {

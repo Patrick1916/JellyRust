@@ -203,8 +203,12 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, generation: u64, rows: Vec<RowDat
             h.set_hero(card);
             h.set_hero_meta(hero_meta(item).into());
             h.set_has_hero(true);
+            crate::trailer::schedule(state, ui, item);
         }
-        None => h.set_has_hero(false),
+        None => {
+            h.set_has_hero(false);
+            crate::trailer::stop(state, ui);
+        }
     }
 
     {

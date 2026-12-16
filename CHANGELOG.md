@@ -10,9 +10,14 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
 ## [0.5.0] – 2026-12-16
 
-Meilenstein 4, Teile 1 bis 3: Player, Seerr, Mini-Player.
+Meilenstein 4, Teile 1 bis 3: Player, Seerr, Mini-Player, Trailer.
 
 ### Neu
+- Trailer auf der Startseite: Ein paar Sekunden nach dem Öffnen läuft der
+  Trailer des großen Titelbilds stumm im Hintergrund (Ton per Knopf rechts
+  unten). Quellen: Trailer-Dateien auf dem Server (z. B. `*-trailer.mkv`
+  oder das Plugin „Trailers“) und YouTube-Trailer aus den Metadaten, wenn
+  yt-dlp installiert ist. Jeder Trailer läuft pro Sitzung einmal.
 - Mini-Player: Knopf in der Steuerleiste (oder Taste `I`) verkleinert das
   Video in die untere rechte Ecke. Man kann weiter stöbern, das Video läuft
   weiter. Beim Zeigen: Pause, zurück ins große Fenster, schließen. Ein Klick

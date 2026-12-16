@@ -1,6 +1,6 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { HomeState, ItemCard } from "state.slint";
+import { HomeState, ItemCard, VideoState } from "state.slint";
 import { MediaCard, IconButton, PillButton, Icon } from "components.slint";
 
 // Horizontale Reihe mit Karten und Pfeilen zum Blättern.
@@ -73,11 +73,22 @@ component Hero inherits Rectangle {
     height: 440px;
     clip: true;
 
-    Image {
+    // Trailer unter dem Hintergrundbild; das Bild blendet aus, sobald der
+    // Trailer läuft. (Opacity direkt am Video würde Slint als Ebene
+    // zwischenspeichern, dann bliebe das erste Videobild stehen.)
+    if HomeState.trailer-visible || backdrop.opacity < 1: Image {
+        width: parent.width;
+        height: parent.height;
+        source: VideoState.frame;
+        image-fit: cover;
+    }
+    backdrop := Image {
         width: parent.width;
         height: parent.height;
         source: HomeState.hero-backdrop;
         image-fit: cover;
+        opacity: HomeState.trailer-visible ? 0 : 1;
+        animate opacity { duration: 800ms; easing: ease-in-out; }
     }
     Rectangle {
         background: @linear-gradient(90deg, #0b0c10f0 0%, #0b0c10b0 45%, #0b0c1000 100%);
@@ -129,6 +140,18 @@ component Hero inherits Rectangle {
                 clicked => { HomeState.open-hero(); }
             }
         }
+    }
+
+    // Ton des Trailers an/aus
+    IconButton {
+        x: parent.width - self.width - 32px;
+        y: parent.height - self.height - 48px;
+        visible: HomeState.trailer-visible;
+        icon: HomeState.trailer-muted ? Icons.volume-off : Icons.volume-up;
+        size: 44px;
+        icon-size: 22px;
+        idle-background: #00000070;
+        clicked => { HomeState.toggle-trailer-sound(); }
     }
 }
 

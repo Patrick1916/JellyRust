@@ -15,7 +15,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
 - **Anmeldung** mit Benutzername und Passwort oder per **Quick Connect** (Code in der
   Jellyfin-Weboberfläche bestätigen); die Sitzung bleibt gespeichert (Token im Schlüsselbund)
-- **Startseite** mit großem Titelbild und den Reihen „Weiterschauen“, „Nächste Folgen“ und
+- **Startseite** mit großem Titelbild (mit Trailer im Hintergrund, wenn einer da ist) und den Reihen „Weiterschauen“, „Nächste Folgen“ und
   „Neu in …“ für jede Bibliothek
   - erscheint beim Start sofort aus dem Zwischenspeicher und wird danach im Hintergrund
     aktualisiert (auch wenn der Server gerade nicht erreichbar ist)
@@ -128,6 +128,10 @@ target\release\jellyrust.exe
   bearbeiten* muss bei *Mediensegment-Anbieter* „Intro Skipper“ angehakt sein, und das
   Plugin muss die Folge schon analysiert haben (geplante Aufgabe „Detect and Analyze
   Media Segments“).
+- **Kein Trailer auf der Startseite:** Trailer-Dateien auf dem Server (z. B.
+  `Film (2020)-trailer.mkv` neben dem Film oder über das Plugin *Trailers*) gehen immer.
+  YouTube-Trailer aus den Metadaten brauchen [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+  im PATH oder neben `jellyrust(.exe)`.
 - **Seerr verbindet nicht automatisch:** Die automatische Anmeldung braucht Quick Connect
   auf dem Jellyfin-Server (Dashboard → *Allgemein* → *Quick Connect aktivieren*). Ist es
   aus, fragt JellyRust nach dem Jellyfin-Passwort. Poster in der Seerr-Suche kommen

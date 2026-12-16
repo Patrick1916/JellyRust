@@ -17,6 +17,7 @@ mod seerr_ui;
 mod session;
 mod state;
 mod track_prefs;
+mod trailer;
 mod trickplay;
 mod util;
 mod video;
@@ -181,6 +182,9 @@ fn wire_callbacks(ui: &AppWindow) {
 
     on!(NavState, on_show_home, |s, ui| nav::show_home(&s, &ui));
     on!(NavState, on_show_search, |s, ui| nav::show_search(&s, &ui));
+    on!(HomeState, on_toggle_trailer_sound, |s, ui| {
+        trailer::toggle_sound(&s)
+    });
     on!(PlayerState, on_minimize, |s, ui| playback::minimize(
         &s, &ui
     ));
