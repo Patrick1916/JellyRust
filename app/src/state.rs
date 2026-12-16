@@ -163,6 +163,8 @@ pub struct AppState {
     /// Gemerkte Ton- und Untertitelspuren je Serie.
     pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
 
+    /// Discord-Status.
+    pub discord: crate::discord::Discord,
     /// Trailer im Titelbild der Startseite.
     pub trailer: RefCell<Option<crate::trailer::Trailer>>,
     pub trailer_timer: slint::Timer,
@@ -209,12 +211,14 @@ impl AppState {
         video_texture: Rc<Cell<Option<(u32, u32)>>>,
     ) -> Rc<AppState> {
         let paths_for_prefs = paths.clone();
+        let discord_enabled = config.discord_presence.unwrap_or(true);
         let state = Rc::new(AppState {
             rt,
             tokens: TokenStore::new(&paths),
             seerr_tokens: TokenStore::seerr(&paths),
             seerr: RefCell::new(None),
             prefetched: RefCell::new(None),
+            discord: crate::discord::Discord::start(discord_enabled),
             trailer: RefCell::new(None),
             trailer_timer: Default::default(),
             trailer_seen: Default::default(),

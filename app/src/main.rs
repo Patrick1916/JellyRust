@@ -6,6 +6,7 @@ mod cards;
 mod config;
 mod desktop;
 mod detail;
+mod discord;
 mod episode_panel;
 mod home;
 mod images;
@@ -202,6 +203,12 @@ fn wire_callbacks(ui: &AppWindow) {
     );
     on!(SearchState, on_close_request, |s, ui| {
         seerr_ui::close_request(&s, &ui)
+    });
+    on!(SettingsState, on_discord_toggled, |s, ui| {
+        let on = ui.global::<SettingsState>().get_discord_enabled();
+        s.config.borrow_mut().discord_presence = Some(on);
+        s.save_config();
+        s.discord.set_enabled(on);
     });
     on!(SettingsState, on_seerr_connect, |s, ui| seerr_ui::connect(
         &s, &ui

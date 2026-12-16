@@ -805,8 +805,48 @@ fn remember_progress(state: &AppState, item_id: &str, position: f64, duration: f
     }
 }
 
+/// Aktualisiert den Discord-Status aus der laufenden Wiedergabe.
+fn update_discord(state: &AppState) {
+    let presence = state.playback.borrow().as_ref().map(|pb| {
+        let item = &pb.item;
+        let (details, sub) = match item.kind {
+            BaseItemKind::Episode => (
+                item.series_name
+                    .clone()
+                    .unwrap_or_else(|| item.name.clone()),
+                {
+                    let code = cards::episode_code(item);
+                    if code.is_empty() {
+                        item.name.clone()
+                    } else {
+                        format!("{code} · {}", item.name)
+                    }
+                },
+            ),
+            _ => (
+                item.name.clone(),
+                item.production_year
+                    .map(|y| y.to_string())
+                    .unwrap_or_else(|| "Film".into()),
+            ),
+        };
+        crate::discord::Presence {
+            details,
+            state: sub,
+            position: pb.position,
+            duration: pb.duration,
+            paused: pb.paused,
+        }
+    });
+    match presence {
+        Some(p) => state.discord.set(p),
+        None => state.discord.clear(),
+    }
+}
+
 fn stop_session(state: &Rc<AppState>) {
     state.progress_timer.stop();
+    state.discord.clear();
     let Some(session) = state.playback.borrow_mut().take() else {
         return;
     };
@@ -981,6 +1021,8 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
         }
         PlayerEvent::Restarted => {
             p.set_buffering(false);
+            // Nach Start und jedem Spulen: Fortschritt in Discord neu setzen.
+            update_discord(state);
             if let Some(pb) = state.playback.borrow_mut().as_mut()
                 && !pb.started_logged
             {
@@ -1000,6 +1042,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
                 pb.paused = paused;
             }
             p.set_paused(paused);
+            update_discord(state);
             show_controls(state, ui);
             report_progress(state);
         }

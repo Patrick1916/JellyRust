@@ -225,6 +225,7 @@ pub fn disconnect(state: &Rc<AppState>, ui: &AppWindow) {
 pub fn settings_entered(state: &Rc<AppState>, ui: &AppWindow) {
     let settings = ui.global::<SettingsState>();
     settings.set_version(env!("CARGO_PKG_VERSION").into());
+    settings.set_discord_enabled(state.config.borrow().discord_presence.unwrap_or(true));
     settings.set_log_path(state.paths.log_file().to_string_lossy().into_owned().into());
 }
 

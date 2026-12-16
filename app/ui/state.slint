@@ -183,6 +183,8 @@ export global SettingsState {
     in property <bool> seerr-need-password;
     in property <string> version;
     in property <string> log-path;
+    in-out property <bool> discord-enabled: true;
+    callback discord-toggled();
     callback seerr-connect();
     callback seerr-connect-password();
     callback seerr-disconnect();

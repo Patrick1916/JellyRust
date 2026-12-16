@@ -13,6 +13,9 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 Meilenstein 4, Teile 1 bis 3: Player, Seerr, Mini-Player, Trailer.
 
 ### Neu
+- Discord-Status: Läuft Discord auf dem Rechner, zeigt es „Schaut …“ mit
+  Titel bzw. Serie und Folge samt Restzeit (bei Pause „pausiert“). Der
+  Programmname taucht nicht auf. Abschaltbar unter *Einstellungen*.
 - Trailer auf der Startseite: Ein paar Sekunden nach dem Öffnen läuft der
   Trailer des großen Titelbilds stumm im Hintergrund (Ton per Knopf rechts
   unten). Quellen: Trailer-Dateien auf dem Server (z. B. `*-trailer.mkv`
