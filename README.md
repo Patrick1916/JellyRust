@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 4, Teil 1** (Version 0.5.0). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 4 komplett** (Version 0.6.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -198,7 +198,7 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (0.1.0)
 2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0)
 3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, Verbesserungen in 0.4.0)
-4. ~~Player-Ausbau, Seerr, Mini-Player, Trailer, Discord, gemeinsam schauen, Installer, automatische Updates~~ (0.5.0)
+4. ~~Player-Ausbau und Seerr~~ (0.5.0), ~~Mini-Player, Trailer, Discord, gemeinsam schauen, Installer, automatische Updates~~ (0.6.0)
 
 ## Versionen veröffentlichen
 
