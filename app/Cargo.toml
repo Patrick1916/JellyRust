@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 jf-api.workspace = true
 jr-player.workspace = true
+seerr.workspace = true
 anyhow = "1"
 blurhash = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

@@ -93,6 +93,7 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     l.set_busy(false);
     l.set_quick_code("".into());
     ui.set_page(Page::Main);
+    crate::seerr_ui::restore(state, ui);
     nav::load_libraries(state, ui);
 }
 
@@ -287,6 +288,7 @@ fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
     if let (Some(server), Some(user)) = (server, user) {
         state.tokens.delete(&server, &user);
     }
+    crate::seerr_ui::clear(state, ui);
     state.config.borrow_mut().user_id = None;
     state.save_config();
     *state.client.borrow_mut() = None;

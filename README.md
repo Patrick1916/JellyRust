@@ -29,6 +29,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
+- **Seerr-Anbindung** (optional, unter *Einstellungen*): Die Suche zeigt auch Filme und
+  Serien, die noch fehlen, gekennzeichnet („Fehlt“, „Angefragt“ …), und fragt sie mit
+  einem Klick bei Seerr an. Angemeldet wird mit dem Jellyfin-Benutzer (Quick Connect
+  oder Passwort)
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
   - Folgenliste im Player (Staffel wechseln, andere Folge starten)
@@ -46,9 +50,9 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 |---|---|
 | ![Serie](docs/screenshots/serie.png) | ![Player](docs/screenshots/player.png) |
 
-| Folgenliste im Player | |
+| Folgenliste im Player | Suche mit Seerr |
 |---|---|
-| ![Folgenliste](docs/screenshots/folgenliste.png) | |
+| ![Folgenliste](docs/screenshots/folgenliste.png) | ![Seerr in der Suche](docs/screenshots/seerr-suche.png) |
 
 | Intro überspringen | Vorschau beim Spulen |
 |---|---|
@@ -118,6 +122,10 @@ target\release\jellyrust.exe
   bearbeiten* muss bei *Mediensegment-Anbieter* „Intro Skipper“ angehakt sein, und das
   Plugin muss die Folge schon analysiert haben (geplante Aufgabe „Detect and Analyze
   Media Segments“).
+- **Seerr verbindet nicht automatisch:** Die automatische Anmeldung braucht Quick Connect
+  auf dem Jellyfin-Server (Dashboard → *Allgemein* → *Quick Connect aktivieren*). Ist es
+  aus, fragt JellyRust nach dem Jellyfin-Passwort. Poster in der Seerr-Suche kommen
+  direkt von TMDB (image.tmdb.org).
 - **Etwas ist langsam oder hakt:** Die Datei `jellyrust.log` (siehe unten) enthält
   Zeitmessungen zum Wiedergabestart; bitte bei einem Fehlerbericht mitschicken.
 
@@ -134,12 +142,14 @@ target\release\jellyrust.exe
 
 Das Zugriffstoken liegt in der Windows-Anmeldeinformationsverwaltung bzw. im Secret Service
 (GNOME Keyring, KWallet). Gibt es keinen, wird es in einer nur für den Benutzer lesbaren
-Datei im Einstellungsordner gespeichert.
+Datei im Einstellungsordner gespeichert. Für die Seerr-Sitzung gilt dasselbe (Datei
+`seerr-session`).
 
 ## Aufbau
 
 ```
 crates/jf-api     schlanker Jellyfin-API-Client (reqwest + serde), Jellyfin 12.x
+crates/seerr      Seerr-Client: Anmeldung mit Jellyfin-Benutzer, Suche, Anfragen
 crates/jr-player  libmpv-Anbindung: Steuerung, Ereignisse, OpenGL-Render-API
 app/              die App: Slint-Oberfläche (app/ui) und Logik (app/src)
 scripts/          CI-Hilfen: Jellyfin-Testserver, libmpv für Windows, Smoke-Test, Release-Notizen

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/jf-api", "crates/jr-player", "app"]
-default-members = ["crates/jf-api", "crates/jr-player", "app"]
+members = ["crates/jf-api", "crates/jr-player", "crates/seerr", "app"]
+default-members = ["crates/jf-api", "crates/jr-player", "crates/seerr", "app"]
 
 [workspace.package]
 version = "0.5.0"
@@ -13,6 +13,7 @@ repository = "https://github.com/Patrick1916/JellyRust"
 [workspace.dependencies]
 jf-api = { path = "crates/jf-api" }
 jr-player = { path = "crates/jr-player" }
+seerr = { path = "crates/seerr" }
 reqwest = { version = "0.13", default-features = false, features = ["default-tls", "http2", "json", "gzip", "query", "system-proxy", "charset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

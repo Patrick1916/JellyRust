@@ -1,0 +1,161 @@
+import { LineEdit, ScrollView, Spinner } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { SettingsState } from "state.slint";
+import { PillButton } from "components.slint";
+
+// Abschnitt mit Überschrift und Rahmen.
+component Section inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        alignment: start;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        if root.description != "": Text {
+            text: root.description;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+        @children
+    }
+}
+
+component Label inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+// Einstellungen der App (keine Servereinstellungen).
+export component SettingsPage inherits Rectangle {
+    background: Theme.bg;
+
+    ScrollView {
+        HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            alignment: start;
+
+            VerticalLayout {
+                width: min(720px, root.width - 80px);
+                padding-top: 32px;
+                padding-bottom: 40px;
+                spacing: 22px;
+                alignment: start;
+
+                Text {
+                    text: "Einstellungen";
+                    color: Theme.text;
+                    font-size: 28px;
+                    font-weight: 800;
+                }
+
+                Section {
+                    title: "Seerr";
+                    description: "Verbinde deine Seerr-Instanz, um Filme und Serien anzufragen, die noch nicht auf deinem Server sind. Die Suche zeigt dann auch fehlende Titel. Angemeldet wird mit deinem Jellyfin-Benutzer.";
+
+                    Label { text: "SEERR-ADRESSE"; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        url-edit := LineEdit {
+                            placeholder-text: "http://192.168.1.10:5055";
+                            text <=> SettingsState.seerr-url;
+                            enabled: !SettingsState.seerr-connected && !SettingsState.seerr-busy;
+                            accepted => { SettingsState.seerr-connect(); }
+                        }
+                        if !SettingsState.seerr-connected: PillButton {
+                            text: "Verbinden";
+                            has-icon: false;
+                            primary: true;
+                            pill-height: 36px;
+                            enabled: !SettingsState.seerr-busy && SettingsState.seerr-url != "";
+                            clicked => { SettingsState.seerr-connect(); }
+                        }
+                        if SettingsState.seerr-connected: PillButton {
+                            text: "Trennen";
+                            has-icon: false;
+                            pill-height: 36px;
+                            enabled: !SettingsState.seerr-busy;
+                            clicked => { SettingsState.seerr-disconnect(); }
+                        }
+                    }
+
+                    if SettingsState.seerr-need-password && !SettingsState.seerr-connected: VerticalLayout {
+                        spacing: 8px;
+                        Label { text: "JELLYFIN-PASSWORT"; }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            LineEdit {
+                                input-type: password;
+                                placeholder-text: "Passwort deines Jellyfin-Benutzers";
+                                text <=> SettingsState.seerr-password;
+                                enabled: !SettingsState.seerr-busy;
+                                accepted => { SettingsState.seerr-connect-password(); }
+                            }
+                            PillButton {
+                                text: "Anmelden";
+                                has-icon: false;
+                                primary: true;
+                                pill-height: 36px;
+                                enabled: !SettingsState.seerr-busy;
+                                clicked => { SettingsState.seerr-connect-password(); }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        if SettingsState.seerr-busy: Spinner {
+                            indeterminate: true;
+                            width: 18px;
+                            height: 18px;
+                        }
+                        if SettingsState.seerr-connected: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: #3ecf8e;
+                        }
+                        Text {
+                            text: SettingsState.seerr-status;
+                            color: SettingsState.seerr-connected ? Theme.text : Theme.muted;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+
+                Section {
+                    title: "Über JellyRust";
+                    Text {
+                        text: "Version " + SettingsState.version;
+                        color: Theme.text;
+                    }
+                    Label { text: "PROTOKOLLDATEI (BEI PROBLEMEN MITSCHICKEN)"; }
+                    TextInput {
+                        text: SettingsState.log-path;
+                        read-only: true;
+                        color: Theme.muted;
+                        font-size: 13px;
+                        single-line: false;
+                        wrap: char-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

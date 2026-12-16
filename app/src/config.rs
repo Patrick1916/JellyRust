@@ -41,6 +41,14 @@ impl Paths {
     fn token_file(&self) -> PathBuf {
         self.config_dir.join("token")
     }
+
+    fn seerr_session_file(&self) -> PathBuf {
+        self.config_dir.join("seerr-session")
+    }
+
+    pub fn log_file(&self) -> PathBuf {
+        self.cache_dir.join("jellyrust.log")
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -52,6 +60,8 @@ pub struct Config {
     pub user_name: Option<String>,
     pub device_id: String,
     pub volume: Option<f64>,
+    /// Adresse der Seerr-Instanz, leer = nicht eingerichtet.
+    pub seerr_url: Option<String>,
 }
 
 impl Config {
@@ -79,34 +89,46 @@ impl Config {
 /// (Windows-Anmeldeinformationsverwaltung bzw. Secret Service unter Linux).
 /// Ist keiner verfügbar, landet es in einer nur für den Benutzer lesbaren Datei.
 pub struct TokenStore {
-    paths: Paths,
+    /// Ersatzdatei, falls kein Schlüsselbund verfügbar ist.
+    file: PathBuf,
+    prefix: &'static str,
 }
 
 const KEYRING_SERVICE: &str = "JellyRust";
 
 impl TokenStore {
+    /// Zugriffstoken für Jellyfin.
     pub fn new(paths: &Paths) -> Self {
         Self {
-            paths: paths.clone(),
+            file: paths.token_file(),
+            prefix: "",
         }
     }
 
-    fn account(server: &str, user_id: &str) -> String {
-        format!("{user_id}@{server}")
+    /// Sitzungs-Cookie für Seerr.
+    pub fn seerr(paths: &Paths) -> Self {
+        Self {
+            file: paths.seerr_session_file(),
+            prefix: "seerr:",
+        }
+    }
+
+    fn account(&self, server: &str, user_id: &str) -> String {
+        format!("{}{user_id}@{server}", self.prefix)
     }
 
     pub fn save(&self, server: &str, user_id: &str, token: &str) {
-        let stored = keyring::Entry::new(KEYRING_SERVICE, &Self::account(server, user_id))
+        let stored = keyring::Entry::new(KEYRING_SERVICE, &self.account(server, user_id))
             .and_then(|e| e.set_password(token));
         match stored {
             Ok(()) => {
-                let _ = std::fs::remove_file(self.paths.token_file());
+                let _ = std::fs::remove_file(&self.file);
             }
             Err(e) => {
                 tracing::warn!(
                     "Schlüsselbund nicht verfügbar ({e}), Token wird in Datei gespeichert"
                 );
-                if let Err(e) = write_private(&self.paths.token_file(), token) {
+                if let Err(e) = write_private(&self.file, token) {
                     tracing::error!("Token konnte nicht gespeichert werden: {e}");
                 }
             }
@@ -114,11 +136,11 @@ impl TokenStore {
     }
 
     pub fn load(&self, server: &str, user_id: &str) -> Option<String> {
-        keyring::Entry::new(KEYRING_SERVICE, &Self::account(server, user_id))
+        keyring::Entry::new(KEYRING_SERVICE, &self.account(server, user_id))
             .and_then(|e| e.get_password())
             .ok()
             .or_else(|| {
-                std::fs::read_to_string(self.paths.token_file())
+                std::fs::read_to_string(&self.file)
                     .ok()
                     .map(|s| s.trim().to_owned())
             })
@@ -126,10 +148,10 @@ impl TokenStore {
     }
 
     pub fn delete(&self, server: &str, user_id: &str) {
-        if let Ok(e) = keyring::Entry::new(KEYRING_SERVICE, &Self::account(server, user_id)) {
+        if let Ok(e) = keyring::Entry::new(KEYRING_SERVICE, &self.account(server, user_id)) {
             let _ = e.delete_credential();
         }
-        let _ = std::fs::remove_file(self.paths.token_file());
+        let _ = std::fs::remove_file(&self.file);
     }
 }
 

@@ -10,9 +10,20 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
 ## [0.5.0] – 2026-12-16
 
-Meilenstein 4, Teil 1: Player.
+Meilenstein 4, Teile 1 und 2: Player und Seerr.
 
 ### Neu
+- Seerr-Anbindung: Unter *Einstellungen* die Adresse der eigenen
+  Seerr-Instanz eintragen und „Verbinden“. Angemeldet wird mit dem
+  Jellyfin-Benutzer, automatisch per Quick Connect (die App bestätigt den
+  Code selbst) oder, falls Quick Connect auf dem Server aus ist, mit dem
+  Jellyfin-Passwort. Die Sitzung bleibt gespeichert.
+- Die Suche zeigt dann unter „Nicht in deiner Bibliothek“ auch Filme und
+  Serien, die auf dem Server fehlen, gekennzeichnet mit „Fehlt“,
+  „Angefragt“, „Wird geladen“ oder „Teilweise vorhanden“. Ein Klick öffnet
+  den Titel mit Beschreibung und dem Knopf „Anfragen“ (bei Serien alle
+  fehlenden Staffeln).
+- Neue Seite *Einstellungen* (Seerr, Version, Pfad der Log-Datei).
 - Folgenliste im Player: Knopf unten rechts (oder Taste `E`) öffnet alle
   Folgen der Staffel. Staffel wechseln, andere Folge direkt starten; die
   laufende Folge ist markiert.

@@ -1,13 +1,172 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { SearchState } from "state.slint";
-import { MediaCard, SearchField } from "components.slint";
+import { SearchState, ItemCard } from "state.slint";
+import { MediaCard, SearchField, PillButton, Icon, IconButton } from "components.slint";
 
-// Suche über Filme, Serien und Folgen.
+// Raster aus Posterkarten.
+component CardGrid inherits VerticalLayout {
+    in property <[ItemCard]> items;
+    in property <length> available-width;
+    callback clicked(int);
+    callback play(int);
+
+    property <length> gap: 22px;
+    property <length> card-w: 160px;
+    property <int> cols: max(1, floor((self.available-width + self.gap) / (self.card-w + self.gap)));
+
+    spacing: self.gap;
+    for r in ceil(root.items.length / root.cols): HorizontalLayout {
+        spacing: root.gap;
+        alignment: start;
+        for c in root.cols: Rectangle {
+            property <int> idx: r * root.cols + c;
+            width: root.card-w;
+            height: self.width * 1.5 + 54px;
+            if self.idx < root.items.length: MediaCard {
+                data: root.items[parent.idx];
+                card-width: parent.width;
+                aspect: 1.5;
+                clicked => { root.clicked(parent.idx); }
+                play => { root.play(parent.idx); }
+            }
+        }
+    }
+}
+
+component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> busy;
+    spacing: 12px;
+    alignment: start;
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 20px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    if root.busy: Spinner {
+        y: (parent.height - self.height) / 2;
+        indeterminate: true;
+        width: 20px;
+        height: 20px;
+    }
+}
+
+// Dialog zum Anfragen eines fehlenden Titels bei Seerr.
+component RequestDialog inherits Rectangle {
+    background: #000000b0;
+
+    // Klicks neben den Dialog schließen ihn.
+    TouchArea {
+        clicked => { SearchState.close-request(); }
+    }
+
+    Rectangle {
+        width: min(680px, root.width - 80px);
+        height: min(352px, root.height - 80px);
+        background: Theme.surface;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #000000a0;
+
+        // Klicks im Dialog nicht durchreichen.
+        TouchArea { }
+
+        HorizontalLayout {
+            padding: 24px;
+            spacing: 24px;
+
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                width: 200px;
+                height: 300px;
+                border-radius: Theme.radius;
+                clip: true;
+                background: Theme.surface-2;
+                if !SearchState.request-card.has-image: Icon {
+                    source: SearchState.request-card.kind == "SeerrTv" ? Icons.tv : Icons.movie;
+                    size: 48px;
+                    color: Theme.faint;
+                }
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: SearchState.request-card.image;
+                    image-fit: cover;
+                }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 10px;
+                Text {
+                    text: SearchState.request-card.title;
+                    color: Theme.text;
+                    font-size: 24px;
+                    font-weight: 800;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: SearchState.request-card.subtitle;
+                    color: Theme.muted;
+                }
+                Text {
+                    text: SearchState.request-card.overview;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-stretch: 1;
+                    vertical-alignment: top;
+                }
+                if SearchState.request-info != "": Text {
+                    text: SearchState.request-info;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    if SearchState.request-possible: PillButton {
+                        text: SearchState.request-busy ? "Wird angefragt …" : "Anfragen";
+                        icon: Icons.add;
+                        primary: true;
+                        enabled: !SearchState.request-busy;
+                        clicked => { SearchState.send-request(); }
+                    }
+                    if !SearchState.request-possible && SearchState.request-state != "": Rectangle {
+                        height: 42px;
+                        border-radius: 21px;
+                        background: Theme.accent-soft;
+                        width: state-text.preferred-width + 40px;
+                        state-text := Text {
+                            text: SearchState.request-state;
+                            color: Theme.text;
+                            font-weight: 600;
+                        }
+                    }
+                    PillButton {
+                        text: "Schließen";
+                        has-icon: false;
+                        clicked => { SearchState.close-request(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Suche über Filme, Serien und Folgen, dazu fehlende Titel aus Seerr.
 export component SearchPage inherits Rectangle {
     background: Theme.bg;
     forward-focus: field;
     init => { field.focus(); }
+
+    property <bool> show-seerr: SearchState.seerr-enabled
+        && (SearchState.seerr-results.length > 0 || SearchState.seerr-loading || SearchState.seerr-status != "");
 
     VerticalLayout {
         padding-top: 28px;
@@ -19,7 +178,7 @@ export component SearchPage inherits Rectangle {
             spacing: 16px;
             field := SearchField {
                 text <=> SearchState.query;
-                placeholder: "Filme, Serien und Folgen suchen";
+                placeholder: SearchState.seerr-enabled ? "Filme und Serien suchen, auch fehlende" : "Filme, Serien und Folgen suchen";
                 edited => { SearchState.query-changed(); }
             }
             if SearchState.loading: Spinner {
@@ -30,7 +189,7 @@ export component SearchPage inherits Rectangle {
             }
         }
 
-        if SearchState.status != "": Text {
+        if SearchState.status != "" && !root.show-seerr: Text {
             text: SearchState.status;
             color: Theme.muted;
             horizontal-alignment: center;
@@ -38,34 +197,48 @@ export component SearchPage inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        if SearchState.status == "": sv := ScrollView {
+        if SearchState.status == "" || root.show-seerr: sv := ScrollView {
             vertical-stretch: 1;
-            property <length> gap: 22px;
-            property <length> card-w: 160px;
-            property <int> cols: max(1, floor((self.visible-width - 80px + self.gap) / (self.card-w + self.gap)));
 
             VerticalLayout {
                 padding-left: 40px;
                 padding-right: 40px;
                 padding-bottom: 30px;
-                spacing: sv.gap;
-                for r in ceil(SearchState.results.length / sv.cols): HorizontalLayout {
-                    spacing: sv.gap;
-                    alignment: start;
-                    for c in sv.cols: Rectangle {
-                        property <int> idx: r * sv.cols + c;
-                        width: sv.card-w;
-                        height: self.width * 1.5 + 54px;
-                        if self.idx < SearchState.results.length: MediaCard {
-                            data: SearchState.results[parent.idx];
-                            card-width: parent.width;
-                            aspect: 1.5;
-                            clicked => { SearchState.open-item(parent.idx); }
-                            play => { SearchState.play-item(parent.idx); }
-                        }
+                spacing: 18px;
+
+                if root.show-seerr: SectionTitle { text: "In deiner Bibliothek"; }
+                if SearchState.status != "": Text {
+                    text: SearchState.status;
+                    color: Theme.muted;
+                }
+                CardGrid {
+                    items: SearchState.results;
+                    available-width: sv.visible-width - 80px;
+                    clicked(i) => { SearchState.open-item(i); }
+                    play(i) => { SearchState.play-item(i); }
+                }
+
+                if root.show-seerr: VerticalLayout {
+                    spacing: 18px;
+                    padding-top: 12px;
+                    SectionTitle {
+                        text: "Nicht in deiner Bibliothek";
+                        busy: SearchState.seerr-loading;
+                    }
+                    Text {
+                        text: SearchState.seerr-status != "" ? SearchState.seerr-status : "Über Seerr anfragen: Titel anklicken.";
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                    CardGrid {
+                        items: SearchState.seerr-results;
+                        available-width: sv.visible-width - 80px;
+                        clicked(i) => { SearchState.open-seerr(i); }
                     }
                 }
             }
         }
     }
+
+    if SearchState.request-open: RequestDialog { }
 }

@@ -34,6 +34,7 @@ pub enum Route {
     Search,
     Library(LibView),
     Detail { id: String },
+    Settings,
 }
 
 #[derive(Default)]
@@ -80,6 +81,10 @@ pub struct DetailData {
 pub struct SearchData {
     pub generation: u64,
     pub items: Vec<BaseItemDto>,
+    /// Fehlende Titel aus Seerr, passend zu `seerr_model`.
+    pub seerr_items: Vec<seerr::SearchResult>,
+    /// Eintrag im offenen Anfrage-Dialog.
+    pub request_index: Option<usize>,
 }
 
 /// Laufende Wiedergabe.
@@ -156,6 +161,11 @@ pub struct AppState {
     /// Gemerkte Ton- und Untertitelspuren je Serie.
     pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
 
+    /// Angemeldeter Seerr-Client, falls eingerichtet.
+    pub seerr: RefCell<Option<seerr::Client>>,
+    pub seerr_tokens: TokenStore,
+    pub seerr_model: Rc<VecModel<ItemCard>>,
+
     generation: Cell<u64>,
 }
 
@@ -191,6 +201,9 @@ impl AppState {
         let state = Rc::new(AppState {
             rt,
             tokens: TokenStore::new(&paths),
+            seerr_tokens: TokenStore::seerr(&paths),
+            seerr: RefCell::new(None),
+            seerr_model: Rc::new(VecModel::default()),
             paths,
             config: RefCell::new(config),
             client: RefCell::new(None),

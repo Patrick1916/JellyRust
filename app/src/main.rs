@@ -13,6 +13,7 @@ mod library;
 mod nav;
 mod playback;
 mod search;
+mod seerr_ui;
 mod session;
 mod state;
 mod track_prefs;
@@ -175,6 +176,29 @@ fn wire_callbacks(ui: &AppWindow) {
 
     on!(NavState, on_show_home, |s, ui| nav::show_home(&s, &ui));
     on!(NavState, on_show_search, |s, ui| nav::show_search(&s, &ui));
+    on!(NavState, on_show_settings, |s, ui| nav::show_settings(
+        &s, &ui
+    ));
+    on!(SearchState, on_open_seerr, |s, ui, index| seerr_ui::open(
+        &s, &ui, index
+    ));
+    on!(
+        SearchState,
+        on_send_request,
+        |s, ui| seerr_ui::send_request(&s, &ui)
+    );
+    on!(SearchState, on_close_request, |s, ui| {
+        seerr_ui::close_request(&s, &ui)
+    });
+    on!(SettingsState, on_seerr_connect, |s, ui| seerr_ui::connect(
+        &s, &ui
+    ));
+    on!(SettingsState, on_seerr_connect_password, |s, ui| {
+        seerr_ui::connect_password(&s, &ui)
+    });
+    on!(SettingsState, on_seerr_disconnect, |s, ui| {
+        seerr_ui::disconnect(&s, &ui)
+    });
     on!(NavState, on_select_library, |s, ui, index| {
         nav::select_library(&s, &ui, index.max(0) as usize)
     });

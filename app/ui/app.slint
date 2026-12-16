@@ -1,7 +1,7 @@
 import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
-    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState
 } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 import { LoginPage } from "login.slint";
@@ -10,10 +10,11 @@ import { LibraryPage } from "library.slint";
 import { DetailPage } from "detail.slint";
 import { SearchPage } from "search.slint";
 import { PlayerPage } from "player.slint";
+import { SettingsPage } from "settings.slint";
 
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
-    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState
 }
 
 // Eintrag in der Seitenleiste.
@@ -139,6 +140,14 @@ component Sidebar inherits Rectangle {
             }
         }
 
+        NavItem {
+            icon: Icons.settings;
+            text: "Einstellungen";
+            selected: NavState.view == MainView.settings;
+            clicked => { NavState.show-settings(); }
+        }
+        Rectangle { height: 6px; }
+
         // Benutzer
         Rectangle {
             height: 1px;
@@ -214,6 +223,7 @@ export component AppWindow inherits Window {
             if NavState.view == MainView.library: LibraryPage { }
             if NavState.view == MainView.detail: DetailPage { }
             if NavState.view == MainView.search: SearchPage { }
+            if NavState.view == MainView.settings: SettingsPage { }
         }
     }
 
