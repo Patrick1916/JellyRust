@@ -943,7 +943,7 @@ export component PlayerPage inherits Rectangle {
                 spacing: 4px;
                 alignment: center;
                 Text {
-                    text: "Nächste Folge in " + PlayerState.up-next-seconds + " s";
+                    text: (PlayerState.up-next-episode ? "Nächste Folge in " : "Als Nächstes in ") + PlayerState.up-next-seconds + " s";
                     color: Theme.muted;
                     font-size: 12px;
                 }

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use jf_api::models::{BaseItemDto, BaseItemKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::state::{AppState, LibView, Route, run_ui};
+use crate::state::{AppState, LibKind, LibView, Route, run_ui};
 use crate::{AppWindow, LibraryEntry, MainView, NavState, detail, home, library, search};
 
 /// Sammlungstypen, die ein reiner Video-Player anzeigt.
@@ -22,6 +22,7 @@ fn is_video_library(item: &BaseItemDto) -> bool {
 /// Startseite sofort daraus; die frischen Daten ersetzen ihn danach.
 pub fn load_libraries(state: &Rc<AppState>, ui: &AppWindow) {
     let Some(client) = state.client() else { return };
+    crate::lists::load(state);
     let cached = crate::cache::load(state);
     let from_cache = cached.is_some();
     if let Some(cache) = cached {
@@ -77,18 +78,33 @@ fn set_libraries(state: &Rc<AppState>, ui: &AppWindow, libs: Vec<BaseItemDto>) {
     ui.global::<NavState>()
         .set_libraries(ModelRc::new(VecModel::from(entries)));
     *state.libraries.borrow_mut() = libs;
-    // Die Markierung in der Seitenleiste hängt an der Position.
-    let root_library = match state.stack.borrow().first() {
-        Some(Route::Library(lv)) => library_index(state, &lv.id),
-        _ => -1,
+    mark_sidebar(state, ui);
+}
+
+/// Die Seitenleiste markiert den Eintrag, aus dem man gekommen ist
+/// (Bibliothek, Favoriten oder eigene Liste).
+pub fn mark_sidebar(state: &Rc<AppState>, ui: &AppWindow) {
+    let nav = ui.global::<NavState>();
+    let root = state.stack.borrow().first().cloned();
+    let (library, favorites, list) = match root {
+        Some(Route::Library(lv)) => match lv.kind {
+            LibKind::Library => (library_index(state, &lv.id), false, -1),
+            LibKind::Favorites => (-1, true, -1),
+            LibKind::Playlist => (-1, false, crate::lists::index_of(state, &lv.id)),
+        },
+        _ => (-1, false, -1),
     };
-    ui.global::<NavState>().set_selected_library(root_library);
+    nav.set_selected_library(library);
+    nav.set_favorites_selected(favorites);
+    nav.set_selected_list(list);
 }
 
 /// Setzt alles zurück (z. B. nach dem Abmelden).
 pub fn clear(state: &Rc<AppState>, ui: &AppWindow) {
     state.libraries.borrow_mut().clear();
     state.stack.borrow_mut().clear();
+    *state.lists.borrow_mut() = Default::default();
+    nav_clear_lists(ui);
     *state.home.borrow_mut() = Default::default();
     *state.library.borrow_mut() = Default::default();
     *state.detail.borrow_mut() = Default::default();
@@ -121,12 +137,7 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
     };
     let nav = ui.global::<NavState>();
     nav.set_can_go_back(state.stack.borrow().len() > 1);
-    // Die Seitenleiste markiert die Bibliothek, aus der man gekommen ist.
-    let root_library = match state.stack.borrow().first() {
-        Some(Route::Library(lv)) => library_index(state, &lv.id),
-        _ => -1,
-    };
-    nav.set_selected_library(root_library);
+    mark_sidebar(state, ui);
 
     if route != Route::Home {
         crate::trailer::stop(state, ui);
@@ -162,7 +173,7 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
     }
 }
 
-fn reset_to(state: &Rc<AppState>, ui: &AppWindow, route: Route) {
+pub fn reset_to(state: &Rc<AppState>, ui: &AppWindow, route: Route) {
     *state.stack.borrow_mut() = vec![route];
     show_top(state, ui, true);
 }
@@ -186,6 +197,10 @@ pub fn show_settings(state: &Rc<AppState>, ui: &AppWindow) {
     reset_to(state, ui, Route::Settings);
 }
 
+pub fn show_favorites(state: &Rc<AppState>, ui: &AppWindow) {
+    reset_to(state, ui, Route::Library(LibView::favorites()));
+}
+
 pub fn select_library(state: &Rc<AppState>, ui: &AppWindow, index: usize) {
     let Some(lib) = state.libraries.borrow().get(index).cloned() else {
         return;
@@ -198,6 +213,7 @@ pub fn select_library(state: &Rc<AppState>, ui: &AppWindow, index: usize) {
             title: lib.name.clone(),
             collection_type: lib.collection_type.clone(),
             folder: false,
+            kind: LibKind::Library,
         }),
     );
 }
@@ -255,6 +271,7 @@ pub fn open_item(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto) {
                 title: item.name.clone(),
                 collection_type: item.collection_type.clone(),
                 folder: true,
+                kind: LibKind::Library,
             }),
         ),
         _ => {}
@@ -269,4 +286,11 @@ pub fn play_item(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto) {
         BaseItemKind::Series => crate::playback::play_series(state, ui, &item.id),
         _ => open_item(state, ui, item),
     }
+}
+
+fn nav_clear_lists(ui: &AppWindow) {
+    let nav = ui.global::<NavState>();
+    nav.set_lists(ModelRc::new(VecModel::from(Vec::<LibraryEntry>::new())));
+    nav.set_selected_list(-1);
+    nav.set_favorites_selected(false);
 }

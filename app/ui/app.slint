@@ -2,7 +2,7 @@ import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState, PersonCard, PersonState
+    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState
 } from "state.slint";
 import { Icon, IconButton, PillButton } from "components.slint";
 import { LoginPage } from "login.slint";
@@ -11,13 +11,14 @@ import { LibraryPage } from "library.slint";
 import { DetailPage } from "detail.slint";
 import { SearchPage, RequestDialog } from "search.slint";
 import { PersonPage } from "person.slint";
+import { ListsDialog, ConfirmDeleteDialog } from "lists.slint";
 import { PlayerPage } from "player.slint";
 import { SettingsPage } from "settings.slint";
 
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState, PersonCard, PersonState
+    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState
 }
 
 // Kleines Videofenster unten rechts, während man weiter stöbert.
@@ -399,6 +400,12 @@ component Sidebar inherits Rectangle {
             selected: NavState.view == MainView.search;
             clicked => { NavState.show-search(); }
         }
+        NavItem {
+            icon: Icons.favorite-border;
+            text: "Favoriten";
+            selected: NavState.favorites-selected;
+            clicked => { NavState.show-favorites(); }
+        }
 
         Text {
             text: "BIBLIOTHEKEN";
@@ -423,6 +430,41 @@ component Sidebar inherits Rectangle {
                     text: lib.name;
                     selected: NavState.selected-library == i;
                     clicked => { NavState.select-library(i); }
+                }
+                HorizontalLayout {
+                    height: 44px;
+                    Text {
+                        text: "MEINE LISTEN";
+                        color: Theme.faint;
+                        font-size: 11px;
+                        font-weight: 600;
+                        letter-spacing: 1px;
+                        vertical-alignment: bottom;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        y: parent.height - self.height + 6px;
+                        icon: Icons.add;
+                        size: 26px;
+                        icon-size: 18px;
+                        tint: Theme.muted;
+                        clicked => { ListsState.show-create(); }
+                    }
+                }
+                Rectangle { height: 4px; }
+                for list[i] in NavState.lists: NavItem {
+                    icon: Icons.playlist;
+                    text: list.name;
+                    selected: NavState.selected-list == i;
+                    clicked => { NavState.select-list(i); }
+                }
+                if NavState.lists.length == 0: Text {
+                    text: "Noch keine Listen. Mit + anlegen.";
+                    color: Theme.faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    height: 28px;
+                    vertical-alignment: center;
                 }
             }
         }
@@ -568,4 +610,8 @@ export component AppWindow inherits Window {
     if root.page == Page.main && SearchState.request-open: RequestDialog { }
 
     if root.page != Page.login && SyncPlayState.open: SyncPlayDialog { }
+
+    if root.page == Page.main && ListsState.open: ListsDialog { }
+
+    if root.page == Page.main && ListsState.confirm-open: ConfirmDeleteDialog { }
 }

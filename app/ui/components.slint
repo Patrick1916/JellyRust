@@ -427,3 +427,58 @@ export component PeopleRow inherits VerticalLayout {
         }
     }
 }
+
+// Reihe mit Postern und Pfeilen zum Blättern (z. B. „Ähnliche Titel“).
+export component CardRow inherits VerticalLayout {
+    in property <string> title;
+    in property <[ItemCard]> items;
+    callback clicked(int);
+    callback play(int);
+
+    property <length> card-w: 160px;
+    property <length> gap: 16px;
+    property <length> content-w: root.items.length * (self.card-w + self.gap) - self.gap;
+
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 20px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-height: 34px;
+        }
+        IconButton {
+            visible: root.content-w > flick.width;
+            icon: Icons.chevron-left;
+            size: 34px;
+            idle-background: #ffffff0d;
+            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.8); }
+        }
+        IconButton {
+            visible: root.content-w > flick.width;
+            icon: Icons.chevron-right;
+            size: 34px;
+            idle-background: #ffffff0d;
+            clicked => { flick.content-x = max(min(0px, flick.width - root.content-w), flick.content-x - flick.width * 0.8); }
+        }
+    }
+    flick := Flickable {
+        height: root.card-w * 1.5 + 54px;
+        content-width: max(self.width, root.content-w);
+        content-height: self.height;
+        HorizontalLayout {
+            spacing: root.gap;
+            alignment: start;
+            for item[i] in root.items: MediaCard {
+                data: item;
+                card-width: root.card-w;
+                clicked => { root.clicked(i); }
+                play => { root.play(i); }
+            }
+        }
+    }
+}

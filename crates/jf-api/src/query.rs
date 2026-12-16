@@ -26,6 +26,12 @@ pub struct ItemsQuery {
     pub filters: Vec<String>,
     /// Nur Einträge mit diesen Personen.
     pub person_ids: Vec<String>,
+    /// Nur Einträge mit einem dieser Genres.
+    pub genres: Vec<String>,
+    /// Nur Einträge aus diesen Jahren.
+    pub years: Vec<i32>,
+    /// Mindestbewertung (Community-Bewertung, 0–10).
+    pub min_community_rating: Option<f64>,
 }
 
 impl ItemsQuery {
@@ -85,6 +91,16 @@ impl ItemsQuery {
         if !self.person_ids.is_empty() {
             q.push(("personIds", self.person_ids.join(",")));
         }
+        if !self.genres.is_empty() {
+            q.push(("genres", self.genres.join("|")));
+        }
+        if !self.years.is_empty() {
+            let years: Vec<String> = self.years.iter().map(|y| y.to_string()).collect();
+            q.push(("years", years.join(",")));
+        }
+        if let Some(r) = self.min_community_rating {
+            q.push(("minCommunityRating", r.to_string()));
+        }
         q.push(("enableImageTypes", "Primary,Backdrop,Thumb".into()));
         q.push(("imageTypeLimit", "1".into()));
         q.push(("enableTotalRecordCount", "true".into()));
@@ -107,5 +123,21 @@ mod tests {
         assert_eq!(get("recursive"), Some("true"));
         assert_eq!(get("sortBy"), Some("SortName"));
         assert_eq!(get("limit"), Some("100"));
+        assert_eq!(get("genres"), None);
+    }
+
+    #[test]
+    fn filter_pairs() {
+        let q = ItemsQuery {
+            genres: vec!["Drama".into(), "Science Fiction".into()],
+            years: vec![2020, 2021],
+            min_community_rating: Some(7.0),
+            ..ItemsQuery::library("lib1")
+        };
+        let pairs = q.to_pairs("u1");
+        let get = |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("genres"), Some("Drama|Science Fiction"));
+        assert_eq!(get("years"), Some("2020,2021"));
+        assert_eq!(get("minCommunityRating"), Some("7"));
     }
 }

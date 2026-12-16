@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Besetzung und Regie** (Version 0.7.0). Getestet gegen Jellyfin 12.4.
+> Status: **Favoriten, eigene Listen, ähnliche Titel, Filter** (Version 0.8.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -31,6 +31,12 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
   Bibliothek; mit Seerr zusätzlich die Titel, die dir von der Person noch fehlen, zum Anfragen
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
+- **Ähnliche Titel** auf Film- und Serienseiten
+- **Favoriten** als eigene Seite in der Seitenleiste
+- **Eigene Listen** (Jellyfin-Wiedergabelisten): auf jeder Film- und Serienseite mit „Zur Liste“
+  hinzufügen oder entfernen, neue Listen anlegen, umbenennen, löschen und mit „Alle abspielen“
+  der Reihe nach schauen. Die Listen sind auch in der Weboberfläche und den anderen Apps da
+- **Filter** in den Bibliotheken nach Genre, Jahrzehnt, Bewertung und „Nur ungesehene“
 - **Suche** über Filme, Serien, Folgen und Personen, Ergebnisse schon beim Tippen
 - **Gemeinsam schauen** (Jellyfin SyncPlay): Gruppen anlegen oder beitreten, Pause und Spulen gelten für alle
 - **Discord-Status** (abschaltbar): zeigt Titel bzw. Serie und Folge, ohne Programmnamen
@@ -203,7 +209,7 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, Verbesserungen in 0.4.0)
 4. ~~Player-Ausbau und Seerr~~ (0.5.0), ~~Mini-Player, Trailer, Discord, gemeinsam schauen, Installer, automatische Updates~~ (0.6.0)
 5. ~~Besetzung und Regie, Personenseiten, Personensuche~~ (0.7.0)
-6. Favoriten und eigene Listen, „Ähnliche Titel“, Filter in den Bibliotheken
+6. ~~Favoriten und eigene Listen, „Ähnliche Titel“, Filter in den Bibliotheken~~ (0.8.0)
 7. Kapitelmarken in der Zeitleiste, Statistik „zuletzt gesehen“, mehrere Server
 
 ## Versionen veröffentlichen

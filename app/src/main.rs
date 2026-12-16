@@ -11,12 +11,14 @@ mod episode_panel;
 mod home;
 mod images;
 mod library;
+mod lists;
 mod nav;
 mod people;
 mod playback;
 mod search;
 mod seerr_ui;
 mod session;
+mod similar;
 mod state;
 mod syncplay;
 mod track_prefs;
@@ -296,6 +298,47 @@ fn wire_callbacks(ui: &AppWindow) {
         &s, &ui
     ));
     on!(LibraryState, on_reload, |s, ui| library::reload(&s, &ui));
+    on!(LibraryState, on_reset_filters, |s, ui| {
+        library::clear_filters(&s, &ui)
+    });
+    on!(LibraryState, on_play_all, |s, ui| lists::play_all(&s, &ui));
+    on!(LibraryState, on_rename_list, |s, ui| lists::show_rename(
+        &s, &ui
+    ));
+    on!(LibraryState, on_delete_list, |s, ui| lists::ask_delete(
+        &s, &ui
+    ));
+    on!(NavState, on_show_favorites, |s, ui| nav::show_favorites(
+        &s, &ui
+    ));
+    on!(NavState, on_select_list, |s, ui, index| {
+        lists::select(&s, &ui, index.max(0) as usize)
+    });
+    on!(ListsState, on_show_create, |s, ui| lists::show_create(
+        &s, &ui
+    ));
+    on!(ListsState, on_toggle, |s, ui, index| {
+        lists::toggle(&s, &ui, index.max(0) as usize)
+    });
+    on!(ListsState, on_submit, |s, ui| lists::submit(&s, &ui));
+    on!(ListsState, on_close, |s, ui| lists::close(&ui));
+    on!(
+        ListsState,
+        on_confirm_delete,
+        |s, ui| lists::confirm_delete(&s, &ui)
+    );
+    on!(ListsState, on_cancel_delete, |s, ui| lists::cancel_delete(
+        &s, &ui
+    ));
+    on!(DetailState, on_add_to_list, |s, ui| lists::show_add(
+        &s, &ui
+    ));
+    on!(DetailState, on_open_similar, |s, ui, i| similar::open(
+        &s, &ui, i
+    ));
+    on!(DetailState, on_play_similar, |s, ui, i| similar::play(
+        &s, &ui, i
+    ));
 
     on!(DetailState, on_play, |s, ui| detail::play(&s, &ui, false));
     on!(DetailState, on_play_from_start, |s, ui| detail::play(
