@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 2** (Version 0.2.0). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 3** (Version 0.3.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -17,6 +17,8 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
   Jellyfin-Weboberfläche bestätigen); die Sitzung bleibt gespeichert (Token im Schlüsselbund)
 - **Startseite** mit großem Titelbild und den Reihen „Weiterschauen“, „Nächste Folgen“ und
   „Neu in …“ für jede Bibliothek
+  - erscheint beim Start sofort aus dem Zwischenspeicher und wird danach im Hintergrund
+    aktualisiert (auch wenn der Server gerade nicht erreichbar ist)
 - **Bibliotheken** als Posterraster, sortierbar (Name, zuletzt hinzugefügt, Erscheinungsjahr,
   Bewertung), Filter „Nur ungesehene“
   - Poster werden nur für den sichtbaren Bereich geladen und zwischengespeichert,
@@ -28,6 +30,9 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
+  - **Vorschaubilder beim Spulen** (Trickplay), wenn der Server sie erzeugt
+  - **„Intro überspringen“**, „Rückblick überspringen“ und beim Abspann „Nächste Folge“,
+    wenn der Server Segmente kennt (z. B. über das Plugin *Intro Skipper*)
   - Menüs für Ton- und Untertitelspur, externe Untertitel vom Server
   - Fortschritt und „gesehen“ werden an den Server gemeldet
   - Vollbild, Lautstärke, eigene `mpv.conf` möglich (siehe unten)
@@ -35,6 +40,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | Detailseite | Player |
 |---|---|
 | ![Serie](docs/screenshots/serie.png) | ![Player](docs/screenshots/player.png) |
+
+| Intro überspringen | Vorschau beim Spulen |
+|---|---|
+| ![Intro überspringen](docs/screenshots/intro-ueberspringen.png) | ![Spul-Vorschau](docs/screenshots/spul-vorschau.png) |
 
 ## Tastenkürzel im Player
 
@@ -48,6 +57,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | `a` bzw. `#` | Nächste Tonspur |
 | `s` bzw. `j` | Nächste Untertitelspur |
 | `n` | Nächste Folge |
+| Enter | Intro, Rückblick bzw. Abspann überspringen (solange der Knopf zu sehen ist) |
 | Esc | Menü schließen, Vollbild verlassen bzw. Player schließen |
 | `q`, Rücktaste | Player schließen |
 
@@ -95,6 +105,7 @@ target\release\jellyrust.exe
 | Einstellungen | `~/.config/jellyrust/` | `%APPDATA%\JellyRust\JellyRust\config\` |
 | Eigene mpv-Konfiguration | `~/.config/jellyrust/mpv/mpv.conf` | `...\config\mpv\mpv.conf` |
 | Bilder-Cache | `~/.cache/jellyrust/images/` | `%LOCALAPPDATA%\JellyRust\JellyRust\cache\images\` |
+| Start-Cache (Startseite) | `~/.cache/jellyrust/start-<Benutzer>.json` | `...\cache\start-<Benutzer>.json` |
 
 Das Zugriffstoken liegt in der Windows-Anmeldeinformationsverwaltung bzw. im Secret Service
 (GNOME Keyring, KWallet). Gibt es keinen, wird es in einer nur für den Benutzer lesbaren
@@ -125,8 +136,8 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 ## Nächste Meilensteine
 
 1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (0.1.0)
-2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0, dieser Stand)
-3. Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start
+2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0)
+3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, dieser Stand)
 4. Installer: MSI und portables ZIP für Windows, Flatpak und AppImage für Linux
 
 ## Versionen veröffentlichen

@@ -94,6 +94,10 @@ pub struct PlaybackSession {
     pub started: bool,
     /// Folgen, die danach automatisch abgespielt werden.
     pub queue: Vec<BaseItemDto>,
+    /// Intro, Abspann usw. (vom Server, z. B. Plugin „Intro Skipper“).
+    pub segments: Vec<jf_api::models::MediaSegment>,
+    /// Vorschaubilder für die Zeitleiste.
+    pub trickplay: Option<crate::trickplay::Trickplay>,
 }
 
 /// Laufende Quick-Connect-Anmeldung.

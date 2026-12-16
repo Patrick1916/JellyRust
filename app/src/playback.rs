@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use jf_api::models::{BaseItemDto, BaseItemKind, PlaybackReport};
+use jf_api::models::{BaseItemDto, BaseItemKind, MediaSegment, MediaSegmentType, PlaybackReport};
 use jr_player::{PlayerEvent, TrackKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -149,7 +149,11 @@ pub fn play(
         paused: false,
         started: false,
         queue: queue.unwrap_or_default(),
+        segments: Vec::new(),
+        trickplay: None,
     });
+    p.set_skip_label("".into());
+    p.set_has_preview(false);
     update_next(state, ui);
 
     if auto_queue && let Some(series_id) = item.series_id.clone() {
@@ -232,6 +236,14 @@ pub fn play(
                     for (url, title, lang) in subtitles {
                         let _ = player.add_subtitle(&url, &title, &lang);
                     }
+                    let source_id = s
+                        .playback
+                        .borrow()
+                        .as_ref()
+                        .and_then(|pb| pb.media_source_id.clone())
+                        .unwrap_or_else(|| item_id.clone());
+                    load_segments(s, item_id.clone());
+                    crate::trickplay::load_info(s, item_id.clone(), source_id);
                 }
                 Err(e) => {
                     p.set_buffering(false);
@@ -249,6 +261,97 @@ pub fn play(
                 report_progress(&crate::state::state());
             }
         });
+}
+
+/// Lädt Intro, Abspann usw. für den Überspringen-Knopf.
+fn load_segments(state: &Rc<AppState>, item_id: String) {
+    let Some(client) = state.client() else { return };
+    state.rt.spawn(async move {
+        let result = client.media_segments(&item_id).await;
+        run_ui(move |s, ui| {
+            let segments = match result {
+                Ok(list) => list,
+                Err(e) => {
+                    tracing::debug!("Keine Mediensegmente: {e}");
+                    return;
+                }
+            };
+            let position = {
+                let mut pb = s.playback.borrow_mut();
+                let Some(pb) = pb.as_mut().filter(|pb| pb.item.id == item_id) else {
+                    return;
+                };
+                pb.segments = segments
+                    .into_iter()
+                    .filter(|seg| seg.end_seconds() - seg.start_seconds() >= 1.0)
+                    .filter(|seg| skip_label(seg.kind, false).is_some())
+                    .collect();
+                pb.position
+            };
+            update_skip(s, ui, position);
+        });
+    });
+}
+
+/// Beschriftung des Überspringen-Knopfes; `None` für Segmente, die nicht
+/// übersprungen werden.
+fn skip_label(kind: MediaSegmentType, has_next: bool) -> Option<&'static str> {
+    Some(match kind {
+        MediaSegmentType::Intro => "Intro überspringen",
+        MediaSegmentType::Recap => "Rückblick überspringen",
+        MediaSegmentType::Preview => "Vorschau überspringen",
+        MediaSegmentType::Commercial => "Werbung überspringen",
+        MediaSegmentType::Outro if has_next => "Nächste Folge",
+        MediaSegmentType::Outro => "Abspann überspringen",
+        MediaSegmentType::Unknown => return None,
+    })
+}
+
+/// Das Segment, in dem `position` liegt (kurz vor dessen Ende nicht mehr).
+fn current_segment(pb: &PlaybackSession, position: f64) -> Option<&MediaSegment> {
+    pb.segments
+        .iter()
+        .find(|seg| position >= seg.start_seconds() && position < seg.end_seconds() - 0.5)
+}
+
+fn update_skip(state: &AppState, ui: &AppWindow, position: f64) {
+    let label = state.playback.borrow().as_ref().and_then(|pb| {
+        let seg = current_segment(pb, position)?;
+        skip_label(seg.kind, !pb.queue.is_empty())
+    });
+    let p = ui.global::<PlayerState>();
+    let label = label.unwrap_or_default();
+    if p.get_skip_label() != label {
+        p.set_skip_label(label.into());
+    }
+}
+
+/// Überspringt das aktuelle Segment. Beim Abspann mit folgender Folge geht
+/// es direkt zur nächsten Folge.
+pub fn skip_segment(state: &Rc<AppState>, ui: &AppWindow) {
+    let target = {
+        let pb = state.playback.borrow();
+        let Some(pb) = pb.as_ref() else { return };
+        let Some(seg) = current_segment(pb, pb.position) else {
+            return;
+        };
+        let to_end = pb.duration > 0.0 && seg.end_seconds() >= pb.duration - 2.0;
+        let next_episode = seg.kind == MediaSegmentType::Outro || to_end;
+        if next_episode && !pb.queue.is_empty() {
+            None
+        } else {
+            Some(seg.end_seconds())
+        }
+    };
+    // Den Knopf nicht hier ausblenden: verschwindet er noch im Klick,
+    // bekommt die Fläche darunter den Klick (Pause). Die nächste
+    // Positionsmeldung blendet ihn aus.
+    match target {
+        Some(seconds) => seek(state, seconds),
+        None => {
+            advance(state, ui);
+        }
+    }
 }
 
 fn report_progress(state: &Rc<AppState>) {
@@ -429,6 +532,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             }
             p.set_position(pos as f32);
             p.set_position_text(util::format_time(pos).into());
+            update_skip(state, ui, pos);
         }
         PlayerEvent::Duration(d) => {
             if let Some(pb) = state.playback.borrow_mut().as_mut() {

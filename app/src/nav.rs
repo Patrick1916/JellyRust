@@ -17,33 +17,70 @@ fn is_video_library(item: &BaseItemDto) -> bool {
 }
 
 /// Lädt die Bibliotheken für die Seitenleiste und zeigt danach die Startseite.
-pub fn load_libraries(state: &Rc<AppState>) {
+///
+/// Gibt es einen Stand vom letzten Start, erscheinen Seitenleiste und
+/// Startseite sofort daraus; die frischen Daten ersetzen ihn danach.
+pub fn load_libraries(state: &Rc<AppState>, ui: &AppWindow) {
     let Some(client) = state.client() else { return };
+    let cached = crate::cache::load(state);
+    let from_cache = cached.is_some();
+    if let Some(cache) = cached {
+        set_libraries(state, ui, cache.libraries);
+        show_home(state, ui);
+        home::show_cached(state, ui, cache.rows);
+    }
     state.rt.spawn(async move {
         let result = client.user_views().await;
         run_ui(move |s, ui| match result {
             Ok(views) => {
                 let libs: Vec<BaseItemDto> =
                     views.items.into_iter().filter(is_video_library).collect();
-                let entries: Vec<LibraryEntry> = libs
-                    .iter()
-                    .map(|l| LibraryEntry {
-                        id: l.id.clone().into(),
-                        name: l.name.clone().into(),
-                        kind: l.collection_type.clone().unwrap_or_default().into(),
-                    })
-                    .collect();
-                ui.global::<NavState>()
-                    .set_libraries(ModelRc::new(VecModel::from(entries)));
-                *s.libraries.borrow_mut() = libs;
-                show_home(s, ui);
+                let changed = !same_libraries(&s.libraries.borrow(), &libs);
+                if changed {
+                    set_libraries(s, ui, libs);
+                }
+                if !from_cache {
+                    show_home(s, ui);
+                } else if changed && s.current_route() == Some(Route::Home) {
+                    // Die Startseite lief noch mit den alten Bibliotheken.
+                    home::load(s, ui);
+                }
             }
             Err(e) => {
                 tracing::warn!("Bibliotheken nicht geladen: {e}");
-                show_home(s, ui);
+                if !from_cache {
+                    show_home(s, ui);
+                }
             }
         });
     });
+}
+
+fn same_libraries(a: &[BaseItemDto], b: &[BaseItemDto]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.id == y.id && x.name == y.name && x.collection_type == y.collection_type
+        })
+}
+
+fn set_libraries(state: &Rc<AppState>, ui: &AppWindow, libs: Vec<BaseItemDto>) {
+    let entries: Vec<LibraryEntry> = libs
+        .iter()
+        .map(|l| LibraryEntry {
+            id: l.id.clone().into(),
+            name: l.name.clone().into(),
+            kind: l.collection_type.clone().unwrap_or_default().into(),
+        })
+        .collect();
+    ui.global::<NavState>()
+        .set_libraries(ModelRc::new(VecModel::from(entries)));
+    *state.libraries.borrow_mut() = libs;
+    // Die Markierung in der Seitenleiste hängt an der Position.
+    let root_library = match state.stack.borrow().first() {
+        Some(Route::Library(lv)) => library_index(state, &lv.id),
+        _ => -1,
+    };
+    ui.global::<NavState>().set_selected_library(root_library);
 }
 
 /// Setzt alles zurück (z. B. nach dem Abmelden).

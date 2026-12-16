@@ -169,6 +169,11 @@ export global PlayerState {
     in property <bool> controls-visible: true;
     in property <bool> has-next;
     in property <string> next-title;
+    // Knopf zum Überspringen (Intro, Abspann ...); leer = ausgeblendet
+    in property <string> skip-label;
+    // Trickplay-Vorschaubild für die Position unter der Maus
+    in property <bool> has-preview;
+    in property <image> preview-image;
     callback toggle-pause();
     callback seek(float);
     callback seek-relative(float);
@@ -181,6 +186,8 @@ export global PlayerState {
     callback cycle-subtitle();
     callback toggle-fullscreen();
     callback play-next();
+    callback skip-segment();
+    callback preview-at(float);
     callback close();
     callback activity();
 }

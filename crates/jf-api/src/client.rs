@@ -438,6 +438,50 @@ impl Client {
         Ok((client, result))
     }
 
+    /// `GET /MediaSegments/{id}`: Intro, Abspann, Rückblick usw. Ohne Plugin
+    /// wie „Intro Skipper“ ist die Liste leer.
+    pub async fn media_segments(&self, item_id: &str) -> Result<Vec<MediaSegment>> {
+        let req = self.request(Method::GET, self.endpoint(&["MediaSegments", item_id]));
+        let result: MediaSegmentsResult = Self::json(req).await?;
+        Ok(result.items)
+    }
+
+    /// Trickplay-Infos eines Videos: die Auflösung, die `preferred_width` am
+    /// nächsten kommt, samt Medienquelle. `None`, wenn der Server keine hat.
+    pub async fn trickplay_info(
+        &self,
+        item_id: &str,
+        media_source_id: Option<&str>,
+        preferred_width: u32,
+    ) -> Result<Option<(String, TrickplayInfo)>> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Items", item_id]))
+            .query(&[("userId", user_id), ("fields", "Trickplay")]);
+        let item: BaseItemDto = Self::json(req).await?;
+        Ok(pick_trickplay(&item, media_source_id, preferred_width))
+    }
+
+    /// URL eines Trickplay-Kachelbildes.
+    pub fn trickplay_tile_url(
+        &self,
+        item_id: &str,
+        width: u32,
+        index: u32,
+        media_source_id: &str,
+    ) -> Url {
+        let mut url = self.endpoint(&[
+            "Videos",
+            item_id,
+            "Trickplay",
+            &width.to_string(),
+            &format!("{index}.jpg"),
+        ]);
+        url.query_pairs_mut()
+            .append_pair("mediaSourceId", media_source_id);
+        url
+    }
+
     /// URL eines Bildes in der gewünschten Höhe (in Pixeln).
     pub fn image_url(
         &self,
@@ -556,6 +600,24 @@ impl Client {
         self.send_json(self.endpoint(&["Sessions", "Playing", "Stopped"]), report)
             .await
     }
+}
+
+/// Wählt die passende Trickplay-Auflösung aus.
+pub fn pick_trickplay(
+    item: &BaseItemDto,
+    media_source_id: Option<&str>,
+    preferred_width: u32,
+) -> Option<(String, TrickplayInfo)> {
+    let (source, resolutions) =
+        match media_source_id.and_then(|id| item.trickplay.get_key_value(id)) {
+            Some(found) => found,
+            None => item.trickplay.iter().next()?,
+        };
+    resolutions
+        .values()
+        .filter(|t| t.thumbnail_count > 0)
+        .min_by_key(|t| t.width.abs_diff(preferred_width))
+        .map(|t| (source.clone(), t.clone()))
 }
 
 #[cfg(test)]
