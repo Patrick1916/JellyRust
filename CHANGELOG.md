@@ -8,24 +8,11 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
-## [0.8.0] – 2026-12-16
+## [0.8.1] – 2026-12-16
 
-Favoriten, eigene Listen, ähnliche Titel und Filter.
+Rückmeldungen zu 0.8.0.
 
 ### Neu
-- „Favoriten“ in der Seitenleiste: alle Filme und Serien mit Herz auf einer
-  Seite, sortier- und filterbar.
-- Eigene Listen: Auf jeder Film-, Serien- und Folgenseite fügt „Zur Liste“
-  den Titel einer oder mehreren Listen hinzu (Serien mit allen Folgen) oder
-  nimmt ihn wieder heraus. Neue Listen legst du dort oder mit „+“ unter
-  „Meine Listen“ in der Seitenleiste an. Eine Liste lässt sich umbenennen,
-  löschen (mit Rückfrage) und mit „Alle abspielen“ der Reihe nach schauen.
-  Es sind normale, private Jellyfin-Wiedergabelisten, also auch in der
-  Weboberfläche und den anderen Apps sichtbar.
-- „Ähnliche Titel“ auf Film- und Serienseiten.
-- Filter in den Bibliotheken: Genre, Jahrzehnt und Mindestbewertung, dazu
-  wie bisher „Nur ungesehene“. „Filter zurücksetzen“ zeigt wieder alles.
-
 - Startseite: Das große Titelbild zeigt wechselnde Zufallstitel aus allen
   Bibliotheken (alle 12 Sekunden, mit Pfeilen und Punkten zum Blättern).
 - Das Profilbild des Jellyfin-Benutzers erscheint unten in der Seitenleiste.
@@ -45,6 +32,26 @@ Favoriten, eigene Listen, ähnliche Titel und Filter.
 - Linux (Tarball, AppImage): Das Symbol wird in allen Größen abgelegt, und
   KDE Plasma wird beim ersten Start sofort über den neuen Starter
   informiert, damit das Fenster gleich sein Symbol bekommt.
+
+## [0.8.0] – 2026-12-16
+
+Favoriten, eigene Listen, ähnliche Titel und Filter.
+
+### Neu
+- „Favoriten“ in der Seitenleiste: alle Filme und Serien mit Herz auf einer
+  Seite, sortier- und filterbar.
+- Eigene Listen: Auf jeder Film-, Serien- und Folgenseite fügt „Zur Liste“
+  den Titel einer oder mehreren Listen hinzu (Serien mit allen Folgen) oder
+  nimmt ihn wieder heraus. Neue Listen legst du dort oder mit „+“ unter
+  „Meine Listen“ in der Seitenleiste an. Eine Liste lässt sich umbenennen,
+  löschen (mit Rückfrage) und mit „Alle abspielen“ der Reihe nach schauen.
+  Es sind normale, private Jellyfin-Wiedergabelisten, also auch in der
+  Weboberfläche und den anderen Apps sichtbar.
+- „Ähnliche Titel“ auf Film- und Serienseiten.
+- Filter in den Bibliotheken: Genre, Jahrzehnt und Mindestbewertung, dazu
+  wie bisher „Nur ungesehene“. „Filter zurücksetzen“ zeigt wieder alles.
+
+### Verbessert
 - Bei einer Liste mit Filmen heißt die Karte am Ende „Als Nächstes“ statt
   „Nächste Folge“.
 

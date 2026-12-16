@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Favoriten, eigene Listen, ähnliche Titel, Filter** (Version 0.8.0). Getestet gegen Jellyfin 12.4.
+> Status: **Favoriten, eigene Listen, ähnliche Titel, Filter** (Version 0.8.1). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
