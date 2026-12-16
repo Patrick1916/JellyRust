@@ -7,41 +7,58 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 1** (erste lauffähige Version). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 2** (Version 0.2.0). Getestet gegen Jellyfin 12.4.
+
+![Startseite](docs/screenshots/startseite.png)
 
 ## Was schon geht
 
-- Anmeldung mit Serveradresse, Benutzername und Passwort; die Sitzung bleibt gespeichert
-  (Token im Schlüsselbund des Systems)
-- Bibliotheken (Filme, Serien, Sammlungen, Ordner) als Raster mit Postern
-  - Poster werden nur für den sichtbaren Bereich geladen und auf der Festplatte zwischengespeichert,
+- **Anmeldung** mit Benutzername und Passwort oder per **Quick Connect** (Code in der
+  Jellyfin-Weboberfläche bestätigen); die Sitzung bleibt gespeichert (Token im Schlüsselbund)
+- **Startseite** mit großem Titelbild und den Reihen „Weiterschauen“, „Nächste Folgen“ und
+  „Neu in …“ für jede Bibliothek
+- **Bibliotheken** als Posterraster, sortierbar (Name, zuletzt hinzugefügt, Erscheinungsjahr,
+  Bewertung), Filter „Nur ungesehene“
+  - Poster werden nur für den sichtbaren Bereich geladen und zwischengespeichert,
     damit auch große Bibliotheken flüssig bleiben
-- Serien: alle Folgen in Reihenfolge, die nächste Folge startet automatisch
-- Wiedergabe mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
-  - Fortsetzen an der gespeicherten Stelle, Fortschritt und "gesehen" werden an den Server gemeldet
-  - Ton- und Untertitelspur wechseln, externe Untertitel vom Server
-  - Vollbild, Lautstärke, Spulen
-  - eigene `mpv.conf` möglich (siehe unten)
+- **Detailseiten** für Filme, Serien und Folgen: Hintergrundbild, Genres, Bewertung,
+  Altersfreigabe, Beschreibung, Fortschritt; „Fortsetzen“, „Von vorn“, gesehen, Favorit
+- **Serien** mit Staffelauswahl und Folgenliste; „Abspielen“ startet die nächste ungesehene
+  Folge, danach geht es automatisch weiter
+- **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
+- **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
+  - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
+  - Menüs für Ton- und Untertitelspur, externe Untertitel vom Server
+  - Fortschritt und „gesehen“ werden an den Server gemeldet
+  - Vollbild, Lautstärke, eigene `mpv.conf` möglich (siehe unten)
+
+| Detailseite | Player |
+|---|---|
+| ![Serie](docs/screenshots/serie.png) | ![Player](docs/screenshots/player.png) |
 
 ## Tastenkürzel im Player
 
 | Taste | Aktion |
 |---|---|
 | Leertaste, `k`, `p`, Klick | Pause / Weiter |
-| ← / → | 5 s zurück / vor (mit Umschalt: 60 s) |
-| ↑ / ↓, Mausrad | Lauter / Leiser |
+| ← / → | 10 s zurück / 30 s vor (mit Umschalt: 60 s) |
+| ↑ / ↓, `0` / `9`, Mausrad | Lauter / Leiser |
 | `m` | Stumm |
 | `f`, F11, Doppelklick | Vollbild |
 | `a` bzw. `#` | Nächste Tonspur |
 | `s` bzw. `j` | Nächste Untertitelspur |
-| Esc | Vollbild verlassen bzw. zurück zur Bibliothek |
-| `q`, Rücktaste | Zurück zur Bibliothek |
+| `n` | Nächste Folge |
+| Esc | Menü schließen, Vollbild verlassen bzw. Player schließen |
+| `q`, Rücktaste | Player schließen |
 
 ## Installation
 
-Fertige Builds gibt es als Artefakte der [GitHub Actions](../../actions) (Windows: ZIP mit
-`jellyrust.exe` und `libmpv-2.dll`; Linux: `jellyrust` als tar.gz). Installer (MSI) und
-Flatpak/AppImage folgen in einem späteren Meilenstein.
+Fertige Builds gibt es unter [Releases](../../releases) (Windows: ZIP mit `jellyrust.exe`
+und `libmpv-2.dll`; Linux: `jellyrust` als tar.gz). Jede neue Version auf `main` wird
+automatisch gebaut und dort veröffentlicht; was sich geändert hat, steht im
+[CHANGELOG](CHANGELOG.md). Builds einzelner Zwischenstände liegen als Artefakte bei den
+[GitHub Actions](../../actions). Installer (MSI) und Flatpak/AppImage folgen in einem
+späteren Meilenstein.
 
 Unter Linux wird libmpv vom System benötigt, z. B.:
 
@@ -89,7 +106,7 @@ Datei im Einstellungsordner gespeichert.
 crates/jf-api     schlanker Jellyfin-API-Client (reqwest + serde), Jellyfin 12.x
 crates/jr-player  libmpv-Anbindung: Steuerung, Ereignisse, OpenGL-Render-API
 app/              die App: Slint-Oberfläche (app/ui) und Logik (app/src)
-scripts/          CI-Hilfen: Jellyfin-Testserver, libmpv für Windows, Smoke-Test
+scripts/          CI-Hilfen: Jellyfin-Testserver, libmpv für Windows, Smoke-Test, Release-Notizen
 ```
 
 mpv zeichnet über die Render-API in den OpenGL-Framebuffer des Fensters, bevor Slint die
@@ -107,11 +124,19 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 
 ## Nächste Meilensteine
 
-1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (dieser Stand)
-2. Startseite (Weiterschauen, Nächste Folge, Neu hinzugefügt), Detailseiten, Suche, Quick Connect
-3. Spurauswahl als Menü, Intro überspringen, Trickplay-Vorschaubilder, Cache für schnelleren Start
+1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (0.1.0)
+2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0, dieser Stand)
+3. Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start
 4. Installer: MSI und portables ZIP für Windows, Flatpak und AppImage für Linux
+
+## Versionen veröffentlichen
+
+1. Version in `Cargo.toml` (`[workspace.package]`) erhöhen.
+2. Abschnitt für die neue Version oben in `CHANGELOG.md` ergänzen.
+3. Auf `main` bringen. Die CI baut Windows und Linux und legt das Release `vX.Y.Z`
+   mit beiden Paketen und den Notizen aus dem CHANGELOG an.
 
 ## Lizenz
 
-GPL-3.0-or-later, siehe [LICENSE](LICENSE). libmpv und FFmpeg stehen unter (L)GPL.
+GPL-3.0-or-later, siehe [LICENSE](LICENSE). libmpv und FFmpeg stehen unter (L)GPL,
+die Symbole sind [Material Icons](https://fonts.google.com/icons) (Apache 2.0).

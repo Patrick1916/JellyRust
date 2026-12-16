@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/jf-api", "crates/jr-player", "app"]
+default-members = ["crates/jf-api", "crates/jr-player", "app"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Patrick1916/JellyRust"
+
+[workspace.dependencies]
+jf-api = { path = "crates/jf-api" }
+jr-player = { path = "crates/jr-player" }
+reqwest = { version = "0.13", default-features = false, features = ["default-tls", "http2", "json", "gzip", "query", "system-proxy", "charset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+tracing = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

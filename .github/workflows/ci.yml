@@ -1,0 +1,153 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Auf main nie abbrechen, damit kein Release halb fertig liegen bleibt.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  linux:
+    name: Linux (Build, Tests, Smoke-Test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Systempakete
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libmpv-dev libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libgl1-mesa-dri xvfb xauth ffmpeg
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatierung
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Jellyfin-Testserver starten
+        run: ./scripts/ci-jellyfin.sh
+
+      - name: Tests (inkl. echter Jellyfin-Server)
+        env:
+          JELLYFIN_TEST_URL: http://localhost:8096
+          JELLYFIN_TEST_USER: jellyrust
+          JELLYFIN_TEST_PASSWORD: test123
+        run: cargo test --workspace -- --nocapture
+
+      - name: Release-Build
+        run: cargo build --release -p jellyrust
+
+      - name: Smoke-Test (Fenster, OpenGL, mpv)
+        run: ./scripts/smoke-test.sh target/release/jellyrust
+
+      - name: Paket
+        run: |
+          mkdir -p dist/jellyrust-linux-x86_64
+          cp target/release/jellyrust LICENSE README.md CHANGELOG.md dist/jellyrust-linux-x86_64/
+          cp assets/jellyrust.png dist/jellyrust-linux-x86_64/
+          tar -C dist -czf dist/jellyrust-linux-x86_64.tar.gz jellyrust-linux-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-linux-x86_64
+          path: dist/jellyrust-linux-x86_64.tar.gz
+
+  windows:
+    name: Windows (Build, Tests)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: libmpv holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/fetch-libmpv.ps1
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Release-Build
+        run: cargo build --release -p jellyrust
+
+      - name: Paket
+        run: |
+          $out = "dist/jellyrust-windows-x86_64"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item target/release/jellyrust.exe, third_party/mpv/libmpv-2.dll, LICENSE, README.md, CHANGELOG.md $out
+          Compress-Archive -Path "$out/*" -DestinationPath "dist/jellyrust-windows-x86_64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-windows-x86_64
+          path: dist/jellyrust-windows-x86_64.zip
+
+  # Neue Version auf main: GitHub-Release mit beiden Paketen anlegen.
+  # Die Version kommt aus Cargo.toml, die Notizen aus CHANGELOG.md.
+  # Gibt es das Tag schon, passiert nichts (z. B. bei Doku-Änderungen).
+  release:
+    name: Release veröffentlichen
+    needs: [linux, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        id: version
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Release v$version gibt es schon, nichts zu tun."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Release anlegen
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          mkdir -p release
+          cp artifacts/jellyrust-linux-x86_64.tar.gz "release/jellyrust-$v-linux-x86_64.tar.gz"
+          cp artifacts/jellyrust-windows-x86_64.zip "release/jellyrust-$v-windows-x86_64.zip"
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          ./scripts/release-notes.sh "$v" > notes.md
+          gh release create "v$v" release/* \
+            --target "$GITHUB_SHA" \
+            --title "JellyRust $v" \
+            --notes-file notes.md

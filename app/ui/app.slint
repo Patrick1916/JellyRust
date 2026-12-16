@@ -1,0 +1,221 @@
+import { Theme, Icons } from "theme.slint";
+import {
+    ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState
+} from "state.slint";
+import { Icon, IconButton } from "components.slint";
+import { LoginPage } from "login.slint";
+import { HomePage } from "home.slint";
+import { LibraryPage } from "library.slint";
+import { DetailPage } from "detail.slint";
+import { SearchPage } from "search.slint";
+import { PlayerPage } from "player.slint";
+
+export {
+    ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState
+}
+
+// Eintrag in der Seitenleiste.
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Theme.radius-small;
+    background: root.selected ? Theme.accent-soft : (ta.has-hover ? Theme.hover : transparent);
+
+    // Markierung links
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: root.selected ? 20px : 0px;
+        border-radius: 2px;
+        background: Theme.accent;
+        animate height { duration: 150ms; easing: ease-out; }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            size: 20px;
+            color: root.selected ? Theme.accent-hover : Theme.muted;
+        }
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.text : Theme.muted;
+            font-size: 14px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Sidebar inherits Rectangle {
+    background: Theme.sidebar;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 18px;
+        spacing: 4px;
+
+        // Logo
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-bottom: 18px;
+            spacing: 10px;
+            Image {
+                source: @image-url("../../assets/jellyrust.png");
+                width: 30px;
+                height: 30px;
+            }
+            Text {
+                text: "JellyRust";
+                color: Theme.text;
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+
+        NavItem {
+            icon: Icons.home;
+            text: "Startseite";
+            selected: NavState.view == MainView.home;
+            clicked => { NavState.show-home(); }
+        }
+        NavItem {
+            icon: Icons.search;
+            text: "Suche";
+            selected: NavState.view == MainView.search;
+            clicked => { NavState.show-search(); }
+        }
+
+        Text {
+            text: "BIBLIOTHEKEN";
+            color: Theme.faint;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            height: 44px;
+            vertical-alignment: bottom;
+            horizontal-alignment: left;
+        }
+        Rectangle { height: 4px; }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: libs.preferred-height;
+            libs := VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                for lib[i] in NavState.libraries: NavItem {
+                    icon: lib.kind == "movies" ? Icons.movie : (lib.kind == "tvshows" ? Icons.tv : Icons.folder);
+                    text: lib.name;
+                    selected: NavState.selected-library == i;
+                    clicked => { NavState.select-library(i); }
+                }
+            }
+        }
+
+        // Benutzer
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        HorizontalLayout {
+            padding-top: 10px;
+            spacing: 10px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: Theme.accent;
+                Text {
+                    text: NavState.user-initial;
+                    color: white;
+                    font-size: 15px;
+                    font-weight: 700;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: NavState.user-name;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: NavState.server-name;
+                    color: Theme.faint;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.logout;
+                size: 34px;
+                icon-size: 18px;
+                tint: Theme.muted;
+                clicked => { NavState.logout(); }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "JellyRust";
+    icon: @image-url("../../assets/jellyrust.png");
+    preferred-width: 1360px;
+    preferred-height: 840px;
+    min-width: 900px;
+    min-height: 560px;
+    // Im Player schwarz: mpv zeichnet nach dem Löschen direkt darüber.
+    background: root.page == Page.player ? #000000 : Theme.bg;
+    default-font-size: 14px;
+
+    in-out property <Page> page: Page.login;
+
+    if root.page == Page.login: LoginPage { }
+
+    if root.page == Page.main: HorizontalLayout {
+        Sidebar {
+            width: 232px;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if NavState.view == MainView.home: HomePage { }
+            if NavState.view == MainView.library: LibraryPage { }
+            if NavState.view == MainView.detail: DetailPage { }
+            if NavState.view == MainView.search: SearchPage { }
+        }
+    }
+
+    if root.page == Page.player: PlayerPage { }
+}

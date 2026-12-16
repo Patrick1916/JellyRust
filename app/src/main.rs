@@ -1,0 +1,251 @@
+// Unter Windows ohne Konsolenfenster starten (nur im Release-Build).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod cards;
+mod config;
+mod detail;
+mod home;
+mod images;
+mod library;
+mod nav;
+mod playback;
+mod search;
+mod session;
+mod state;
+mod util;
+mod video;
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Mutex;
+
+use jr_player::{Player, PlayerEvent, PlayerOptions, TrackKind};
+use slint::ComponentHandle;
+
+use crate::config::{Config, Paths};
+use crate::state::{AppState, run_ui, state};
+
+slint::include_modules!();
+
+fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,wgpu=warn,zbus=warn".into()),
+        )
+        .init();
+
+    // Video braucht OpenGL (femtovg-Renderer), damit mpv ins Fenster zeichnen kann.
+    if let Err(e) = slint::BackendSelector::new().require_opengl().select() {
+        tracing::warn!("OpenGL-Backend nicht verfügbar ({e}), Video wird nicht angezeigt");
+    }
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("jellyrust-net")
+        .enable_all()
+        .build()?;
+
+    let paths = Paths::new()?;
+    let config = Config::load(&paths);
+    let ui = AppWindow::new()?;
+
+    // mpv-Ereignisse kommen aus einem eigenen Thread; Positionsänderungen werden
+    // gedrosselt, damit die Oberfläche nicht bei jedem Videobild neu rechnet.
+    let last_position = Mutex::new(-1.0f64);
+    let player = Player::new(
+        PlayerOptions {
+            config_dir: Some(paths.mpv_dir()),
+            hwdec: None,
+        },
+        move |event| {
+            if let PlayerEvent::Position(p) = event {
+                let mut last = last_position.lock().unwrap();
+                if (p - *last).abs() < 0.25 {
+                    return;
+                }
+                *last = p;
+            }
+            run_ui(move |s, ui| playback::on_player_event(s, ui, event));
+        },
+    );
+    let player = match player {
+        Ok(p) => Some(p),
+        Err(e) => {
+            tracing::error!("libmpv konnte nicht gestartet werden: {e}");
+            None
+        }
+    };
+    if let (Some(p), Some(v)) = (&player, config.volume) {
+        let _ = p.set_volume(v);
+    }
+
+    let video_active = Rc::new(Cell::new(false));
+    if let Some(p) = &player
+        && let Err(e) = video::install(&ui, p.clone(), video_active.clone())
+    {
+        tracing::error!("Video-Underlay nicht verfügbar: {e:?}");
+    }
+
+    let state = AppState::install(
+        runtime.handle().clone(),
+        paths,
+        config,
+        &ui,
+        player,
+        video_active,
+    );
+
+    wire_callbacks(&ui);
+    session::restore(&state, &ui);
+
+    ui.run()?;
+
+    // Beim Schließen eine laufende Wiedergabe sauber beim Server abmelden.
+    playback::close(&state, &ui);
+    state.save_config();
+    runtime.shutdown_timeout(std::time::Duration::from_secs(2));
+    Ok(())
+}
+
+/// Verbindet die Callbacks der Oberfläche mit der Logik.
+fn wire_callbacks(ui: &AppWindow) {
+    // `on!(Global, on_callback, |s, ui, args...| body)`
+    macro_rules! on {
+        ($global:ident, $setter:ident, |$s:ident, $ui:ident $(, $arg:ident)*| $body:expr) => {{
+            let weak = ui.as_weak();
+            ui.global::<$global>().$setter(move |$($arg),*| {
+                if let Some($ui) = weak.upgrade() {
+                    let $s = state();
+                    let _ = (&$s, &$ui);
+                    $body;
+                }
+            });
+        }};
+    }
+
+    on!(LoginState, on_login, |s, ui| session::login(&s, &ui));
+    on!(
+        LoginState,
+        on_quick_connect,
+        |s, ui| session::quick_connect(&s, &ui)
+    );
+    on!(LoginState, on_cancel_quick_connect, |s, ui| {
+        session::cancel_quick_connect(&s, &ui)
+    });
+
+    on!(NavState, on_show_home, |s, ui| nav::show_home(&s, &ui));
+    on!(NavState, on_show_search, |s, ui| nav::show_search(&s, &ui));
+    on!(NavState, on_select_library, |s, ui, index| {
+        nav::select_library(&s, &ui, index.max(0) as usize)
+    });
+    on!(NavState, on_go_back, |s, ui| nav::go_back(&s, &ui));
+    on!(NavState, on_logout, |s, ui| session::logout(&s, &ui));
+
+    on!(
+        HomeState,
+        on_open_item,
+        |s, ui, row, index| home::open_item(&s, &ui, row, index)
+    );
+    on!(
+        HomeState,
+        on_play_item,
+        |s, ui, row, index| home::play_item(&s, &ui, row, index)
+    );
+    on!(HomeState, on_open_hero, |s, ui| home::open_hero(&s, &ui));
+    on!(HomeState, on_play_hero, |s, ui| home::play_hero(&s, &ui));
+    on!(HomeState, on_reload, |s, ui| home::load(&s, &ui));
+
+    on!(LibraryState, on_open_item, |s, ui, index| {
+        library::open_item(&s, &ui, index)
+    });
+    on!(LibraryState, on_play_item, |s, ui, index| {
+        library::play_item(&s, &ui, index)
+    });
+    on!(LibraryState, on_visible_range, |s, ui, first, last| {
+        library::visible_range(&s, first.max(0) as usize, last.max(0) as usize)
+    });
+    on!(LibraryState, on_sort_changed, |s, ui| library::reload(
+        &s, &ui
+    ));
+    on!(LibraryState, on_reload, |s, ui| library::reload(&s, &ui));
+
+    on!(DetailState, on_play, |s, ui| detail::play(&s, &ui, false));
+    on!(DetailState, on_play_from_start, |s, ui| detail::play(
+        &s, &ui, true
+    ));
+    on!(
+        DetailState,
+        on_toggle_played,
+        |s, ui| detail::toggle_played(&s, &ui)
+    );
+    on!(DetailState, on_toggle_favorite, |s, ui| {
+        detail::toggle_favorite(&s, &ui)
+    });
+    on!(DetailState, on_select_season, |s, ui, index| {
+        detail::select_season(&s, &ui, index)
+    });
+    on!(DetailState, on_play_episode, |s, ui, index| {
+        detail::play_episode(&s, &ui, index)
+    });
+    on!(DetailState, on_toggle_episode_played, |s, ui, index| {
+        detail::toggle_episode_played(&s, index)
+    });
+
+    on!(
+        SearchState,
+        on_query_changed,
+        |s, ui| search::query_changed(&s, &ui)
+    );
+    on!(SearchState, on_open_item, |s, ui, index| search::open_item(
+        &s, &ui, index
+    ));
+    on!(SearchState, on_play_item, |s, ui, index| search::play_item(
+        &s, &ui, index
+    ));
+
+    on!(
+        PlayerState,
+        on_toggle_pause,
+        |s, ui| playback::toggle_pause(&s)
+    );
+    on!(PlayerState, on_seek, |s, ui, v| playback::seek(
+        &s, v as f64
+    ));
+    on!(PlayerState, on_seek_relative, |s, ui, v| {
+        playback::seek_relative(&s, v as f64)
+    });
+    on!(PlayerState, on_set_volume, |s, ui, v| playback::set_volume(
+        &s, v as f64
+    ));
+    on!(PlayerState, on_change_volume, |s, ui, v| {
+        playback::change_volume(&s, &ui, v as f64)
+    });
+    on!(PlayerState, on_toggle_mute, |s, ui| playback::toggle_mute(
+        &s
+    ));
+    on!(PlayerState, on_select_audio, |s, ui, id| {
+        playback::select_audio(&s, &ui, id)
+    });
+    on!(PlayerState, on_select_subtitle, |s, ui, id| {
+        playback::select_subtitle(&s, &ui, id)
+    });
+    on!(PlayerState, on_cycle_audio, |s, ui| playback::cycle_track(
+        &s,
+        &ui,
+        TrackKind::Audio
+    ));
+    on!(PlayerState, on_cycle_subtitle, |s, ui| {
+        playback::cycle_track(&s, &ui, TrackKind::Subtitle)
+    });
+    on!(PlayerState, on_toggle_fullscreen, |s, ui| {
+        playback::toggle_fullscreen(&ui)
+    });
+    on!(PlayerState, on_play_next, |s, ui| playback::play_next(
+        &s, &ui
+    ));
+    on!(PlayerState, on_close, |s, ui| playback::close(&s, &ui));
+    on!(PlayerState, on_activity, |s, ui| playback::show_controls(
+        &s, &ui
+    ));
+}

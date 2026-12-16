@@ -1,0 +1,215 @@
+//! Navigation: Seitenleiste, Verlauf, Wechsel zwischen den Ansichten.
+
+use std::rc::Rc;
+
+use jf_api::models::{BaseItemDto, BaseItemKind};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use crate::state::{AppState, LibView, Route, run_ui};
+use crate::{AppWindow, LibraryEntry, MainView, NavState, detail, home, library, search};
+
+/// Sammlungstypen, die ein reiner Video-Player anzeigt.
+fn is_video_library(item: &BaseItemDto) -> bool {
+    !matches!(
+        item.collection_type.as_deref(),
+        Some("music" | "books" | "livetv" | "photos" | "playlists" | "audiobooks" | "trailers")
+    )
+}
+
+/// Lädt die Bibliotheken für die Seitenleiste und zeigt danach die Startseite.
+pub fn load_libraries(state: &Rc<AppState>) {
+    let Some(client) = state.client() else { return };
+    state.rt.spawn(async move {
+        let result = client.user_views().await;
+        run_ui(move |s, ui| match result {
+            Ok(views) => {
+                let libs: Vec<BaseItemDto> =
+                    views.items.into_iter().filter(is_video_library).collect();
+                let entries: Vec<LibraryEntry> = libs
+                    .iter()
+                    .map(|l| LibraryEntry {
+                        id: l.id.clone().into(),
+                        name: l.name.clone().into(),
+                        kind: l.collection_type.clone().unwrap_or_default().into(),
+                    })
+                    .collect();
+                ui.global::<NavState>()
+                    .set_libraries(ModelRc::new(VecModel::from(entries)));
+                *s.libraries.borrow_mut() = libs;
+                show_home(s, ui);
+            }
+            Err(e) => {
+                tracing::warn!("Bibliotheken nicht geladen: {e}");
+                show_home(s, ui);
+            }
+        });
+    });
+}
+
+/// Setzt alles zurück (z. B. nach dem Abmelden).
+pub fn clear(state: &Rc<AppState>, ui: &AppWindow) {
+    state.libraries.borrow_mut().clear();
+    state.stack.borrow_mut().clear();
+    *state.home.borrow_mut() = Default::default();
+    *state.library.borrow_mut() = Default::default();
+    *state.detail.borrow_mut() = Default::default();
+    *state.search.borrow_mut() = Default::default();
+    state.library_model.set_vec(Vec::new());
+    state.episodes_model.set_vec(Vec::new());
+    state.search_model.set_vec(Vec::new());
+    state.images.borrow_mut().clear();
+    let nav = ui.global::<NavState>();
+    nav.set_libraries(ModelRc::new(VecModel::from(Vec::<LibraryEntry>::new())));
+    nav.set_selected_library(-1);
+    nav.set_view(MainView::Home);
+    home::clear_ui(ui);
+}
+
+fn library_index(state: &AppState, id: &str) -> i32 {
+    state
+        .libraries
+        .borrow()
+        .iter()
+        .position(|l| l.id == id)
+        .map(|i| i as i32)
+        .unwrap_or(-1)
+}
+
+/// Bringt die Oberfläche in den Zustand der obersten Seite im Verlauf.
+fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
+    let Some(route) = state.current_route() else {
+        return;
+    };
+    let nav = ui.global::<NavState>();
+    nav.set_can_go_back(state.stack.borrow().len() > 1);
+    // Die Seitenleiste markiert die Bibliothek, aus der man gekommen ist.
+    let root_library = match state.stack.borrow().first() {
+        Some(Route::Library(lv)) => library_index(state, &lv.id),
+        _ => -1,
+    };
+    nav.set_selected_library(root_library);
+
+    match route {
+        Route::Home => {
+            nav.set_view(MainView::Home);
+            home::load(state, ui);
+        }
+        Route::Search => {
+            nav.set_view(MainView::Search);
+        }
+        Route::Library(lv) => {
+            nav.set_view(MainView::Library);
+            library::show(state, ui, lv, fresh);
+        }
+        Route::Detail { id } => {
+            nav.set_view(MainView::Detail);
+            if fresh {
+                detail::show(state, ui, &id);
+            } else {
+                detail::refresh(state, ui);
+            }
+        }
+    }
+}
+
+fn reset_to(state: &Rc<AppState>, ui: &AppWindow, route: Route) {
+    *state.stack.borrow_mut() = vec![route];
+    show_top(state, ui, true);
+}
+
+pub fn show_home(state: &Rc<AppState>, ui: &AppWindow) {
+    reset_to(state, ui, Route::Home);
+}
+
+pub fn show_search(state: &Rc<AppState>, ui: &AppWindow) {
+    if state.current_route() == Some(Route::Search) {
+        return;
+    }
+    reset_to(state, ui, Route::Search);
+    search::entered(state, ui);
+}
+
+pub fn select_library(state: &Rc<AppState>, ui: &AppWindow, index: usize) {
+    let Some(lib) = state.libraries.borrow().get(index).cloned() else {
+        return;
+    };
+    reset_to(
+        state,
+        ui,
+        Route::Library(LibView {
+            id: lib.id.clone(),
+            title: lib.name.clone(),
+            collection_type: lib.collection_type.clone(),
+            folder: false,
+        }),
+    );
+}
+
+pub fn push(state: &Rc<AppState>, ui: &AppWindow, route: Route) {
+    state.stack.borrow_mut().push(route);
+    show_top(state, ui, true);
+}
+
+pub fn go_back(state: &Rc<AppState>, ui: &AppWindow) {
+    {
+        let mut stack = state.stack.borrow_mut();
+        if stack.len() <= 1 {
+            return;
+        }
+        stack.pop();
+    }
+    show_top(state, ui, false);
+}
+
+/// Nach der Wiedergabe: aktuelle Seite mit neuen Fortschritten auffrischen.
+pub fn refresh_current(state: &Rc<AppState>, ui: &AppWindow) {
+    match state.current_route() {
+        Some(Route::Home) => home::load(state, ui),
+        Some(Route::Detail { .. }) => detail::refresh(state, ui),
+        _ => {}
+    }
+}
+
+/// Öffnet einen Eintrag: Detailseite, oder bei Ordnern und Sammlungen deren Inhalt.
+pub fn open_item(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto) {
+    match item.kind {
+        BaseItemKind::Movie
+        | BaseItemKind::Series
+        | BaseItemKind::Episode
+        | BaseItemKind::Video
+        | BaseItemKind::MusicVideo => push(
+            state,
+            ui,
+            Route::Detail {
+                id: item.id.clone(),
+            },
+        ),
+        // Staffel: Detailseite der Serie
+        BaseItemKind::Season => {
+            if let Some(series) = &item.series_id {
+                push(state, ui, Route::Detail { id: series.clone() });
+            }
+        }
+        _ if item.is_folder.unwrap_or(true) => push(
+            state,
+            ui,
+            Route::Library(LibView {
+                id: item.id.clone(),
+                title: item.name.clone(),
+                collection_type: item.collection_type.clone(),
+                folder: true,
+            }),
+        ),
+        _ => {}
+    }
+}
+
+/// Wiedergabe von einer Karte aus: Filme/Folgen direkt, Serien ab der
+/// nächsten ungesehenen Folge, sonst öffnen.
+pub fn play_item(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto) {
+    match item.kind {
+        k if k.is_playable() => crate::playback::play(state, ui, item.clone(), None, false),
+        BaseItemKind::Series => crate::playback::play_series(state, ui, &item.id),
+        _ => open_item(state, ui, item),
+    }
+}

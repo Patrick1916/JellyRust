@@ -1,0 +1,301 @@
+//! Anmeldung (Passwort oder Quick Connect), automatische Anmeldung beim
+//! Start und Abmeldung.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use jf_api::models::{AuthenticationResult, PublicSystemInfo};
+use jf_api::{Client, Error, Session};
+use slint::ComponentHandle;
+
+use crate::state::{AppState, QuickConnect, run_ui};
+use crate::{AppWindow, LoginState, NavState, Page, nav, util};
+
+/// Abstand, in dem der Quick-Connect-Status abgefragt wird.
+const QUICK_CONNECT_POLL: Duration = Duration::from_secs(2);
+
+/// Verständliche Fehlermeldung für die Anmeldemaske.
+fn login_error_text(e: &Error) -> String {
+    match e {
+        Error::Unauthorized => "Benutzername oder Passwort ist falsch.".into(),
+        Error::InvalidUrl(_) => {
+            "Die Serveradresse ist ungültig. Beispiel: http://192.168.1.10:8096".into()
+        }
+        Error::Http(err) if err.is_connect() || err.is_timeout() => {
+            "Server nicht erreichbar. Stimmen Adresse und Port?".into()
+        }
+        Error::NotFound => "Unter dieser Adresse läuft kein Jellyfin-Server.".into(),
+        Error::Decode(_) => "Unter dieser Adresse läuft kein Jellyfin-Server.".into(),
+        other => other.to_string(),
+    }
+}
+
+/// Startzustand: mit gespeicherter Sitzung direkt zur Startseite, sonst Anmeldemaske.
+pub fn restore(state: &Rc<AppState>, ui: &AppWindow) {
+    let config = state.config.borrow().clone();
+    let l = ui.global::<LoginState>();
+    l.set_server(
+        config
+            .server_url
+            .clone()
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .into(),
+    );
+    l.set_username(config.user_name.clone().unwrap_or_default().into());
+
+    let (Some(server), Some(user_id)) = (config.server_url.clone(), config.user_id.clone()) else {
+        ui.set_page(Page::Login);
+        return;
+    };
+    let Some(token) = state.tokens.load(&server, &user_id) else {
+        ui.set_page(Page::Login);
+        return;
+    };
+    let client = match Client::new(&server, state.client_info()) {
+        Ok(c) => c.with_session(Session {
+            access_token: token,
+            user_id,
+        }),
+        Err(_) => {
+            ui.set_page(Page::Login);
+            return;
+        }
+    };
+
+    enter_main(state, ui, client.clone());
+
+    // Token im Hintergrund prüfen; abgelaufene Sitzungen führen zur Anmeldung.
+    state.rt.spawn(async move {
+        if let Err(Error::Unauthorized) = client.current_user().await {
+            run_ui(|s, ui| {
+                forget_session(s, ui);
+                ui.global::<LoginState>()
+                    .set_error("Die Sitzung ist abgelaufen. Bitte neu anmelden.".into());
+                ui.set_page(Page::Login);
+            });
+        }
+    });
+}
+
+/// Wechselt mit einem angemeldeten Client in die Hauptansicht.
+fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
+    let config = state.config.borrow().clone();
+    *state.client.borrow_mut() = Some(client);
+    let name = config.user_name.unwrap_or_default();
+    let nav_state = ui.global::<NavState>();
+    nav_state.set_user_initial(util::initial(&name).into());
+    nav_state.set_user_name(name.into());
+    nav_state.set_server_name(config.server_name.unwrap_or_default().into());
+    let l = ui.global::<LoginState>();
+    l.set_password("".into());
+    l.set_error("".into());
+    l.set_busy(false);
+    l.set_quick_code("".into());
+    ui.set_page(Page::Main);
+    nav::load_libraries(state);
+}
+
+/// Gemeinsamer Abschluss beider Anmeldewege.
+fn finish_login(
+    state: &Rc<AppState>,
+    ui: &AppWindow,
+    info: PublicSystemInfo,
+    client: Client,
+    auth: AuthenticationResult,
+) {
+    let server = client.base_url().to_string();
+    {
+        let mut c = state.config.borrow_mut();
+        c.server_url = Some(server.clone());
+        c.server_name = Some(info.server_name.clone());
+        c.user_id = Some(auth.user.id.clone());
+        c.user_name = Some(auth.user.name.clone());
+    }
+    state.save_config();
+    state
+        .tokens
+        .save(&server, &auth.user.id, &auth.access_token);
+    tracing::info!(
+        "Angemeldet bei {} (Jellyfin {})",
+        info.server_name,
+        info.version
+    );
+    enter_main(state, ui, client);
+}
+
+fn new_client(state: &Rc<AppState>, ui: &AppWindow) -> Option<Client> {
+    let l = ui.global::<LoginState>();
+    l.set_error("".into());
+    match Client::new(&l.get_server(), state.client_info()) {
+        Ok(c) => Some(c),
+        Err(e) => {
+            l.set_error(login_error_text(&e).into());
+            None
+        }
+    }
+}
+
+pub fn login(state: &Rc<AppState>, ui: &AppWindow) {
+    cancel_quick_connect(state, ui);
+    let l = ui.global::<LoginState>();
+    let user = l.get_username().trim().to_string();
+    let password = l.get_password().to_string();
+    let Some(client) = new_client(state, ui) else {
+        return;
+    };
+    if user.is_empty() {
+        l.set_error("Bitte einen Benutzernamen eingeben.".into());
+        return;
+    }
+    l.set_busy(true);
+
+    state.rt.spawn(async move {
+        let result = async {
+            let info = client.public_info().await?;
+            let (client, auth) = client.authenticate_by_name(&user, &password).await?;
+            Ok::<_, Error>((info, client, auth))
+        }
+        .await;
+
+        run_ui(move |s, ui| {
+            ui.global::<LoginState>().set_busy(false);
+            match result {
+                Ok((info, client, auth)) => finish_login(s, ui, info, client, auth),
+                Err(e) => ui
+                    .global::<LoginState>()
+                    .set_error(login_error_text(&e).into()),
+            }
+        });
+    });
+}
+
+/// Startet Quick Connect: zeigt einen Code, den man in der Jellyfin-Weboberfläche
+/// (Benutzer-Menü, "Quick Connect") bestätigt.
+pub fn quick_connect(state: &Rc<AppState>, ui: &AppWindow) {
+    cancel_quick_connect(state, ui);
+    let Some(client) = new_client(state, ui) else {
+        return;
+    };
+    let l = ui.global::<LoginState>();
+    l.set_busy(true);
+    state.rt.spawn(async move {
+        let result = async {
+            let info = client.public_info().await?;
+            if !client.quick_connect_enabled().await? {
+                return Ok(None);
+            }
+            let qc = client.quick_connect_initiate().await?;
+            Ok::<_, Error>(Some((info, qc)))
+        }
+        .await;
+        run_ui(move |s, ui| {
+            let l = ui.global::<LoginState>();
+            l.set_busy(false);
+            match result {
+                Ok(Some((info, qc))) => {
+                    l.set_quick_code(qc.code.clone().into());
+                    *s.quick_connect.borrow_mut() = Some(QuickConnect {
+                        client,
+                        secret: qc.secret,
+                        server_name: info.server_name,
+                    });
+                    let weak = ui.as_weak();
+                    s.quick_connect_timer.start(
+                        slint::TimerMode::Repeated,
+                        QUICK_CONNECT_POLL,
+                        move || {
+                            if let Some(ui) = weak.upgrade() {
+                                poll_quick_connect(&crate::state::state(), &ui);
+                            }
+                        },
+                    );
+                }
+                Ok(None) => l.set_error(
+                    "Quick Connect ist auf diesem Server ausgeschaltet. Ein Administrator kann es im Dashboard unter „Allgemein“ einschalten.".into(),
+                ),
+                Err(e) => l.set_error(login_error_text(&e).into()),
+            }
+        });
+    });
+}
+
+fn poll_quick_connect(state: &Rc<AppState>, _ui: &AppWindow) {
+    let Some((client, secret, server_name)) = state
+        .quick_connect
+        .borrow()
+        .as_ref()
+        .map(|q| (q.client.clone(), q.secret.clone(), q.server_name.clone()))
+    else {
+        state.quick_connect_timer.stop();
+        return;
+    };
+    state.rt.spawn(async move {
+        let result = async {
+            let status = client.quick_connect_status(&secret).await?;
+            if !status.authenticated {
+                return Ok(None);
+            }
+            let (client, auth) = client.authenticate_with_quick_connect(&secret).await?;
+            let info = client.public_info().await?;
+            Ok::<_, Error>(Some((info, client, auth)))
+        }
+        .await;
+        run_ui(move |s, ui| {
+            // Inzwischen abgebrochen?
+            if s.quick_connect
+                .borrow()
+                .as_ref()
+                .is_none_or(|q| q.secret != secret)
+            {
+                return;
+            }
+            match result {
+                Ok(None) => {}
+                Ok(Some((mut info, client, auth))) => {
+                    if info.server_name.is_empty() {
+                        info.server_name = server_name;
+                    }
+                    cancel_quick_connect(s, ui);
+                    finish_login(s, ui, info, client, auth);
+                }
+                Err(e) => {
+                    cancel_quick_connect(s, ui);
+                    ui.global::<LoginState>().set_error(
+                        format!("Quick Connect abgebrochen: {}", login_error_text(&e)).into(),
+                    );
+                }
+            }
+        });
+    });
+}
+
+pub fn cancel_quick_connect(state: &Rc<AppState>, ui: &AppWindow) {
+    state.quick_connect_timer.stop();
+    *state.quick_connect.borrow_mut() = None;
+    ui.global::<LoginState>().set_quick_code("".into());
+}
+
+fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
+    let (server, user) = {
+        let c = state.config.borrow();
+        (c.server_url.clone(), c.user_id.clone())
+    };
+    if let (Some(server), Some(user)) = (server, user) {
+        state.tokens.delete(&server, &user);
+    }
+    state.config.borrow_mut().user_id = None;
+    state.save_config();
+    *state.client.borrow_mut() = None;
+    nav::clear(state, ui);
+}
+
+pub fn logout(state: &Rc<AppState>, ui: &AppWindow) {
+    if let Some(client) = state.client() {
+        state.rt.spawn(async move {
+            let _ = client.logout().await;
+        });
+    }
+    forget_session(state, ui);
+    ui.set_page(Page::Login);
+}

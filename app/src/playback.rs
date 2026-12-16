@@ -1,0 +1,592 @@
+//! Wiedergabe: Stream-URL holen, mpv steuern, Fortschritt an den Server melden.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use jf_api::models::{BaseItemDto, BaseItemKind, PlaybackReport};
+use jr_player::{PlayerEvent, TrackKind};
+use slint::{ComponentHandle, ModelRc, VecModel};
+
+use crate::state::{AppState, PlaybackSession, run_ui};
+use crate::{AppWindow, Page, PlayerState, TrackItem, cards, nav, util};
+
+/// Wie lange die Bedienelemente ohne Mausbewegung sichtbar bleiben.
+const CONTROLS_TIMEOUT: Duration = Duration::from_secs(3);
+/// Abstand der Fortschrittsmeldungen an den Server.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(10);
+
+fn titles(item: &BaseItemDto) -> (String, String) {
+    match item.kind {
+        BaseItemKind::Episode => {
+            let code = match (item.parent_index_number, item.index_number) {
+                (Some(s), Some(e)) => format!("Staffel {s}, Folge {e} · "),
+                _ => String::new(),
+            };
+            (
+                item.series_name
+                    .clone()
+                    .unwrap_or_else(|| item.name.clone()),
+                format!("{code}{}", item.name),
+            )
+        }
+        _ => (
+            item.name.clone(),
+            item.production_year
+                .map(|y| y.to_string())
+                .unwrap_or_default(),
+        ),
+    }
+}
+
+fn next_title(item: &BaseItemDto) -> String {
+    let code = cards::episode_code(item);
+    if code.is_empty() {
+        item.name.clone()
+    } else {
+        format!("{code} · {}", item.name)
+    }
+}
+
+fn report(session: &PlaybackSession) -> PlaybackReport {
+    PlaybackReport {
+        item_id: session.item.id.clone(),
+        media_source_id: session.media_source_id.clone(),
+        play_session_id: session.play_session_id.clone(),
+        position_ticks: Some(jf_api::seconds_to_ticks(session.position)),
+        is_paused: session.paused,
+        can_seek: true,
+        play_method: session.method,
+        ..Default::default()
+    }
+}
+
+fn update_next(state: &AppState, ui: &AppWindow) {
+    let p = ui.global::<PlayerState>();
+    let next = state
+        .playback
+        .borrow()
+        .as_ref()
+        .and_then(|pb| pb.queue.first().map(next_title));
+    p.set_has_next(next.is_some());
+    p.set_next_title(next.unwrap_or_default().into());
+}
+
+/// Spielt eine Serie ab der nächsten ungesehenen (oder angefangenen) Folge.
+pub fn play_series(state: &Rc<AppState>, _ui: &AppWindow, series_id: &str) {
+    let Some(client) = state.client() else { return };
+    let series_id = series_id.to_owned();
+    state.rt.spawn(async move {
+        let result = client.episodes(&series_id).await;
+        run_ui(move |s, ui| match result {
+            Ok(r) => {
+                let episodes = r.items;
+                let start = episodes
+                    .iter()
+                    .position(|e| !e.user_data.as_ref().is_some_and(|d| d.played))
+                    .unwrap_or(0);
+                if let Some(first) = episodes.get(start).cloned() {
+                    let queue = episodes[start + 1..].to_vec();
+                    play(s, ui, first, Some(queue), false);
+                }
+            }
+            Err(e) => tracing::warn!("Folgen der Serie nicht geladen: {e}"),
+        });
+    });
+}
+
+/// Startet die Wiedergabe. `queue` sind die danach folgenden Einträge; bei
+/// `None` werden für Folgen die nächsten Folgen der Serie geladen.
+pub fn play(
+    state: &Rc<AppState>,
+    ui: &AppWindow,
+    item: BaseItemDto,
+    queue: Option<Vec<BaseItemDto>>,
+    from_start: bool,
+) {
+    let Some(client) = state.client() else { return };
+    let p = ui.global::<PlayerState>();
+    let Some(player) = state.player.clone() else {
+        p.set_error("libmpv konnte nicht geladen werden.".into());
+        ui.set_page(Page::Player);
+        return;
+    };
+
+    let resume = if from_start {
+        None
+    } else {
+        item.user_data
+            .as_ref()
+            .filter(|d| !d.played && d.playback_position_ticks > 0)
+            .map(|d| d.playback_position_ticks)
+    };
+
+    let (title, subtitle) = titles(&item);
+    p.set_title(title.into());
+    p.set_subtitle(subtitle.into());
+    p.set_error("".into());
+    p.set_position(0.0);
+    p.set_position_text("0:00".into());
+    let duration = cards::runtime_seconds(&item).unwrap_or(0.0);
+    p.set_duration(duration as f32);
+    p.set_duration_text(util::format_time(duration).into());
+    p.set_buffering(true);
+    p.set_paused(false);
+    p.set_audio_tracks(ModelRc::new(VecModel::from(Vec::<TrackItem>::new())));
+    p.set_subtitle_tracks(ModelRc::new(VecModel::from(Vec::<TrackItem>::new())));
+    ui.set_page(Page::Player);
+    state.video_active.set(true);
+    show_controls(state, ui);
+    ui.window().request_redraw();
+
+    let auto_queue = queue.is_none() && item.kind == BaseItemKind::Episode;
+    *state.playback.borrow_mut() = Some(PlaybackSession {
+        item: item.clone(),
+        media_source_id: None,
+        play_session_id: None,
+        method: None,
+        position: resume.map(jf_api::ticks_to_seconds).unwrap_or(0.0),
+        duration,
+        paused: false,
+        started: false,
+        queue: queue.unwrap_or_default(),
+    });
+    update_next(state, ui);
+
+    if auto_queue && let Some(series_id) = item.series_id.clone() {
+        let client = client.clone();
+        let item_id = item.id.clone();
+        state.rt.spawn(async move {
+            let Ok(r) = client.episodes(&series_id).await else {
+                return;
+            };
+            run_ui(move |s, ui| {
+                let following: Vec<BaseItemDto> = r
+                    .items
+                    .iter()
+                    .skip_while(|e| e.id != item_id)
+                    .skip(1)
+                    .cloned()
+                    .collect();
+                if let Some(pb) = s.playback.borrow_mut().as_mut()
+                    && pb.item.id == item_id
+                {
+                    pb.queue = following;
+                }
+                update_next(s, ui);
+            });
+        });
+    }
+
+    let item_id = item.id.clone();
+    state.rt.spawn(async move {
+        let result = async {
+            let info = client.playback_info(&item_id, resume).await?;
+            let source = info
+                .media_sources
+                .first()
+                .cloned()
+                .ok_or_else(|| jf_api::Error::Decode("Keine Medienquelle".into()))?;
+            let (url, method) =
+                client.stream_url(&item_id, &source, info.play_session_id.as_deref())?;
+            let subtitles: Vec<(String, String, String)> = source
+                .media_streams
+                .iter()
+                .filter(|s| s.stream_type == "Subtitle" && s.is_external)
+                .filter_map(|s| {
+                    let url = client.subtitle_url(s)?;
+                    Some((
+                        url.to_string(),
+                        s.display_title.clone().unwrap_or_default(),
+                        s.language.clone().unwrap_or_default(),
+                    ))
+                })
+                .collect();
+            Ok::<_, jf_api::Error>((url, method, source.id, info.play_session_id, subtitles))
+        }
+        .await;
+        let auth = client.authorization_header();
+
+        run_ui(move |s, ui| {
+            // Wurde inzwischen etwas anderes gestartet oder geschlossen?
+            let current = s.playback.borrow().as_ref().map(|p| p.item.id.clone());
+            if current.as_deref() != Some(item_id.as_str()) {
+                return;
+            }
+            let p = ui.global::<PlayerState>();
+            match result {
+                Ok((url, method, source_id, play_session_id, subtitles)) => {
+                    tracing::info!("Spiele {item_id} ({method:?})");
+                    let start = {
+                        let mut pb = s.playback.borrow_mut();
+                        let pb = pb.as_mut().unwrap();
+                        pb.media_source_id = Some(source_id);
+                        pb.play_session_id = play_session_id;
+                        pb.method = Some(method);
+                        pb.position
+                    };
+                    let headers = [format!("Authorization: {auth}")];
+                    if let Err(e) = player.load(url.as_str(), &headers, start) {
+                        p.set_error(e.to_string().into());
+                        return;
+                    }
+                    for (url, title, lang) in subtitles {
+                        let _ = player.add_subtitle(&url, &title, &lang);
+                    }
+                }
+                Err(e) => {
+                    p.set_buffering(false);
+                    p.set_error(e.to_string().into());
+                }
+            }
+        });
+    });
+
+    let weak = ui.as_weak();
+    state
+        .progress_timer
+        .start(slint::TimerMode::Repeated, PROGRESS_INTERVAL, move || {
+            if weak.upgrade().is_some() {
+                report_progress(&crate::state::state());
+            }
+        });
+}
+
+fn report_progress(state: &Rc<AppState>) {
+    let (Some(client), Some(report)) = (
+        state.client(),
+        state
+            .playback
+            .borrow()
+            .as_ref()
+            .filter(|p| p.started)
+            .map(report),
+    ) else {
+        return;
+    };
+    state.rt.spawn(async move {
+        if let Err(e) = client.report_playback_progress(&report).await {
+            tracing::debug!("Fortschritt nicht gemeldet: {e}");
+        }
+    });
+}
+
+/// Beendet die Wiedergabe und kehrt zur vorherigen Seite zurück.
+pub fn close(state: &Rc<AppState>, ui: &AppWindow) {
+    let was_playing = state.playback.borrow().is_some();
+    stop_session(state);
+    if let Some(player) = &state.player {
+        let _ = player.stop();
+    }
+    if was_playing || ui.get_page() == Page::Player {
+        leave_player(state, ui);
+    }
+}
+
+/// Merkt sich den Fortschritt lokal, damit Karten sofort stimmen.
+fn remember_progress(state: &AppState, item_id: &str, position: f64, duration: f64) {
+    let fraction = if duration > 0.0 {
+        position / duration
+    } else {
+        0.0
+    };
+    if fraction <= 0.01 {
+        return;
+    }
+    let played = fraction > 0.9;
+    cards::update_user_data(state, item_id, |d| {
+        if played {
+            d.played = true;
+            d.playback_position_ticks = 0;
+            d.played_percentage = None;
+        } else {
+            d.playback_position_ticks = jf_api::seconds_to_ticks(position);
+            d.played_percentage = Some(fraction * 100.0);
+        }
+    });
+    for model in cards::all_models(state) {
+        cards::update_cards(&model, item_id, |c| {
+            if played {
+                c.played = true;
+                c.progress = 0.0;
+            } else {
+                c.progress = fraction as f32;
+            }
+        });
+    }
+}
+
+fn stop_session(state: &Rc<AppState>) {
+    state.progress_timer.stop();
+    let Some(session) = state.playback.borrow_mut().take() else {
+        return;
+    };
+    remember_progress(state, &session.item.id, session.position, session.duration);
+    if session.started
+        && let Some(client) = state.client()
+    {
+        let report = report(&session);
+        state.rt.spawn(async move {
+            if let Err(e) = client.report_playback_stopped(&report).await {
+                tracing::debug!("Stopp nicht gemeldet: {e}");
+            }
+        });
+    }
+}
+
+fn leave_player(state: &Rc<AppState>, ui: &AppWindow) {
+    state.video_active.set(false);
+    state.hide_controls_timer.stop();
+    let p = ui.global::<PlayerState>();
+    if p.get_fullscreen() {
+        ui.window().set_fullscreen(false);
+        p.set_fullscreen(false);
+    }
+    ui.set_page(Page::Main);
+    state.save_config();
+    // Der Server braucht einen Moment, bis der Stopp verbucht ist.
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(600), move || {
+        if let Some(ui) = weak.upgrade() {
+            let s = crate::state::state();
+            if ui.get_page() == Page::Main {
+                nav::refresh_current(&s, &ui);
+            }
+        }
+    });
+}
+
+/// Zeigt die Bedienelemente und blendet sie nach kurzer Zeit wieder aus.
+pub fn show_controls(state: &Rc<AppState>, ui: &AppWindow) {
+    ui.global::<PlayerState>().set_controls_visible(true);
+    let weak = ui.as_weak();
+    state
+        .hide_controls_timer
+        .start(slint::TimerMode::SingleShot, CONTROLS_TIMEOUT, move || {
+            if let Some(ui) = weak.upgrade() {
+                let p = ui.global::<PlayerState>();
+                if !p.get_paused() && p.get_error().is_empty() {
+                    p.set_controls_visible(false);
+                }
+            }
+        });
+}
+
+fn track_items(tracks: &[jr_player::Track], kind: TrackKind) -> Vec<TrackItem> {
+    tracks
+        .iter()
+        .filter(|t| t.kind == kind)
+        .map(|t| TrackItem {
+            id: t.id as i32,
+            label: t.label().into(),
+            selected: t.selected,
+        })
+        .collect()
+}
+
+fn update_tracks(state: &Rc<AppState>, ui: &AppWindow) {
+    let Some(player) = &state.player else { return };
+    let tracks = player.tracks();
+    let p = ui.global::<PlayerState>();
+    p.set_audio_tracks(ModelRc::new(VecModel::from(track_items(
+        &tracks,
+        TrackKind::Audio,
+    ))));
+    let subtitles = track_items(&tracks, TrackKind::Subtitle);
+    p.set_subtitles_off(!subtitles.iter().any(|t| t.selected));
+    p.set_subtitle_tracks(ModelRc::new(VecModel::from(subtitles)));
+}
+
+/// Markiert die gewählte Spur sofort (mpv meldet die Änderung erst später).
+fn mark_selected(ui: &AppWindow, kind: TrackKind, id: Option<i32>) {
+    let p = ui.global::<PlayerState>();
+    let model = match kind {
+        TrackKind::Audio => p.get_audio_tracks(),
+        _ => p.get_subtitle_tracks(),
+    };
+    let items: Vec<TrackItem> = slint::Model::iter(&model)
+        .map(|mut t| {
+            t.selected = Some(t.id) == id;
+            t
+        })
+        .collect();
+    if kind == TrackKind::Subtitle {
+        p.set_subtitles_off(id.is_none());
+    }
+    let model = ModelRc::new(VecModel::from(items));
+    match kind {
+        TrackKind::Audio => p.set_audio_tracks(model),
+        _ => p.set_subtitle_tracks(model),
+    }
+}
+
+/// Verarbeitet Ereignisse aus mpv (im UI-Thread).
+pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent) {
+    let p = ui.global::<PlayerState>();
+    match event {
+        PlayerEvent::Position(pos) => {
+            if let Some(pb) = state.playback.borrow_mut().as_mut() {
+                pb.position = pos;
+            }
+            p.set_position(pos as f32);
+            p.set_position_text(util::format_time(pos).into());
+        }
+        PlayerEvent::Duration(d) => {
+            if let Some(pb) = state.playback.borrow_mut().as_mut() {
+                pb.duration = d;
+            }
+            p.set_duration(d as f32);
+            p.set_duration_text(util::format_time(d).into());
+        }
+        PlayerEvent::Paused(paused) => {
+            if let Some(pb) = state.playback.borrow_mut().as_mut() {
+                pb.paused = paused;
+            }
+            p.set_paused(paused);
+            show_controls(state, ui);
+            report_progress(state);
+        }
+        PlayerEvent::Buffering(b) => p.set_buffering(b),
+        PlayerEvent::Volume(v) => {
+            p.set_volume(v as f32);
+            state.config.borrow_mut().volume = Some(v);
+        }
+        PlayerEvent::Muted(m) => p.set_muted(m),
+        PlayerEvent::FileLoaded => {
+            p.set_buffering(false);
+            update_tracks(state, ui);
+            let report = {
+                let mut pb = state.playback.borrow_mut();
+                pb.as_mut().map(|pb| {
+                    pb.started = true;
+                    report(pb)
+                })
+            };
+            if let (Some(client), Some(report)) = (state.client(), report) {
+                state.rt.spawn(async move {
+                    if let Err(e) = client.report_playback_start(&report).await {
+                        tracing::debug!("Start nicht gemeldet: {e}");
+                    }
+                });
+            }
+        }
+        PlayerEvent::Ended { eof, error } => {
+            if state.playback.borrow().is_none() {
+                return;
+            }
+            if let Some(err) = error {
+                p.set_buffering(false);
+                p.set_error(format!("mpv konnte den Stream nicht abspielen ({err}).").into());
+                p.set_controls_visible(true);
+                return;
+            }
+            if !eof {
+                return;
+            }
+            // Ende erreicht: als gesehen melden und ggf. nächste Folge starten.
+            if let Some(pb) = state.playback.borrow_mut().as_mut() {
+                pb.position = pb.duration.max(pb.position);
+            }
+            if !advance(state, ui) {
+                stop_session(state);
+                leave_player(state, ui);
+            }
+        }
+    }
+}
+
+/// Springt zum nächsten Eintrag der Warteschlange. `false`, wenn es keinen gibt.
+fn advance(state: &Rc<AppState>, ui: &AppWindow) -> bool {
+    let next = {
+        let mut pb = state.playback.borrow_mut();
+        pb.as_mut().and_then(|pb| {
+            (!pb.queue.is_empty()).then(|| {
+                let next = pb.queue.remove(0);
+                (next, std::mem::take(&mut pb.queue))
+            })
+        })
+    };
+    match next {
+        Some((item, queue)) => {
+            stop_session(state);
+            play(state, ui, item, Some(queue), false);
+            true
+        }
+        None => false,
+    }
+}
+
+// --- Bedienung aus der Oberfläche ---
+
+pub fn play_next(state: &Rc<AppState>, ui: &AppWindow) {
+    advance(state, ui);
+}
+
+pub fn toggle_pause(state: &Rc<AppState>) {
+    if let Some(p) = &state.player {
+        let _ = p.toggle_pause();
+    }
+}
+
+pub fn seek(state: &Rc<AppState>, seconds: f64) {
+    if let Some(p) = &state.player {
+        let _ = p.seek_absolute(seconds);
+    }
+}
+
+pub fn seek_relative(state: &Rc<AppState>, seconds: f64) {
+    if let Some(p) = &state.player {
+        let _ = p.seek_relative(seconds);
+    }
+}
+
+pub fn set_volume(state: &Rc<AppState>, volume: f64) {
+    if let Some(p) = &state.player {
+        let _ = p.set_volume(volume);
+    }
+}
+
+pub fn change_volume(state: &Rc<AppState>, ui: &AppWindow, delta: f64) {
+    let current = ui.global::<PlayerState>().get_volume() as f64;
+    set_volume(state, (current + delta).clamp(0.0, 100.0));
+}
+
+pub fn toggle_mute(state: &Rc<AppState>) {
+    if let Some(p) = &state.player {
+        let _ = p.toggle_mute();
+    }
+}
+
+pub fn select_audio(state: &Rc<AppState>, ui: &AppWindow, id: i32) {
+    if let Some(p) = &state.player {
+        let _ = p.select_audio(id as i64);
+    }
+    mark_selected(ui, TrackKind::Audio, Some(id));
+}
+
+pub fn select_subtitle(state: &Rc<AppState>, ui: &AppWindow, id: i32) {
+    let id = (id >= 0).then_some(id);
+    if let Some(p) = &state.player {
+        let _ = p.select_subtitle(id.map(i64::from));
+    }
+    mark_selected(ui, TrackKind::Subtitle, id);
+}
+
+pub fn cycle_track(state: &Rc<AppState>, ui: &AppWindow, kind: TrackKind) {
+    if let Some(p) = &state.player {
+        let _ = p.cycle_track(kind);
+    }
+    // mpv braucht einen Moment, bis die neue Auswahl in der Spurliste steht.
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(150), move || {
+        if let Some(ui) = weak.upgrade() {
+            update_tracks(&crate::state::state(), &ui);
+        }
+    });
+}
+
+pub fn toggle_fullscreen(ui: &AppWindow) {
+    let p = ui.global::<PlayerState>();
+    let fs = !p.get_fullscreen();
+    ui.window().set_fullscreen(fs);
+    p.set_fullscreen(fs);
+}

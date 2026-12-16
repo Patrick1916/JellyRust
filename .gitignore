@@ -1,0 +1,4 @@
+/target
+/third_party/mpv
+*.swp
+.DS_Store

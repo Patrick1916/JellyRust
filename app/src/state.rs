@@ -1,0 +1,240 @@
+//! Zentraler App-Zustand, der nur im UI-Thread lebt.
+//!
+//! Hintergrundaufgaben (Netzwerk, Bilder dekodieren) laufen in Tokio und
+//! melden ihre Ergebnisse über [`run_ui`] zurück in den UI-Thread.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use jf_api::Client;
+use jf_api::models::BaseItemDto;
+use jr_player::Player;
+use slint::VecModel;
+
+use crate::config::{Config, Paths, TokenStore};
+use crate::images::ImageCache;
+use crate::{AppWindow, ItemCard};
+
+/// Eine Bibliothek oder ein Ordner, dessen Inhalt als Raster gezeigt wird.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LibView {
+    pub id: String,
+    pub title: String,
+    pub collection_type: Option<String>,
+    /// Unterordner oder Sammlung statt Bibliothekswurzel.
+    pub folder: bool,
+}
+
+/// Eine Seite im Navigationsverlauf.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Route {
+    Home,
+    Search,
+    Library(LibView),
+    Detail { id: String },
+}
+
+#[derive(Default)]
+pub struct HomeData {
+    pub generation: u64,
+    /// Einträge je Zeile, passend zu `models`.
+    pub rows: Vec<Vec<BaseItemDto>>,
+    pub models: Vec<Rc<VecModel<ItemCard>>>,
+    pub hero: Option<BaseItemDto>,
+}
+
+#[derive(Default)]
+pub struct LibraryData {
+    pub generation: u64,
+    /// Welche Ansicht gerade geladen ist.
+    pub view: Option<LibView>,
+    pub items: Vec<BaseItemDto>,
+    pub wide: bool,
+    /// Bilder: geladen bzw. unterwegs (Indizes im Modell).
+    pub loaded: HashSet<usize>,
+    pub pending: HashSet<usize>,
+    pub first: usize,
+    pub last: usize,
+}
+
+/// Mit Tokio geteilt: welcher Bereich der Bibliothek gerade sichtbar ist.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct VisibleWindow {
+    pub generation: u64,
+    pub first: usize,
+    pub last: usize,
+}
+
+#[derive(Default)]
+pub struct DetailData {
+    pub generation: u64,
+    pub item: Option<BaseItemDto>,
+    pub seasons: Vec<BaseItemDto>,
+    pub episodes: Vec<BaseItemDto>,
+    pub episodes_generation: u64,
+}
+
+#[derive(Default)]
+pub struct SearchData {
+    pub generation: u64,
+    pub items: Vec<BaseItemDto>,
+}
+
+/// Laufende Wiedergabe.
+pub struct PlaybackSession {
+    pub item: BaseItemDto,
+    pub media_source_id: Option<String>,
+    pub play_session_id: Option<String>,
+    pub method: Option<jf_api::models::PlayMethod>,
+    pub position: f64,
+    pub duration: f64,
+    pub paused: bool,
+    pub started: bool,
+    /// Folgen, die danach automatisch abgespielt werden.
+    pub queue: Vec<BaseItemDto>,
+}
+
+/// Laufende Quick-Connect-Anmeldung.
+pub struct QuickConnect {
+    pub client: Client,
+    pub secret: String,
+    pub server_name: String,
+}
+
+pub struct AppState {
+    pub rt: tokio::runtime::Handle,
+    pub paths: Paths,
+    pub config: RefCell<Config>,
+    pub tokens: TokenStore,
+    pub client: RefCell<Option<Client>>,
+    pub ui: slint::Weak<AppWindow>,
+
+    pub libraries: RefCell<Vec<BaseItemDto>>,
+    pub stack: RefCell<Vec<Route>>,
+    pub home: RefCell<HomeData>,
+    pub library: RefCell<LibraryData>,
+    pub library_model: Rc<VecModel<ItemCard>>,
+    pub visible: Arc<Mutex<VisibleWindow>>,
+    pub detail: RefCell<DetailData>,
+    pub episodes_model: Rc<VecModel<ItemCard>>,
+    pub search: RefCell<SearchData>,
+    pub search_model: Rc<VecModel<ItemCard>>,
+    pub search_timer: slint::Timer,
+
+    pub images: RefCell<ImageCache>,
+    pub image_limit: Arc<tokio::sync::Semaphore>,
+
+    pub player: Option<Player>,
+    pub playback: RefCell<Option<PlaybackSession>>,
+    /// Ob mpv gerade ins Fenster zeichnen soll.
+    pub video_active: Rc<Cell<bool>>,
+    pub hide_controls_timer: slint::Timer,
+    pub progress_timer: slint::Timer,
+
+    pub quick_connect: RefCell<Option<QuickConnect>>,
+    pub quick_connect_timer: slint::Timer,
+
+    generation: Cell<u64>,
+}
+
+thread_local! {
+    static STATE: OnceCell<Rc<AppState>> = const { OnceCell::new() };
+}
+
+/// Zugriff auf den App-Zustand (nur im UI-Thread).
+pub fn state() -> Rc<AppState> {
+    STATE.with(|s| s.get().expect("AppState noch nicht angelegt").clone())
+}
+
+/// Führt `f` im UI-Thread aus, sofern das Fenster noch existiert.
+pub fn run_ui(f: impl FnOnce(&Rc<AppState>, &AppWindow) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        let s = state();
+        if let Some(ui) = s.ui.upgrade() {
+            f(&s, &ui);
+        }
+    });
+}
+
+impl AppState {
+    pub fn install(
+        rt: tokio::runtime::Handle,
+        paths: Paths,
+        config: Config,
+        ui: &AppWindow,
+        player: Option<Player>,
+        video_active: Rc<Cell<bool>>,
+    ) -> Rc<AppState> {
+        let state = Rc::new(AppState {
+            rt,
+            tokens: TokenStore::new(&paths),
+            paths,
+            config: RefCell::new(config),
+            client: RefCell::new(None),
+            ui: slint::ComponentHandle::as_weak(ui),
+            libraries: Default::default(),
+            stack: Default::default(),
+            home: Default::default(),
+            library: Default::default(),
+            library_model: Rc::new(VecModel::default()),
+            visible: Default::default(),
+            detail: Default::default(),
+            episodes_model: Rc::new(VecModel::default()),
+            search: Default::default(),
+            search_model: Rc::new(VecModel::default()),
+            search_timer: Default::default(),
+            images: Default::default(),
+            image_limit: Arc::new(tokio::sync::Semaphore::new(6)),
+            player,
+            playback: RefCell::new(None),
+            video_active,
+            hide_controls_timer: Default::default(),
+            progress_timer: Default::default(),
+            quick_connect: RefCell::new(None),
+            quick_connect_timer: Default::default(),
+            generation: Cell::new(0),
+        });
+        STATE.with(|s| {
+            if s.set(state.clone()).is_err() {
+                panic!("AppState wurde zweimal angelegt");
+            }
+        });
+        state
+    }
+
+    /// Fortlaufende Nummer, um verspätete Antworten alter Anfragen zu erkennen.
+    pub fn next_generation(&self) -> u64 {
+        let g = self.generation.get() + 1;
+        self.generation.set(g);
+        g
+    }
+
+    pub fn client(&self) -> Option<Client> {
+        self.client.borrow().clone()
+    }
+
+    pub fn current_route(&self) -> Option<Route> {
+        self.stack.borrow().last().cloned()
+    }
+
+    pub fn save_config(&self) {
+        if let Err(e) = self.config.borrow().save(&self.paths) {
+            tracing::warn!("Einstellungen konnten nicht gespeichert werden: {e}");
+        }
+    }
+
+    pub fn device_name() -> String {
+        gethostname::gethostname().to_string_lossy().into_owned()
+    }
+
+    pub fn client_info(&self) -> jf_api::ClientInfo {
+        jf_api::ClientInfo::new(
+            "JellyRust",
+            env!("CARGO_PKG_VERSION"),
+            Self::device_name(),
+            self.config.borrow().device_id.clone(),
+        )
+    }
+}

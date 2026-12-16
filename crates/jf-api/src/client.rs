@@ -1,0 +1,622 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use reqwest::{Method, RequestBuilder, Response, StatusCode, header};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use url::Url;
+
+use crate::auth::{ClientInfo, authorization_header};
+use crate::error::{Error, Result};
+use crate::models::*;
+use crate::query::ItemsQuery;
+
+/// Angemeldete Sitzung: Zugriffstoken und Benutzer-ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    pub access_token: String,
+    pub user_id: String,
+}
+
+/// Client für genau einen Jellyfin-Server.
+///
+/// Der Client ist billig zu klonen (der HTTP-Verbindungspool wird geteilt).
+#[derive(Debug, Clone)]
+pub struct Client {
+    http: reqwest::Client,
+    base: Url,
+    info: Arc<ClientInfo>,
+    session: Option<Session>,
+}
+
+/// Bringt eine eingegebene Serveradresse in eine einheitliche Form.
+///
+/// `jellyfin.local:8096` wird zu `http://jellyfin.local:8096/`, ein
+/// abschließender Schrägstrich wird ergänzt, damit Unterpfade wie
+/// `https://example.org/jellyfin` erhalten bleiben.
+pub fn normalize_server_url(input: &str) -> Result<Url> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err(Error::InvalidUrl("leer".into()));
+    }
+    let with_scheme = if trimmed.contains("://") {
+        trimmed.to_owned()
+    } else {
+        format!("http://{trimmed}")
+    };
+    let mut url =
+        Url::parse(&with_scheme).map_err(|e| Error::InvalidUrl(format!("{input}: {e}")))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
+        return Err(Error::InvalidUrl(input.to_owned()));
+    }
+    url.set_query(None);
+    url.set_fragment(None);
+    if !url.path().ends_with('/') {
+        let p = format!("{}/", url.path());
+        url.set_path(&p);
+    }
+    Ok(url)
+}
+
+impl Client {
+    /// Erstellt einen Client für den Server unter `server` (noch ohne Anmeldung).
+    pub fn new(server: &str, info: ClientInfo) -> Result<Self> {
+        let base = normalize_server_url(server)?;
+        let http = reqwest::Client::builder()
+            .user_agent(format!("{}/{}", info.client, info.version))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .build()?;
+        Ok(Self {
+            http,
+            base,
+            info: Arc::new(info),
+            session: None,
+        })
+    }
+
+    /// Gibt eine Kopie des Clients mit gesetzter Sitzung zurück.
+    pub fn with_session(mut self, session: Session) -> Self {
+        self.session = Some(session);
+        self
+    }
+
+    pub fn session(&self) -> Option<&Session> {
+        self.session.as_ref()
+    }
+
+    pub fn base_url(&self) -> &Url {
+        &self.base
+    }
+
+    pub fn client_info(&self) -> &ClientInfo {
+        &self.info
+    }
+
+    /// Wert des Authorization-Headers für die aktuelle Sitzung. Wird z. B. an
+    /// mpv weitergegeben, damit der Videostream ohne Token in der URL lädt.
+    pub fn authorization_header(&self) -> String {
+        authorization_header(
+            &self.info,
+            self.session.as_ref().map(|s| s.access_token.as_str()),
+        )
+    }
+
+    fn user_id(&self) -> Result<&str> {
+        self.session
+            .as_ref()
+            .map(|s| s.user_id.as_str())
+            .ok_or(Error::NotLoggedIn)
+    }
+
+    /// Baut eine absolute URL aus Pfadsegmenten relativ zur Serveradresse.
+    pub fn endpoint(&self, segments: &[&str]) -> Url {
+        let mut url = self.base.clone();
+        url.path_segments_mut()
+            .expect("http(s)-URLs haben immer Pfadsegmente")
+            .pop_if_empty()
+            .extend(segments);
+        url
+    }
+
+    /// Macht aus einer relativen Server-URL (z. B. `TranscodingUrl`) eine absolute.
+    pub fn resolve(&self, relative: &str) -> Result<Url> {
+        let rel = relative.trim_start_matches('/');
+        self.base
+            .join(rel)
+            .map_err(|e| Error::InvalidUrl(e.to_string()))
+    }
+
+    fn request(&self, method: Method, url: Url) -> RequestBuilder {
+        self.http
+            .request(method, url)
+            .header(header::AUTHORIZATION, self.authorization_header())
+            .header(header::ACCEPT, "application/json")
+    }
+
+    async fn check(resp: Response) -> Result<Response> {
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(resp);
+        }
+        Err(match status {
+            StatusCode::UNAUTHORIZED => Error::Unauthorized,
+            StatusCode::FORBIDDEN => Error::Forbidden,
+            StatusCode::NOT_FOUND => Error::NotFound,
+            _ => {
+                let mut message = resp.text().await.unwrap_or_default();
+                message.truncate(300);
+                Error::Status {
+                    status: status.as_u16(),
+                    message,
+                }
+            }
+        })
+    }
+
+    async fn json<T: DeserializeOwned>(req: RequestBuilder) -> Result<T> {
+        let resp = Self::check(req.send().await?).await?;
+        let bytes = resp.bytes().await?;
+        serde_json::from_slice(&bytes).map_err(|e| Error::Decode(e.to_string()))
+    }
+
+    async fn send_json<B: Serialize>(&self, url: Url, body: &B) -> Result<()> {
+        Self::check(self.request(Method::POST, url).json(body).send().await?).await?;
+        Ok(())
+    }
+
+    /// `GET /System/Info/Public`: Name und Version des Servers, ohne Anmeldung.
+    pub async fn public_info(&self) -> Result<PublicSystemInfo> {
+        Self::json(self.request(Method::GET, self.endpoint(&["System", "Info", "Public"]))).await
+    }
+
+    /// `POST /Users/AuthenticateByName`. Gibt bei Erfolg einen angemeldeten
+    /// Client und das Ergebnis zurück.
+    pub async fn authenticate_by_name(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> Result<(Client, AuthenticationResult)> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Body<'a> {
+            username: &'a str,
+            pw: &'a str,
+        }
+        let req = self
+            .request(
+                Method::POST,
+                self.endpoint(&["Users", "AuthenticateByName"]),
+            )
+            .json(&Body {
+                username,
+                pw: password,
+            });
+        let result: AuthenticationResult = Self::json(req).await?;
+        let client = self.clone().with_session(Session {
+            access_token: result.access_token.clone(),
+            user_id: result.user.id.clone(),
+        });
+        Ok((client, result))
+    }
+
+    /// `GET /Users/Me`: prüft, ob das gespeicherte Token noch gilt.
+    pub async fn current_user(&self) -> Result<UserDto> {
+        self.user_id()?;
+        Self::json(self.request(Method::GET, self.endpoint(&["Users", "Me"]))).await
+    }
+
+    /// `POST /Sessions/Logout`: macht das Token auf dem Server ungültig.
+    pub async fn logout(&self) -> Result<()> {
+        self.user_id()?;
+        Self::check(
+            self.request(Method::POST, self.endpoint(&["Sessions", "Logout"]))
+                .send()
+                .await?,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// `GET /UserViews`: die Bibliotheken des Benutzers.
+    pub async fn user_views(&self) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["UserViews"]))
+            .query(&[("userId", user_id)]);
+        Self::json(req).await
+    }
+
+    /// `GET /Items` mit Filtern und Paging.
+    pub async fn items(&self, query: &ItemsQuery) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Items"]))
+            .query(&query.to_pairs(user_id));
+        Self::json(req).await
+    }
+
+    /// `GET /Items/{id}`: ein einzelner Eintrag mit Details.
+    pub async fn item(&self, item_id: &str) -> Result<BaseItemDto> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Items", item_id]))
+            .query(&[("userId", user_id)]);
+        Self::json(req).await
+    }
+
+    /// `GET /Shows/{id}/Episodes`: alle Folgen einer Serie in Reihenfolge.
+    pub async fn episodes(&self, series_id: &str) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(
+                Method::GET,
+                self.endpoint(&["Shows", series_id, "Episodes"]),
+            )
+            .query(&[
+                ("userId", user_id),
+                ("fields", "Overview,PrimaryImageAspectRatio"),
+                ("enableImageTypes", "Primary,Thumb"),
+                ("imageTypeLimit", "1"),
+            ]);
+        Self::json(req).await
+    }
+
+    fn home_query(user_id: &str, limit: u32) -> Vec<(&'static str, String)> {
+        vec![
+            ("userId", user_id.to_owned()),
+            ("limit", limit.to_string()),
+            ("fields", "PrimaryImageAspectRatio,Overview".into()),
+            ("enableImageTypes", "Primary,Backdrop,Thumb".into()),
+            ("imageTypeLimit", "1".into()),
+            ("enableUserData", "true".into()),
+        ]
+    }
+
+    /// `GET /UserItems/Resume`: angefangene Filme und Folgen.
+    pub async fn resume_items(&self, limit: u32) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let mut q = Self::home_query(user_id, limit);
+        q.push(("mediaTypes", "Video".into()));
+        Self::json(
+            self.request(Method::GET, self.endpoint(&["UserItems", "Resume"]))
+                .query(&q),
+        )
+        .await
+    }
+
+    /// `GET /Shows/NextUp`: die jeweils nächste Folge laufender Serien.
+    pub async fn next_up(&self, limit: u32) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let mut q = Self::home_query(user_id, limit);
+        q.push(("enableResumable", "false".into()));
+        Self::json(
+            self.request(Method::GET, self.endpoint(&["Shows", "NextUp"]))
+                .query(&q),
+        )
+        .await
+    }
+
+    /// `GET /Items/Latest`: zuletzt hinzugefügt, optional je Bibliothek.
+    pub async fn latest(&self, parent_id: Option<&str>, limit: u32) -> Result<Vec<BaseItemDto>> {
+        let user_id = self.user_id()?;
+        let mut q = Self::home_query(user_id, limit);
+        if let Some(p) = parent_id {
+            q.push(("parentId", p.to_owned()));
+        }
+        Self::json(
+            self.request(Method::GET, self.endpoint(&["Items", "Latest"]))
+                .query(&q),
+        )
+        .await
+    }
+
+    /// `GET /Shows/{id}/Seasons`.
+    pub async fn seasons(&self, series_id: &str) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(Method::GET, self.endpoint(&["Shows", series_id, "Seasons"]))
+            .query(&[
+                ("userId", user_id),
+                ("enableImageTypes", "Primary"),
+                ("imageTypeLimit", "1"),
+            ]);
+        Self::json(req).await
+    }
+
+    /// `GET /Shows/{id}/Episodes?seasonId=`: Folgen einer Staffel.
+    pub async fn season_episodes(&self, series_id: &str, season_id: &str) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(
+                Method::GET,
+                self.endpoint(&["Shows", series_id, "Episodes"]),
+            )
+            .query(&[
+                ("userId", user_id),
+                ("seasonId", season_id),
+                ("fields", "Overview,PrimaryImageAspectRatio"),
+                ("enableImageTypes", "Primary,Thumb"),
+                ("imageTypeLimit", "1"),
+            ]);
+        Self::json(req).await
+    }
+
+    /// Suche über Filme, Serien und Folgen.
+    pub async fn search(&self, term: &str, limit: u32) -> Result<ItemsResult> {
+        let q = ItemsQuery {
+            search_term: Some(term.to_owned()),
+            recursive: true,
+            include_item_types: vec![
+                crate::models::BaseItemKind::Movie,
+                crate::models::BaseItemKind::Series,
+                crate::models::BaseItemKind::Episode,
+            ],
+            limit: Some(limit),
+            fields: vec!["PrimaryImageAspectRatio".into()],
+            ..Default::default()
+        };
+        self.items(&q).await
+    }
+
+    /// Als gesehen bzw. ungesehen markieren.
+    pub async fn set_played(&self, item_id: &str, played: bool) -> Result<()> {
+        let user_id = self.user_id()?;
+        let method = if played { Method::POST } else { Method::DELETE };
+        let req = self
+            .request(method, self.endpoint(&["UserPlayedItems", item_id]))
+            .query(&[("userId", user_id)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// Als Favorit markieren bzw. entfernen.
+    pub async fn set_favorite(&self, item_id: &str, favorite: bool) -> Result<()> {
+        let user_id = self.user_id()?;
+        let method = if favorite {
+            Method::POST
+        } else {
+            Method::DELETE
+        };
+        let req = self
+            .request(method, self.endpoint(&["UserFavoriteItems", item_id]))
+            .query(&[("userId", user_id)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// `GET /QuickConnect/Enabled`.
+    pub async fn quick_connect_enabled(&self) -> Result<bool> {
+        Self::json(self.request(Method::GET, self.endpoint(&["QuickConnect", "Enabled"]))).await
+    }
+
+    /// `POST /QuickConnect/Initiate`: liefert Code (zum Anzeigen) und Secret.
+    pub async fn quick_connect_initiate(&self) -> Result<QuickConnectResult> {
+        Self::json(self.request(Method::POST, self.endpoint(&["QuickConnect", "Initiate"]))).await
+    }
+
+    /// `GET /QuickConnect/Connect`: Status einer Quick-Connect-Anfrage.
+    pub async fn quick_connect_status(&self, secret: &str) -> Result<QuickConnectResult> {
+        let req = self
+            .request(Method::GET, self.endpoint(&["QuickConnect", "Connect"]))
+            .query(&[("secret", secret)]);
+        Self::json(req).await
+    }
+
+    /// `POST /QuickConnect/Authorize`: bestätigt einen Code mit der eigenen
+    /// Sitzung (z. B. um ein anderes Gerät anzumelden).
+    pub async fn quick_connect_authorize(&self, code: &str) -> Result<()> {
+        self.user_id()?;
+        let req = self
+            .request(Method::POST, self.endpoint(&["QuickConnect", "Authorize"]))
+            .query(&[("code", code)]);
+        Self::check(req.send().await?).await?;
+        Ok(())
+    }
+
+    /// `POST /Users/AuthenticateWithQuickConnect`, nachdem der Code bestätigt wurde.
+    pub async fn authenticate_with_quick_connect(
+        &self,
+        secret: &str,
+    ) -> Result<(Client, AuthenticationResult)> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Body<'a> {
+            secret: &'a str,
+        }
+        let req = self
+            .request(
+                Method::POST,
+                self.endpoint(&["Users", "AuthenticateWithQuickConnect"]),
+            )
+            .json(&Body { secret });
+        let result: AuthenticationResult = Self::json(req).await?;
+        let client = self.clone().with_session(Session {
+            access_token: result.access_token.clone(),
+            user_id: result.user.id.clone(),
+        });
+        Ok((client, result))
+    }
+
+    /// URL eines Bildes in der gewünschten Höhe (in Pixeln).
+    pub fn image_url(
+        &self,
+        item_id: &str,
+        image_type: &str,
+        tag: Option<&str>,
+        max_height: u32,
+    ) -> Url {
+        let mut url = self.endpoint(&["Items", item_id, "Images", image_type]);
+        {
+            let mut q = url.query_pairs_mut();
+            q.append_pair("fillHeight", &max_height.to_string());
+            q.append_pair("quality", "90");
+            if let Some(tag) = tag {
+                q.append_pair("tag", tag);
+            }
+        }
+        url
+    }
+
+    /// Lädt ein Bild (JPEG/PNG/WebP) als Bytes.
+    pub async fn fetch_image(&self, url: Url) -> Result<Vec<u8>> {
+        let resp = Self::check(
+            self.request(Method::GET, url)
+                .header(header::ACCEPT, "image/*")
+                .send()
+                .await?,
+        )
+        .await?;
+        Ok(resp.bytes().await?.to_vec())
+    }
+
+    /// `POST /Items/{id}/PlaybackInfo` mit dem mpv-Geräteprofil.
+    pub async fn playback_info(
+        &self,
+        item_id: &str,
+        start_ticks: Option<i64>,
+    ) -> Result<PlaybackInfoResponse> {
+        let user_id = self.user_id()?.to_owned();
+        let body = PlaybackInfoRequest {
+            user_id: user_id.clone(),
+            start_time_ticks: start_ticks,
+            auto_open_live_stream: true,
+            enable_direct_play: true,
+            enable_direct_stream: true,
+            enable_transcoding: true,
+            device_profile: DeviceProfile::mpv_desktop(),
+        };
+        let req = self
+            .request(
+                Method::POST,
+                self.endpoint(&["Items", item_id, "PlaybackInfo"]),
+            )
+            .query(&[("userId", user_id.as_str())])
+            .json(&body);
+        Self::json(req).await
+    }
+
+    /// Wählt für eine Medienquelle die passende Stream-URL und Abspielart.
+    ///
+    /// Direct Play wird bevorzugt (statischer Stream, mpv dekodiert selbst),
+    /// sonst die HLS-URL des Servers.
+    pub fn stream_url(
+        &self,
+        item_id: &str,
+        source: &MediaSourceInfo,
+        play_session_id: Option<&str>,
+    ) -> Result<(Url, PlayMethod)> {
+        if source.supports_direct_play || source.supports_direct_stream {
+            let mut url = self.endpoint(&["Videos", item_id, "stream"]);
+            {
+                let mut q = url.query_pairs_mut();
+                q.append_pair("static", "true");
+                q.append_pair("mediaSourceId", &source.id);
+                if let Some(tag) = &source.e_tag {
+                    q.append_pair("tag", tag);
+                }
+                if let Some(ps) = play_session_id {
+                    q.append_pair("playSessionId", ps);
+                }
+            }
+            let method = if source.supports_direct_play {
+                PlayMethod::DirectPlay
+            } else {
+                PlayMethod::DirectStream
+            };
+            return Ok((url, method));
+        }
+        match &source.transcoding_url {
+            Some(t) => Ok((self.resolve(t)?, PlayMethod::Transcode)),
+            None => Err(Error::Decode(
+                "Server bietet keine abspielbare Quelle an".into(),
+            )),
+        }
+    }
+
+    /// URL einer externen Untertitelspur (`DeliveryUrl`), absolut gemacht.
+    pub fn subtitle_url(&self, stream: &MediaStream) -> Option<Url> {
+        stream
+            .delivery_url
+            .as_deref()
+            .and_then(|u| self.resolve(u).ok())
+    }
+
+    pub async fn report_playback_start(&self, report: &PlaybackReport) -> Result<()> {
+        self.send_json(self.endpoint(&["Sessions", "Playing"]), report)
+            .await
+    }
+
+    pub async fn report_playback_progress(&self, report: &PlaybackReport) -> Result<()> {
+        self.send_json(self.endpoint(&["Sessions", "Playing", "Progress"]), report)
+            .await
+    }
+
+    pub async fn report_playback_stopped(&self, report: &PlaybackReport) -> Result<()> {
+        self.send_json(self.endpoint(&["Sessions", "Playing", "Stopped"]), report)
+            .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_adds_scheme_and_slash() {
+        assert_eq!(
+            normalize_server_url("jf.local:8096").unwrap().as_str(),
+            "http://jf.local:8096/"
+        );
+        assert_eq!(
+            normalize_server_url(" https://example.org/jellyfin ")
+                .unwrap()
+                .as_str(),
+            "https://example.org/jellyfin/"
+        );
+        assert!(normalize_server_url("").is_err());
+        assert!(normalize_server_url("ftp://x").is_err());
+    }
+
+    #[test]
+    fn endpoint_keeps_subpath() {
+        let c = Client::new(
+            "https://example.org/jellyfin",
+            ClientInfo::new("a", "1", "b", "c"),
+        )
+        .unwrap();
+        assert_eq!(
+            c.endpoint(&["Users", "Me"]).as_str(),
+            "https://example.org/jellyfin/Users/Me"
+        );
+        assert_eq!(
+            c.resolve("/videos/1/master.m3u8?x=1").unwrap().as_str(),
+            "https://example.org/jellyfin/videos/1/master.m3u8?x=1"
+        );
+    }
+
+    #[test]
+    fn stream_url_prefers_direct_play() {
+        let c = Client::new("http://h:8096", ClientInfo::new("a", "1", "b", "c")).unwrap();
+        let src = MediaSourceInfo {
+            id: "s1".into(),
+            supports_direct_play: true,
+            ..Default::default()
+        };
+        let (url, m) = c.stream_url("i1", &src, Some("ps")).unwrap();
+        assert_eq!(m, PlayMethod::DirectPlay);
+        assert_eq!(
+            url.as_str(),
+            "http://h:8096/Videos/i1/stream?static=true&mediaSourceId=s1&playSessionId=ps"
+        );
+
+        let src = MediaSourceInfo {
+            id: "s1".into(),
+            transcoding_url: Some("/videos/i1/master.m3u8?a=b".into()),
+            ..Default::default()
+        };
+        let (url, m) = c.stream_url("i1", &src, None).unwrap();
+        assert_eq!(m, PlayMethod::Transcode);
+        assert_eq!(url.as_str(), "http://h:8096/videos/i1/master.m3u8?a=b");
+    }
+}
