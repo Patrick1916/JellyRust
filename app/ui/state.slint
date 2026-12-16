@@ -53,6 +53,16 @@ export struct SeasonTab {
     card: ItemCard,
 }
 
+// Kapitelmarke im Player.
+export struct ChapterItem {
+    // Anteil an der Gesamtdauer (0..1) für die Markierung auf der Zeitleiste
+    fraction: float,
+    name: string,
+    time-text: string,
+    image: image,
+    has-image: bool,
+}
+
 export struct TrackItem {
     id: int,
     label: string,
@@ -346,6 +356,12 @@ export global PlayerState {
     in property <[ItemCard]> ep-items;
     in property <string> ep-current-id;
     in property <bool> ep-loading;
+    in property <[ChapterItem]> chapters;
+    in property <int> chapter-index: -1;
+    // Kapitel an der Mausposition auf der Zeitleiste
+    in property <string> preview-chapter;
+    callback seek-chapter(int);
+    callback chapter-step(int);
     callback toggle-pause();
     callback seek(float);
     callback seek-relative(float);

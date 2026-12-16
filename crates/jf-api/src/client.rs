@@ -686,20 +686,23 @@ impl Client {
         Ok(result.items)
     }
 
-    /// Trickplay-Infos eines Videos: die Auflösung, die `preferred_width` am
-    /// nächsten kommt, samt Medienquelle. `None`, wenn der Server keine hat.
-    pub async fn trickplay_info(
+    /// Zusatzinfos für den Player: Trickplay-Auflösung, die `preferred_width`
+    /// am nächsten kommt (samt Medienquelle), und die Kapitelmarken.
+    pub async fn playback_details(
         &self,
         item_id: &str,
         media_source_id: Option<&str>,
         preferred_width: u32,
-    ) -> Result<Option<(String, TrickplayInfo)>> {
+    ) -> Result<PlaybackDetails> {
         let user_id = self.user_id()?;
         let req = self
             .request(Method::GET, self.endpoint(&["Items", item_id]))
-            .query(&[("userId", user_id), ("fields", "Trickplay")]);
+            .query(&[("userId", user_id), ("fields", "Trickplay,Chapters")]);
         let item: BaseItemDto = Self::json(req).await?;
-        Ok(pick_trickplay(&item, media_source_id, preferred_width))
+        Ok(PlaybackDetails {
+            trickplay: pick_trickplay(&item, media_source_id, preferred_width),
+            chapters: item.chapters,
+        })
     }
 
     /// URL eines Trickplay-Kachelbildes.
@@ -739,6 +742,16 @@ impl Client {
                 q.append_pair("tag", tag);
             }
         }
+        url
+    }
+
+    /// Vorschaubild eines Kapitels (`GET /Items/{id}/Images/Chapter/{index}`).
+    pub fn chapter_image_url(&self, item_id: &str, index: u32, tag: &str, max_height: u32) -> Url {
+        let mut url = self.endpoint(&["Items", item_id, "Images", "Chapter", &index.to_string()]);
+        url.query_pairs_mut()
+            .append_pair("tag", tag)
+            .append_pair("fillHeight", &max_height.to_string())
+            .append_pair("quality", "90");
         url
     }
 
@@ -875,6 +888,14 @@ impl Client {
         self.send_json(self.endpoint(&["Sessions", "Playing", "Stopped"]), report)
             .await
     }
+}
+
+/// Ergebnis von [`Client::playback_details`].
+#[derive(Debug, Clone, Default)]
+pub struct PlaybackDetails {
+    /// Medienquelle und Trickplay-Auflösung, falls der Server Bilder hat.
+    pub trickplay: Option<(String, TrickplayInfo)>,
+    pub chapters: Vec<ChapterInfo>,
 }
 
 /// Wählt die passende Trickplay-Auflösung aus.

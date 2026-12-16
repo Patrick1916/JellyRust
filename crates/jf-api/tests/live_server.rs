@@ -172,8 +172,16 @@ async fn live_login_and_browse() {
     let movie_id = any_movie.items[0].id.clone();
     let segments = client.media_segments(&movie_id).await.unwrap();
     println!("Segmente: {}", segments.len());
-    let trickplay = client.trickplay_info(&movie_id, None, 320).await.unwrap();
-    println!("Trickplay: {trickplay:?}");
+    let details = client.playback_details(&movie_id, None, 320).await.unwrap();
+    println!("Trickplay: {:?}", details.trickplay);
+    // Das CI-Skript legt im Testfilm vier Kapitel an.
+    let names: Vec<_> = details.chapters.iter().map(|c| c.name.clone()).collect();
+    println!("Kapitel: {names:?}");
+    if std::env::var("JELLYRUST_EXPECT_CHAPTERS").is_ok() {
+        assert_eq!(details.chapters.len(), 4);
+        assert_eq!(details.chapters[1].name.as_deref(), Some("Die Ankunft"));
+        assert_eq!(details.chapters[1].start_seconds(), 4.0);
+    }
 
     // Quick Connect: neues Gerät startet, angemeldete Sitzung bestätigt
     if client.quick_connect_enabled().await.unwrap() {

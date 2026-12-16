@@ -187,6 +187,8 @@ pub struct PlaybackSession {
     pub segments: Vec<jf_api::models::MediaSegment>,
     /// Vorschaubilder für die Zeitleiste.
     pub trickplay: Option<crate::trickplay::Trickplay>,
+    /// Kapitelmarken (sortiert, mindestens zwei).
+    pub chapters: Vec<jf_api::models::ChapterInfo>,
     /// Position, ab der der Countdown zur nächsten Folge läuft.
     pub up_next_from: Option<f64>,
     /// Countdown für diese Folge abgebrochen.

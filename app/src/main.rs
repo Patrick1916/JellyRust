@@ -3,6 +3,7 @@
 
 mod cache;
 mod cards;
+mod chapters;
 mod config;
 mod desktop;
 mod detail;
@@ -424,11 +425,16 @@ fn wire_callbacks(ui: &AppWindow) {
         on_skip_segment,
         |s, ui| playback::skip_segment(&s, &ui)
     );
-    on!(
-        PlayerState,
-        on_preview_at,
-        |s, ui, v| trickplay::preview_at(&s, &ui, v as f64)
-    );
+    on!(PlayerState, on_preview_at, |s, ui, v| {
+        chapters::preview(&s, &ui, v as f64);
+        trickplay::preview_at(&s, &ui, v as f64)
+    });
+    on!(PlayerState, on_seek_chapter, |s, _ui, i| chapters::seek_to(
+        &s, i
+    ));
+    on!(PlayerState, on_chapter_step, |s, _ui, d| chapters::step(
+        &s, d
+    ));
     on!(PlayerState, on_close, |s, ui| playback::close(&s, &ui));
     on!(PlayerState, on_change_speed, |s, _ui, d| {
         playback::change_speed(&s, d as f64)

@@ -152,31 +152,6 @@ pub fn preview_at(state: &Rc<AppState>, ui: &AppWindow, seconds: f64) {
     });
 }
 
-/// Lädt nach dem Start der Wiedergabe die Trickplay-Infos.
-pub fn load_info(state: &Rc<AppState>, item_id: String, source_id: String) {
-    let Some(client) = state.client() else { return };
-    state.rt.spawn(async move {
-        let info = client
-            .trickplay_info(&item_id, Some(&source_id), PREFERRED_WIDTH)
-            .await;
-        run_ui(move |s, _ui| {
-            let Ok(Some((source, info))) = info else {
-                return;
-            };
-            if let Some(pb) = s.playback.borrow_mut().as_mut()
-                && pb.item.id == item_id
-            {
-                tracing::debug!(
-                    "Trickplay: {} Bilder à {} px",
-                    info.thumbnail_count,
-                    info.width
-                );
-                pb.trickplay = Some(Trickplay::new(item_id.clone(), source, info));
-            }
-        });
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { PlayerState, TrackItem, ItemCard, SeasonTab, SyncPlayState } from "state.slint";
+import { PlayerState, TrackItem, ItemCard, SeasonTab, SyncPlayState, ChapterItem } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 
 // Zeitleiste bzw. Lautstärkeregler. Zeigt beim Ziehen eine Vorschau und
@@ -9,6 +9,8 @@ component ValueBar inherits Rectangle {
     in property <float> value;
     in property <float> maximum: 1;
     in property <length> bar-height: 4px;
+    // Kapitelmarken: kleine Lücken in der Leiste
+    in property <[ChapterItem]> marks;
     out property <bool> hovering: ta.has-hover || ta.pressed;
     out property <float> preview: clamp(ta.mouse-x / self.width, 0, 1) * root.maximum;
     callback committed(float);
@@ -35,6 +37,13 @@ component ValueBar inherits Rectangle {
             width: parent.width * root.fraction;
             border-radius: parent.border-radius;
             background: Theme.accent;
+        }
+        for mark in root.marks: Rectangle {
+            visible: mark.fraction > 0.002 && mark.fraction < 0.998;
+            x: parent.width * mark.fraction - 1.5px;
+            width: 3px;
+            height: parent.height;
+            background: #000000b0;
         }
     }
 
@@ -181,6 +190,95 @@ component TrackMenu inherits Rectangle {
     }
 }
 
+// Kapitelliste: Sprung per Klick, aktuelles Kapitel hervorgehoben.
+component ChapterMenu inherits Rectangle {
+    in property <[ChapterItem]> chapters;
+    in property <int> current;
+    in property <length> limit: 400px;
+    callback selected(int);
+
+    property <bool> images: root.chapters.length > 0 && root.chapters[0].has-image;
+    property <length> row-h: root.images ? 64px : 40px;
+    width: root.images ? 380px : 320px;
+    height: min(root.limit, 46px + root.chapters.length * (root.row-h + 2px) + 16px);
+    border-radius: 12px;
+    background: #16171ef5;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: #00000090;
+    clip: true;
+
+    Text {
+        x: 20px;
+        y: 8px;
+        height: 30px;
+        text: "KAPITEL";
+        color: Theme.muted;
+        font-size: 12px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+
+    flick := Flickable {
+        x: 8px;
+        y: 40px;
+        width: parent.width - 16px;
+        height: parent.height - 48px;
+        // Aktuelles Kapitel sichtbar machen
+        init => {
+            self.content-y = -max(0px, min(root.current * (root.row-h + 2px) - self.height / 2 + root.row-h / 2, root.chapters.length * (root.row-h + 2px) - self.height));
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            alignment: start;
+            for chapter[i] in root.chapters: Rectangle {
+                height: root.row-h;
+                border-radius: 8px;
+                background: i == root.current ? #ffffff1c : (c-ta.has-hover ? Theme.hover : transparent);
+                HorizontalLayout {
+                    padding-left: root.images ? 6px : 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    if root.images: Rectangle {
+                        y: 6px;
+                        width: 92px;
+                        height: 52px;
+                        border-radius: 6px;
+                        background: #ffffff10;
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: chapter.image;
+                            image-fit: cover;
+                        }
+                    }
+                    Text {
+                        text: chapter.name;
+                        color: i == root.current ? Theme.text : Theme.muted;
+                        font-weight: i == root.current ? 700 : 400;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: chapter.time-text;
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+                c-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.selected(i); }
+                }
+            }
+        }
+    }
+}
+
 // Eine Folge in der Folgenliste des Players.
 component EpisodeItem inherits Rectangle {
     in property <ItemCard> data;
@@ -284,7 +382,7 @@ export component PlayerPage inherits Rectangle {
     forward-focus: keys;
     init => { keys.focus(); }
 
-    // 0 = keins, 1 = Ton, 2 = Untertitel, 3 = Folgen, 4 = Tastenkürzel, 5 = Tempo
+    // 0 = keins, 1 = Ton, 2 = Untertitel, 3 = Folgen, 4 = Tastenkürzel, 5 = Tempo, 6 = Kapitel
     property <int> open-menu: 0;
     // Position unter der Maus auf der Zeitleiste (-1 = keine)
     property <float> hover-seconds: seekbar.hovering ? seekbar.preview : -1;
@@ -357,6 +455,18 @@ export component PlayerPage inherits Rectangle {
             }
             if e.text == "=" {
                 PlayerState.reset-speed();
+                return accept;
+            }
+            if e.text == Key.PageDown && PlayerState.chapters.length > 0 {
+                PlayerState.chapter-step(1);
+                return accept;
+            }
+            if e.text == Key.PageUp && PlayerState.chapters.length > 0 {
+                PlayerState.chapter-step(-1);
+                return accept;
+            }
+            if e.text == "c" && PlayerState.chapters.length > 0 {
+                root.open-menu = root.open-menu == 6 ? 0 : 6;
                 return accept;
             }
             if e.text == Key.Home {
@@ -523,6 +633,7 @@ export component PlayerPage inherits Rectangle {
                     min-width: 52px;
                 }
                 seekbar := ValueBar {
+                    marks: PlayerState.chapters;
                     value: PlayerState.position;
                     maximum: PlayerState.duration;
                     committed(v) => { PlayerState.seek(v); }
@@ -601,6 +712,16 @@ export component PlayerPage inherits Rectangle {
                         mouse-cursor: pointer;
                         clicked => { root.open-menu = root.open-menu == 5 ? 0 : 5; }
                     }
+                }
+                // `visible` statt `if`, damit das Menü den Knopf findet
+                chap-btn := IconButton {
+                    visible: PlayerState.chapters.length > 0;
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.chapters;
+                    size: PlayerState.chapters.length > 0 ? 46px : 0px;
+                    icon-size: 24px;
+                    active: root.open-menu == 6;
+                    clicked => { root.open-menu = root.open-menu == 6 ? 0 : 6; }
                 }
                 if PlayerState.has-episodes: IconButton {
                     y: (parent.height - self.height) / 2;
@@ -686,8 +807,9 @@ export component PlayerPage inherits Rectangle {
 
         // Zeitvorschau (mit Trickplay-Bild) über der Zeitleiste
         if seekbar.hovering && PlayerState.duration > 0: Rectangle {
-            property <length> box-w: PlayerState.has-preview ? 240px : 64px;
-            property <length> box-h: PlayerState.has-preview ? 135px + 30px : 26px;
+            property <bool> has-chapter: PlayerState.preview-chapter != "";
+            property <length> box-w: PlayerState.has-preview ? 240px : (self.has-chapter ? min(240px, max(64px, chap-label.preferred-width + 24px)) : 64px);
+            property <length> box-h: (PlayerState.has-preview ? 135px + 30px : 26px) + (self.has-chapter ? 22px : 0px);
             x: clamp(28px + 66px + seekbar.width * clamp(seekbar.preview / PlayerState.duration, 0, 1) - self.width / 2, 8px, parent.width - self.width - 8px);
             y: 40px - self.height;
             width: self.box-w;
@@ -705,6 +827,20 @@ export component PlayerPage inherits Rectangle {
                 height: 135px;
                 source: PlayerState.preview-image;
                 image-fit: cover;
+            }
+            chap-label := Text {
+                visible: parent.has-chapter;
+                x: 12px;
+                y: parent.height - 26px - 22px + (PlayerState.has-preview ? 0px : 4px);
+                height: 22px;
+                width: parent.width - 24px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: PlayerState.preview-chapter;
+                color: white;
+                font-size: 13px;
+                font-weight: 700;
+                overflow: elide;
             }
             Text {
                 y: parent.height - 26px;
@@ -784,6 +920,18 @@ export component PlayerPage inherits Rectangle {
         tracks: PlayerState.subtitle-tracks;
         selected(id) => {
             PlayerState.select-subtitle(id);
+            root.open-menu = 0;
+        }
+    }
+
+    if root.open-menu == 6: ChapterMenu {
+        x: clamp(chap-btn.absolute-position.x - root.absolute-position.x + chap-btn.width / 2 - self.width / 2, 16px, parent.width - self.width - 16px);
+        y: chap-btn.absolute-position.y - root.absolute-position.y - self.height - 12px;
+        limit: chap-btn.absolute-position.y - root.absolute-position.y - 40px;
+        chapters: PlayerState.chapters;
+        current: PlayerState.chapter-index;
+        selected(i) => {
+            PlayerState.seek-chapter(i);
             root.open-menu = 0;
         }
     }
@@ -1025,6 +1173,7 @@ export component PlayerPage inherits Rectangle {
                 ShortcutRow { keys: "← / →"; action: "10 s zurück / 30 s vor"; }
                 ShortcutRow { keys: "Umschalt + ← / →"; action: "60 s zurück / vor"; }
                 ShortcutRow { keys: "Pos1"; action: "Zum Anfang"; }
+                ShortcutRow { keys: "Bild ↑ / Bild ↓, C"; action: "Voriges / Nächstes Kapitel, Kapitelliste"; }
                 ShortcutRow { keys: "↑ / ↓, Mausrad"; action: "Lauter / Leiser"; }
                 ShortcutRow { keys: "M"; action: "Stumm"; }
                 ShortcutRow { keys: "< / >"; action: "Langsamer / Schneller (= setzt zurück)"; }

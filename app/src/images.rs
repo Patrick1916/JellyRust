@@ -15,6 +15,8 @@ use crate::state::{AppState, run_ui};
 pub const CARD_HEIGHT: u32 = 360;
 /// Höhe für große Hintergrundbilder.
 pub const BACKDROP_HEIGHT: u32 = 720;
+/// Höhe der Kapitelbilder in der Kapitelliste.
+const CHAPTER_HEIGHT: u32 = 120;
 /// So viele Bytes dekodierter Bilder hält der Speicher-Cache höchstens.
 const CACHE_BYTES: usize = 192 << 20;
 
@@ -25,6 +27,8 @@ pub struct ImageSpec {
     pub image_type: &'static str,
     pub tag: String,
     pub height: u32,
+    /// Nummer bei Bildern mit mehreren Einträgen (Kapitelbilder).
+    pub index: Option<u32>,
 }
 
 impl ImageSpec {
@@ -34,7 +38,19 @@ impl ImageSpec {
             image_type,
             tag,
             height,
+            index: None,
         })
+    }
+
+    /// Vorschaubild eines Kapitels.
+    pub fn chapter(item_id: &str, index: u32, tag: &str) -> Self {
+        Self {
+            item_id: item_id.to_string(),
+            image_type: "Chapter",
+            tag: tag.to_string(),
+            height: CHAPTER_HEIGHT,
+            index: Some(index),
+        }
     }
 
     pub fn poster(item: &BaseItemDto) -> Option<Self> {
@@ -67,10 +83,12 @@ impl ImageSpec {
                 .filter(|c| c.is_ascii_alphanumeric())
                 .collect::<String>()
         };
+        let index = self.index.map(|i| format!("{i}")).unwrap_or_default();
         format!(
-            "{}_{}_{}_{}",
+            "{}_{}{}_{}_{}",
             safe(&self.item_id),
             self.image_type,
+            index,
             safe(&self.tag),
             self.height
         )
@@ -224,8 +242,14 @@ async fn fetch(
     let bytes = match tokio::fs::read(&cache_file).await {
         Ok(b) => b,
         Err(_) => {
-            let url =
-                client.image_url(&spec.item_id, spec.image_type, Some(&spec.tag), spec.height);
+            let url = match spec.index {
+                Some(index) => {
+                    client.chapter_image_url(&spec.item_id, index, &spec.tag, spec.height)
+                }
+                None => {
+                    client.image_url(&spec.item_id, spec.image_type, Some(&spec.tag), spec.height)
+                }
+            };
             let bytes = client.fetch_image(url).await.ok()?;
             let _ = tokio::fs::write(&cache_file, &bytes).await;
             bytes

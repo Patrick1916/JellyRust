@@ -51,6 +51,7 @@ jobs:
           JELLYFIN_TEST_URL: http://localhost:8096
           JELLYFIN_TEST_USER: jellyrust
           JELLYFIN_TEST_PASSWORD: test123
+          JELLYRUST_EXPECT_CHAPTERS: "1"
         run: cargo test --workspace -- --nocapture
 
       - name: Release-Build
