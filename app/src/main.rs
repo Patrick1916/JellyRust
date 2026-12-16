@@ -124,8 +124,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     let video_active = Rc::new(Cell::new(false));
+    let video_texture = Rc::new(Cell::new(None));
     if let Some(p) = &player
-        && let Err(e) = video::install(&ui, p.clone(), video_active.clone())
+        && let Err(e) = video::install(&ui, p.clone(), video_active.clone(), video_texture.clone())
     {
         tracing::error!("Video-Underlay nicht verfügbar: {e:?}");
     }
@@ -137,6 +138,7 @@ fn main() -> anyhow::Result<()> {
         &ui,
         player,
         video_active,
+        video_texture,
     );
 
     wire_callbacks(&ui);
@@ -179,6 +181,10 @@ fn wire_callbacks(ui: &AppWindow) {
 
     on!(NavState, on_show_home, |s, ui| nav::show_home(&s, &ui));
     on!(NavState, on_show_search, |s, ui| nav::show_search(&s, &ui));
+    on!(PlayerState, on_minimize, |s, ui| playback::minimize(
+        &s, &ui
+    ));
+    on!(PlayerState, on_expand, |s, ui| playback::expand(&s, &ui));
     on!(NavState, on_show_settings, |s, ui| nav::show_settings(
         &s, &ui
     ));

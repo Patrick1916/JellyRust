@@ -1,8 +1,13 @@
-//! mpv-Video unter der Slint-Oberfläche (OpenGL-Underlay).
+//! mpv-Video in der Slint-Oberfläche.
 //!
-//! Slint ruft vor jedem Bild `BeforeRendering` auf, nachdem der Hintergrund
-//! gelöscht wurde. Dort zeichnet mpv das aktuelle Videobild in denselben
-//! Framebuffer; anschließend zeichnet Slint die Bedienelemente darüber.
+//! Zwei Wege:
+//! - Vollbild-Player (OpenGL-Underlay): Slint ruft vor jedem Bild
+//!   `BeforeRendering` auf, nachdem der Hintergrund gelöscht wurde. Dort
+//!   zeichnet mpv das Videobild in denselben Framebuffer; danach zeichnet
+//!   Slint die Bedienelemente darüber.
+//! - Als Bild (Textur), z. B. für den Mini-Player oder Trailer auf der
+//!   Startseite: mpv zeichnet in eine eigene Textur, die Slint wie ein
+//!   normales Bild an beliebiger Stelle anzeigt.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -11,11 +16,145 @@ use glow::HasContext;
 use jr_player::{Player, VideoRenderer};
 use slint::ComponentHandle;
 
-use crate::AppWindow;
+use crate::{AppWindow, VideoState};
 
 struct Underlay {
     gl: glow::Context,
     renderer: VideoRenderer,
+    /// Textur für die Anzeige als Bild (Mini-Player, Trailer).
+    target: Option<Target>,
+}
+
+struct Target {
+    fbo: glow::NativeFramebuffer,
+    texture: glow::NativeTexture,
+    width: u32,
+    height: u32,
+}
+
+impl Target {
+    unsafe fn new(gl: &glow::Context, width: u32, height: u32) -> Option<Self> {
+        unsafe {
+            let texture = gl.create_texture().ok()?;
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                width as i32,
+                height as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_S,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_WRAP_T,
+                glow::CLAMP_TO_EDGE as i32,
+            );
+            let fbo = gl.create_framebuffer().ok()?;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            );
+            Some(Self {
+                fbo,
+                texture,
+                width,
+                height,
+            })
+        }
+    }
+
+    unsafe fn delete(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_framebuffer(self.fbo);
+            gl.delete_texture(self.texture);
+        }
+    }
+}
+
+impl Underlay {
+    /// Zeichnet das aktuelle mpv-Bild in die Textur. Gibt ein neues
+    /// Slint-Bild zurück, wenn die Textur neu angelegt wurde; sonst bleibt das
+    /// bisherige Bild gültig (gleiche Textur, neuer Inhalt).
+    ///
+    /// mpv wird bei jedem Neuzeichnen gerendert (nicht nur bei
+    /// `MPV_RENDER_UPDATE_FRAME`), sonst liefert es in eigene Texturen nur
+    /// schwarze Bilder. Neu gezeichnet wird, wenn mpv ein Bild meldet.
+    unsafe fn render_texture(&mut self, width: u32, height: u32) -> Option<slint::Image> {
+        let gl = &self.gl;
+        unsafe {
+            let fbo = gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING);
+            let saved = SavedGlState::save(gl);
+            let mut created = false;
+            if self
+                .target
+                .as_ref()
+                .is_some_and(|t| t.width != width || t.height != height)
+            {
+                self.target.take().unwrap().delete(gl);
+            }
+            if self.target.is_none() {
+                self.target = Target::new(gl, width, height);
+                created = true;
+            }
+            let mut image = None;
+            if let Some(t) = &self.target {
+                reset_for_mpv(gl, width as i32, height as i32);
+                match self.renderer.render_flipped(
+                    t.fbo.0.get() as i32,
+                    width as i32,
+                    height as i32,
+                    // In eigenen Texturen liegt Zeile 0 oben, wie Slint es erwartet.
+                    false,
+                ) {
+                    Ok(()) => {
+                        // mpv lässt den Alphakanal offen; Slint würde das Bild
+                        // sonst (teilweise) durchsichtig zeichnen.
+                        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(t.fbo));
+                        gl.disable(glow::SCISSOR_TEST);
+                        gl.color_mask(false, false, false, true);
+                        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                        gl.clear(glow::COLOR_BUFFER_BIT);
+                        gl.color_mask(true, true, true, true);
+                    }
+                    Err(e) => tracing::warn!("mpv-Bild nicht gezeichnet: {e}"),
+                }
+                if created {
+                    image = Some(
+                        slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(
+                            t.texture.0,
+                            (width, height).into(),
+                        )
+                        .build(),
+                    );
+                }
+            }
+            saved.restore(gl, fbo);
+            image
+        }
+    }
 }
 
 /// Von mpv veränderter OpenGL-Zustand, der für Slint wiederhergestellt wird.
@@ -129,10 +268,13 @@ fn native(id: i32) -> Option<std::num::NonZeroU32> {
 }
 
 /// Verbindet mpv mit dem Fenster. `active` steuert, ob gerade Video gezeigt wird.
+/// `texture`: Größe in Pixeln, wenn das Video als Bild (`VideoState.frame`)
+/// gebraucht wird, sonst `None`.
 pub fn install(
     ui: &AppWindow,
     player: Player,
     active: Rc<Cell<bool>>,
+    texture: Rc<Cell<Option<(u32, u32)>>>,
 ) -> Result<(), slint::SetRenderingNotifierError> {
     let weak = ui.as_weak();
     let mut underlay: Option<Underlay> = None;
@@ -158,16 +300,26 @@ pub fn install(
                             });
                         });
                         tracing::info!("mpv-Renderer bereit");
-                        underlay = Some(Underlay { gl, renderer });
+                        underlay = Some(Underlay {
+                            gl,
+                            renderer,
+                            target: None,
+                        });
                     }
                     Err(e) => tracing::error!("mpv-Renderer konnte nicht angelegt werden: {e}"),
                 }
             }
             slint::RenderingState::BeforeRendering => {
-                let (Some(u), Some(ui)) = (underlay.as_ref(), weak.upgrade()) else {
+                let (Some(u), Some(ui)) = (underlay.as_mut(), weak.upgrade()) else {
                     return;
                 };
                 if !active.get() {
+                    if let Some((w, h)) = texture.get() {
+                        if let Some(image) = unsafe { u.render_texture(w.max(16), h.max(16)) } {
+                            ui.global::<VideoState>().set_frame(image);
+                        }
+                        u.renderer.report_swap();
+                    }
                     return;
                 }
                 let size = ui.window().size();
@@ -192,7 +344,11 @@ pub fn install(
                 }
             }
             slint::RenderingState::RenderingTeardown => {
-                underlay = None;
+                if let Some(mut u) = underlay.take()
+                    && let Some(t) = u.target.take()
+                {
+                    unsafe { t.delete(&u.gl) };
+                }
             }
             _ => {}
         })

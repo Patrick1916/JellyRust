@@ -149,6 +149,8 @@ pub struct AppState {
     pub playback: RefCell<Option<PlaybackSession>>,
     /// Ob mpv gerade ins Fenster zeichnen soll.
     pub video_active: Rc<Cell<bool>>,
+    /// Größe der Video-Textur (Mini-Player, Trailer), `None` = aus.
+    pub video_texture: Rc<Cell<Option<(u32, u32)>>>,
     pub hide_controls_timer: slint::Timer,
     pub progress_timer: slint::Timer,
 
@@ -200,6 +202,7 @@ impl AppState {
         ui: &AppWindow,
         player: Option<Player>,
         video_active: Rc<Cell<bool>>,
+        video_texture: Rc<Cell<Option<(u32, u32)>>>,
     ) -> Rc<AppState> {
         let paths_for_prefs = paths.clone();
         let state = Rc::new(AppState {
@@ -230,6 +233,7 @@ impl AppState {
             player,
             playback: RefCell::new(None),
             video_active,
+            video_texture,
             hide_controls_timer: Default::default(),
             progress_timer: Default::default(),
             quick_connect: RefCell::new(None),

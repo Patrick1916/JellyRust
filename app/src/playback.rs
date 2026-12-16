@@ -264,6 +264,8 @@ pub fn play(
     p.set_paused(false);
     p.set_audio_tracks(ModelRc::new(VecModel::from(Vec::<TrackItem>::new())));
     p.set_subtitle_tracks(ModelRc::new(VecModel::from(Vec::<TrackItem>::new())));
+    p.set_mini(false);
+    state.video_texture.set(None);
     ui.set_page(Page::Player);
     state.video_active.set(true);
     show_controls(state, ui);
@@ -820,8 +822,46 @@ fn stop_session(state: &Rc<AppState>) {
     }
 }
 
+/// Größe des Mini-Players in logischen Pixeln (wie in app.slint).
+const MINI_SIZE: (f32, f32) = (400.0, 225.0);
+
+/// Verkleinert den Player in die Ecke; die Wiedergabe läuft weiter.
+pub fn minimize(state: &Rc<AppState>, ui: &AppWindow) {
+    if state.playback.borrow().is_none() {
+        return;
+    }
+    let p = ui.global::<PlayerState>();
+    if p.get_fullscreen() {
+        ui.window().set_fullscreen(false);
+        p.set_fullscreen(false);
+    }
+    let scale = ui.window().scale_factor();
+    state.video_active.set(false);
+    state.video_texture.set(Some((
+        (MINI_SIZE.0 * scale).round() as u32,
+        (MINI_SIZE.1 * scale).round() as u32,
+    )));
+    state.hide_controls_timer.stop();
+    p.set_up_next(false);
+    p.set_mini(true);
+    ui.set_page(Page::Main);
+    ui.window().request_redraw();
+}
+
+/// Holt den Mini-Player zurück ins volle Fenster.
+pub fn expand(state: &Rc<AppState>, ui: &AppWindow) {
+    state.video_texture.set(None);
+    ui.global::<PlayerState>().set_mini(false);
+    ui.set_page(Page::Player);
+    state.video_active.set(true);
+    show_controls(state, ui);
+    ui.window().request_redraw();
+}
+
 fn leave_player(state: &Rc<AppState>, ui: &AppWindow) {
     state.video_active.set(false);
+    state.video_texture.set(None);
+    ui.global::<PlayerState>().set_mini(false);
     state.hide_controls_timer.stop();
     let p = ui.global::<PlayerState>();
     if p.get_fullscreen() {
@@ -1049,8 +1089,13 @@ fn advance(state: &Rc<AppState>, ui: &AppWindow) -> bool {
     };
     match next {
         Some((item, queue)) => {
+            let mini = ui.global::<PlayerState>().get_mini();
             stop_session(state);
             play(state, ui, item, Some(queue), false);
+            // Im Mini-Player bleibt es beim kleinen Fenster.
+            if mini {
+                minimize(state, ui);
+            }
             true
         }
         None => false,

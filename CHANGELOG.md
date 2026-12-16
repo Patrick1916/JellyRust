@@ -10,9 +10,13 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
 ## [0.5.0] – 2026-12-16
 
-Meilenstein 4, Teile 1 und 2: Player und Seerr.
+Meilenstein 4, Teile 1 bis 3: Player, Seerr, Mini-Player.
 
 ### Neu
+- Mini-Player: Knopf in der Steuerleiste (oder Taste `I`) verkleinert das
+  Video in die untere rechte Ecke. Man kann weiter stöbern, das Video läuft
+  weiter. Beim Zeigen: Pause, zurück ins große Fenster, schließen. Ein Klick
+  aufs Video holt es wieder groß. Die nächste Folge startet im Mini-Player.
 - Seerr-Anbindung: Unter *Einstellungen* die Adresse der eigenen
   Seerr-Instanz eintragen und „Verbinden“. Angemeldet wird mit dem
   Jellyfin-Benutzer, automatisch per Quick Connect (die App bestätigt den

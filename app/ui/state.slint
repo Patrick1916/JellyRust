@@ -184,6 +184,11 @@ export global SettingsState {
     callback seerr-disconnect();
 }
 
+// Video als Bild (Mini-Player, Trailer)
+export global VideoState {
+    in property <image> frame;
+}
+
 // Player
 export global PlayerState {
     in property <string> title;
@@ -251,4 +256,8 @@ export global PlayerState {
     callback play-ep(int);
     callback close();
     callback activity();
+    // Mini-Player: Video klein in der Ecke, während man weiter stöbert
+    in property <bool> mini;
+    callback minimize();
+    callback expand();
 }

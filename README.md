@@ -36,6 +36,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
   - Folgenliste im Player (Staffel wechseln, andere Folge starten)
+  - **Mini-Player:** Video läuft klein in der Ecke weiter, während man stöbert (Taste `I`)
   - „Endet um …“-Uhrzeit, Geschwindigkeit 0,25× bis 2×
   - Countdown „Nächste Folge in …“ beim Abspann
   - Ton- und Untertitelspur werden pro Serie gemerkt
@@ -54,6 +55,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 |---|---|
 | ![Folgenliste](docs/screenshots/folgenliste.png) | ![Seerr in der Suche](docs/screenshots/seerr-suche.png) |
 
+| Mini-Player | |
+|---|---|
+| ![Mini-Player](docs/screenshots/mini-player.png) | |
+
 | Intro überspringen | Vorschau beim Spulen |
 |---|---|
 | ![Intro überspringen](docs/screenshots/intro-ueberspringen.png) | ![Spul-Vorschau](docs/screenshots/spul-vorschau.png) |
@@ -71,6 +76,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | `s` bzw. `j` | Nächste Untertitelspur |
 | `n` | Nächste Folge |
 | `e` | Folgenliste |
+| `i` | Mini-Player (weiter stöbern) |
 | `<` / `>`, `=` | Langsamer / Schneller, normal |
 | Pos1 | Zum Anfang |
 | `?`, F1 | Übersicht der Tastenkürzel |

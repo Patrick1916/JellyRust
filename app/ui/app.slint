@@ -1,7 +1,7 @@
 import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
-    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState
 } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 import { LoginPage } from "login.slint";
@@ -14,7 +14,125 @@ import { SettingsPage } from "settings.slint";
 
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
-    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState
+}
+
+// Kleines Videofenster unten rechts, während man weiter stöbert.
+component MiniPlayer inherits Rectangle {
+    width: 400px;
+    height: 225px + 52px;
+    border-radius: 12px;
+    clip: true;
+    background: #000000;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: #000000b0;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    video := Rectangle {
+        y: 0;
+        height: 225px;
+        background: #000000;
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: VideoState.frame;
+            image-fit: contain;
+        }
+        if PlayerState.buffering: Rectangle {
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: #00000090;
+        }
+        hover := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { PlayerState.expand(); }
+        }
+        // Bedienung beim Zeigen
+        Rectangle {
+            visible: hover.has-hover || play-btn.has-hover || full-btn.has-hover || close-btn.has-hover;
+            background: #00000070;
+            play-btn := TouchArea {
+                x: (parent.width - 56px) / 2;
+                y: (parent.height - 56px) / 2;
+                width: 56px;
+                height: 56px;
+                mouse-cursor: pointer;
+                clicked => { PlayerState.toggle-pause(); }
+                Rectangle {
+                    border-radius: 28px;
+                    background: play-btn.has-hover ? Theme.accent : #000000a0;
+                    Icon {
+                        source: PlayerState.paused ? Icons.play : Icons.pause;
+                        size: 32px;
+                        color: white;
+                    }
+                }
+            }
+            full-btn := TouchArea {
+                x: 8px;
+                y: 8px;
+                width: 36px;
+                height: 36px;
+                mouse-cursor: pointer;
+                clicked => { PlayerState.expand(); }
+                Rectangle {
+                    border-radius: 18px;
+                    background: full-btn.has-hover ? #ffffff30 : #00000080;
+                    Icon { source: Icons.open-full; size: 20px; color: white; }
+                }
+            }
+            close-btn := TouchArea {
+                x: parent.width - 44px;
+                y: 8px;
+                width: 36px;
+                height: 36px;
+                mouse-cursor: pointer;
+                clicked => { PlayerState.close(); }
+                Rectangle {
+                    border-radius: 18px;
+                    background: close-btn.has-hover ? #ffffff30 : #00000080;
+                    Icon { source: Icons.close; size: 20px; color: white; }
+                }
+            }
+        }
+        // Fortschritt
+        Rectangle {
+            y: parent.height - 3px;
+            height: 3px;
+            background: #ffffff30;
+            Rectangle {
+                x: 0;
+                width: PlayerState.duration > 0 ? parent.width * clamp(PlayerState.position / PlayerState.duration, 0, 1) : 0;
+                background: Theme.accent;
+            }
+        }
+    }
+
+    Rectangle {
+        y: 225px;
+        height: 52px;
+        background: Theme.surface;
+        VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: PlayerState.title;
+                color: Theme.text;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: PlayerState.subtitle != "" ? PlayerState.subtitle : PlayerState.position-text + " / " + PlayerState.duration-text;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+    }
 }
 
 // Eintrag in der Seitenleiste.
@@ -225,6 +343,11 @@ export component AppWindow inherits Window {
             if NavState.view == MainView.search: SearchPage { }
             if NavState.view == MainView.settings: SettingsPage { }
         }
+    }
+
+    if root.page == Page.main && PlayerState.mini: MiniPlayer {
+        x: parent.width - self.width - 24px;
+        y: parent.height - self.height - 24px;
     }
 
     if root.page == Page.player: PlayerPage { }
