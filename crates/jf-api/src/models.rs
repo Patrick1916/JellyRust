@@ -50,6 +50,7 @@ pub enum BaseItemKind {
     Audio,
     MusicAlbum,
     Playlist,
+    Person,
     #[default]
     #[serde(other)]
     Other,
@@ -71,6 +72,7 @@ impl BaseItemKind {
             Self::Audio => "Audio",
             Self::MusicAlbum => "MusicAlbum",
             Self::Playlist => "Playlist",
+            Self::Person => "Person",
             Self::Other => "",
         }
     }
@@ -136,6 +138,51 @@ pub struct BaseItemDto {
     /// Trailer im Netz (meist YouTube), aus den Metadaten.
     pub remote_trailers: Vec<MediaUrl>,
     pub local_trailer_count: Option<i32>,
+    /// Besetzung und Team (bei Einzelabruf eines Films bzw. einer Serie).
+    pub people: Vec<BaseItemPerson>,
+    /// Externe Kennungen, z. B. `Tmdb`.
+    pub provider_ids: HashMap<String, String>,
+    /// Bei Personen: Geburtsort.
+    pub production_locations: Vec<String>,
+}
+
+/// Person an einem Film oder einer Serie.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct BaseItemPerson {
+    pub name: String,
+    pub id: String,
+    /// Rolle (Schauspieler) bzw. leer.
+    pub role: Option<String>,
+    /// `Actor`, `Director`, `Writer`, `Producer`, `GuestStar`, …
+    #[serde(rename = "Type")]
+    pub kind: String,
+    pub primary_image_tag: Option<String>,
+    pub image_blur_hashes: HashMap<String, HashMap<String, String>>,
+}
+
+impl BaseItemPerson {
+    pub fn blur_hash(&self) -> Option<&str> {
+        let tag = self.primary_image_tag.as_deref()?;
+        self.image_blur_hashes
+            .get("Primary")?
+            .get(tag)
+            .map(String::as_str)
+    }
+
+    /// Deutsche Bezeichnung der Funktion, falls keine Rolle angegeben ist.
+    pub fn kind_label(&self) -> &'static str {
+        match self.kind.as_str() {
+            "Actor" => "Darsteller",
+            "GuestStar" => "Gaststar",
+            "Director" => "Regie",
+            "Writer" => "Drehbuch",
+            "Producer" => "Produktion",
+            "Composer" => "Musik",
+            "Creator" => "Idee",
+            _ => "",
+        }
+    }
 }
 
 /// Verweis auf einen externen Inhalt, z. B. einen Trailer.

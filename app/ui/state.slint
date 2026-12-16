@@ -16,6 +16,17 @@ export struct ItemCard {
     badge: string,
 }
 
+// Person in Besetzung und Team bzw. in der Suche.
+export struct PersonCard {
+    id: string,
+    name: string,
+    // Rolle bzw. Funktion („Regie“)
+    role: string,
+    initial: string,
+    image: image,
+    has-image: bool,
+}
+
 export struct HomeRow {
     title: string,
     // Querformat (16:9) statt Poster
@@ -43,7 +54,7 @@ export struct TrackItem {
 }
 
 export enum Page { login, main, player }
-export enum MainView { home, library, detail, search, settings }
+export enum MainView { home, library, detail, person, search, settings }
 
 // Anmeldung
 export global LoginState {
@@ -138,6 +149,8 @@ export global DetailState {
     in property <int> selected-season;
     in property <[ItemCard]> episodes;
     in property <bool> episodes-loading;
+    in property <[PersonCard]> people;
+    callback open-person(int);
     callback play();
     callback play-from-start();
     callback toggle-played();
@@ -165,12 +178,35 @@ export global SearchState {
     in property <string> request-state;
     in property <bool> request-possible;
     in property <bool> request-busy;
+    in property <[PersonCard]> people;
+    callback open-person(int);
     callback query-changed();
     callback open-item(int);
     callback play-item(int);
     callback open-seerr(int);
     callback send-request();
     callback close-request();
+}
+
+// Personenseite (Schauspieler, Regie usw.)
+export global PersonState {
+    in property <bool> loading;
+    in property <string> name;
+    in property <string> initial;
+    in property <string> facts;
+    in property <string> overview;
+    in property <image> image;
+    in property <bool> has-image;
+    in property <[ItemCard]> items;
+    in property <string> status;
+    // Fehlende Titel aus Seerr
+    in property <bool> seerr-enabled;
+    in property <bool> seerr-loading;
+    in property <string> seerr-status;
+    in property <[ItemCard]> missing;
+    callback open-item(int);
+    callback play-item(int);
+    callback open-missing(int);
 }
 
 // Einstellungen

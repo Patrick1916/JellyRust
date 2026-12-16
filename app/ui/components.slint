@@ -1,5 +1,5 @@
 import { Theme, Icons } from "theme.slint";
-import { ItemCard } from "state.slint";
+import { ItemCard, PersonCard } from "state.slint";
 
 export component Icon inherits Image {
     in property <color> color: Theme.text;
@@ -317,6 +317,112 @@ export component SearchField inherits Rectangle {
                 input.text = "";
                 root.edited();
                 input.focus();
+            }
+        }
+    }
+}
+
+// Person mit rundem Foto, Name und Rolle (Besetzung, Suche).
+export component PersonTile inherits Rectangle {
+    in property <PersonCard> data;
+    in property <length> photo: 116px;
+    callback clicked();
+
+    width: self.photo + 16px;
+    height: self.photo + 62px;
+
+    VerticalLayout {
+        spacing: 8px;
+        alignment: start;
+        Rectangle {
+            width: root.photo;
+            height: root.photo;
+            x: (parent.width - self.width) / 2;
+            border-radius: self.width / 2;
+            clip: true;
+            background: Theme.surface-2;
+            border-width: ta.has-hover ? 3px : 0px;
+            border-color: Theme.accent;
+            if !root.data.has-image: Text {
+                text: root.data.initial;
+                color: Theme.muted;
+                font-size: root.photo * 0.36;
+                font-weight: 700;
+            }
+            if root.data.has-image: Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.data.image;
+                image-fit: cover;
+                image-rendering: smooth;
+            }
+        }
+        Text {
+            text: root.data.name;
+            color: ta.has-hover ? Theme.accent-hover : Theme.text;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.role;
+            color: Theme.muted;
+            font-size: 12px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Waagerechte Reihe von Personen mit Pfeilen zum Blättern.
+export component PeopleRow inherits VerticalLayout {
+    in property <string> title;
+    in property <[PersonCard]> people;
+    callback clicked(int);
+
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 20px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-height: 34px;
+        }
+        IconButton {
+            visible: row.preferred-width > flick.width;
+            icon: Icons.chevron-left;
+            size: 34px;
+            idle-background: #ffffff0d;
+            clicked => { flick.content-x = min(0px, flick.content-x + flick.width * 0.8); }
+        }
+        IconButton {
+            visible: row.preferred-width > flick.width;
+            icon: Icons.chevron-right;
+            size: 34px;
+            idle-background: #ffffff0d;
+            clicked => { flick.content-x = max(min(0px, flick.width - row.preferred-width), flick.content-x - flick.width * 0.8); }
+        }
+    }
+    flick := Flickable {
+        height: 116px + 62px;
+        content-width: max(self.width, row.preferred-width);
+        content-height: self.height;
+        row := HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for p[i] in root.people: PersonTile {
+                data: p;
+                clicked => { root.clicked(i); }
             }
         }
     }

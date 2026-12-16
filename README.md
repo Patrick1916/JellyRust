@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 4 komplett** (Version 0.6.0). Getestet gegen Jellyfin 12.4.
+> Status: **Besetzung und Regie** (Version 0.7.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -26,9 +26,12 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
     Farbvorschau (BlurHash), was kommt
 - **Detailseiten** für Filme, Serien und Folgen: Hintergrundbild, Genres, Bewertung,
   Altersfreigabe, Beschreibung, Fortschritt; „Fortsetzen“, „Von vorn“, gesehen, Favorit
+- **Besetzung & Team** auf Film- und Serienseiten (Regie, Drehbuch, Darsteller mit Rolle und Foto)
+- **Personenseiten** mit Foto, Lebensdaten, Biografie und allen Filmen und Serien aus deiner
+  Bibliothek; mit Seerr zusätzlich die Titel, die dir von der Person noch fehlen, zum Anfragen
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
-- **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
+- **Suche** über Filme, Serien, Folgen und Personen, Ergebnisse schon beim Tippen
 - **Gemeinsam schauen** (Jellyfin SyncPlay): Gruppen anlegen oder beitreten, Pause und Spulen gelten für alle
 - **Discord-Status** (abschaltbar): zeigt Titel bzw. Serie und Folge, ohne Programmnamen
 - **Seerr-Anbindung** (optional, unter *Einstellungen*): Die Suche zeigt auch Filme und
@@ -199,6 +202,9 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0)
 3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, Verbesserungen in 0.4.0)
 4. ~~Player-Ausbau und Seerr~~ (0.5.0), ~~Mini-Player, Trailer, Discord, gemeinsam schauen, Installer, automatische Updates~~ (0.6.0)
+5. ~~Besetzung und Regie, Personenseiten, Personensuche~~ (0.7.0)
+6. Favoriten und eigene Listen, „Ähnliche Titel“, Filter in den Bibliotheken
+7. Kapitelmarken in der Zeitleiste, Statistik „zuletzt gesehen“, mehrere Server
 
 ## Versionen veröffentlichen
 

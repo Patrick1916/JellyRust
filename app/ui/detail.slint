@@ -1,7 +1,7 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { DetailState, NavState, ItemCard } from "state.slint";
-import { IconButton, PillButton, Icon, MediaCard } from "components.slint";
+import { IconButton, PillButton, Icon, MediaCard, PeopleRow } from "components.slint";
 
 // Zeile einer Folge: Vorschaubild, Titel, Beschreibung, Gesehen-Haken.
 component EpisodeRow inherits Rectangle {
@@ -299,6 +299,17 @@ export component DetailPage inherits Rectangle {
                     font-size: 15px;
                     wrap: word-wrap;
                     max-width: 980px;
+                }
+            }
+
+            if DetailState.people.length > 0: HorizontalLayout {
+                padding-left: 40px;
+                padding-right: 40px;
+                padding-top: 26px;
+                PeopleRow {
+                    title: "Besetzung & Team";
+                    people: DetailState.people;
+                    clicked(i) => { DetailState.open-person(i); }
                 }
             }
 

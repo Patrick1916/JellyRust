@@ -140,7 +140,11 @@ pub fn is_cached(state: &AppState, spec: &ImageSpec) -> bool {
 /// Unscharfe Farbvorschau aus dem BlurHash des Servers (wie in der
 /// Jellyfin-Weboberfläche), sofort verfügbar, bis das echte Bild da ist.
 pub fn placeholder(item: &BaseItemDto, spec: &ImageSpec) -> Option<Image> {
-    let hash = item.blur_hash(spec.image_type, &spec.tag)?;
+    placeholder_from_hash(item.blur_hash(spec.image_type, &spec.tag)?)
+}
+
+/// Unscharfe Vorschau aus einem BlurHash.
+pub fn placeholder_from_hash(hash: &str) -> Option<Image> {
     // Winzig dekodieren; die Oberfläche skaliert weich hoch.
     let (w, h) = (24, 24);
     let pixels = blurhash::decode(hash, w, h, 1.0).ok()?;

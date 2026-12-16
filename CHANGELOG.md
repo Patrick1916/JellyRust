@@ -8,6 +8,22 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.7.0] – 2026-12-16
+
+Besetzung und Regie.
+
+### Neu
+- Film- und Serienseiten zeigen „Besetzung & Team“: Regie und Drehbuch zuerst,
+  danach die Darsteller mit ihrer Rolle und Foto. Wer mehrere Aufgaben hat,
+  steht nur einmal da („Regie, Drehbuch“).
+- Personenseiten: Ein Klick auf eine Person zeigt Foto, Geburtstag und -ort,
+  Biografie und alle Filme und Serien mit ihr aus deiner Bibliothek.
+- Mit Seerr zeigt die Personenseite zusätzlich „Nicht in deiner Bibliothek“:
+  die Filme und Serien der Person, die dir noch fehlen, gekennzeichnet und mit
+  einem Klick anfragbar.
+- Die Suche findet jetzt auch Personen und zeigt sie in einer eigenen Reihe
+  über den Titeln.
+
 ## [0.6.0] – 2026-12-16
 
 Meilenstein 4, Rest: Mini-Player, Trailer, Discord, gemeinsam schauen,

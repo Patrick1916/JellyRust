@@ -155,6 +155,10 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
                 detail::refresh(state, ui);
             }
         }
+        Route::Person { id } => {
+            nav.set_view(MainView::Person);
+            crate::people::show(state, ui, &id, fresh);
+        }
     }
 }
 

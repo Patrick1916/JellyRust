@@ -1,10 +1,10 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { SearchState, ItemCard } from "state.slint";
-import { MediaCard, SearchField, PillButton, Icon, IconButton } from "components.slint";
+import { MediaCard, SearchField, PillButton, Icon, IconButton, PeopleRow } from "components.slint";
 
 // Raster aus Posterkarten.
-component CardGrid inherits VerticalLayout {
+export component CardGrid inherits VerticalLayout {
     in property <[ItemCard]> items;
     in property <length> available-width;
     callback clicked(int);
@@ -33,7 +33,7 @@ component CardGrid inherits VerticalLayout {
     }
 }
 
-component SectionTitle inherits HorizontalLayout {
+export component SectionTitle inherits HorizontalLayout {
     in property <string> text;
     in property <bool> busy;
     spacing: 12px;
@@ -54,7 +54,7 @@ component SectionTitle inherits HorizontalLayout {
 }
 
 // Dialog zum Anfragen eines fehlenden Titels bei Seerr.
-component RequestDialog inherits Rectangle {
+export component RequestDialog inherits Rectangle {
     background: #000000b0;
 
     // Klicks neben den Dialog schließen ihn.
@@ -178,7 +178,7 @@ export component SearchPage inherits Rectangle {
             spacing: 16px;
             field := SearchField {
                 text <=> SearchState.query;
-                placeholder: SearchState.seerr-enabled ? "Filme und Serien suchen, auch fehlende" : "Filme, Serien und Folgen suchen";
+                placeholder: SearchState.seerr-enabled ? "Filme, Serien und Personen suchen, auch fehlende Titel" : "Filme, Serien, Folgen und Personen suchen";
                 edited => { SearchState.query-changed(); }
             }
             if SearchState.loading: Spinner {
@@ -189,7 +189,7 @@ export component SearchPage inherits Rectangle {
             }
         }
 
-        if SearchState.status != "" && !root.show-seerr: Text {
+        if SearchState.status != "" && !root.show-seerr && SearchState.people.length == 0: Text {
             text: SearchState.status;
             color: Theme.muted;
             horizontal-alignment: center;
@@ -197,7 +197,7 @@ export component SearchPage inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        if SearchState.status == "" || root.show-seerr: sv := ScrollView {
+        if SearchState.status == "" || root.show-seerr || SearchState.people.length > 0: sv := ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
@@ -206,7 +206,12 @@ export component SearchPage inherits Rectangle {
                 padding-bottom: 30px;
                 spacing: 18px;
 
-                if root.show-seerr: SectionTitle { text: "In deiner Bibliothek"; }
+                if SearchState.people.length > 0: PeopleRow {
+                    title: "Personen";
+                    people: SearchState.people;
+                    clicked(i) => { SearchState.open-person(i); }
+                }
+                if root.show-seerr || SearchState.people.length > 0: SectionTitle { text: "In deiner Bibliothek"; }
                 if SearchState.status != "": Text {
                     text: SearchState.status;
                     color: Theme.muted;
@@ -240,5 +245,4 @@ export component SearchPage inherits Rectangle {
         }
     }
 
-    if SearchState.request-open: RequestDialog { }
 }
