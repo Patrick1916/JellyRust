@@ -28,6 +28,8 @@ pub enum PlayerEvent {
     Volume(f64),
     /// Ton stummgeschaltet.
     Muted(bool),
+    /// Wiedergabegeschwindigkeit (1.0 = normal).
+    Speed(f64),
     /// Datei ist geladen, Spuren sind bekannt.
     FileLoaded,
     /// Wiedergabe läuft (wieder), nach dem Laden oder nach einem Sprung.
@@ -75,6 +77,7 @@ const OBS_PAUSE: u64 = 3;
 const OBS_BUFFERING: u64 = 4;
 const OBS_VOLUME: u64 = 5;
 const OBS_MUTE: u64 = 6;
+const OBS_SPEED: u64 = 7;
 
 /// Steuerung einer mpv-Instanz.
 ///
@@ -131,6 +134,7 @@ impl Player {
         mpv.observe_property("paused-for-cache", Format::Flag, OBS_BUFFERING)?;
         mpv.observe_property("volume", Format::Double, OBS_VOLUME)?;
         mpv.observe_property("mute", Format::Flag, OBS_MUTE)?;
+        mpv.observe_property("speed", Format::Double, OBS_SPEED)?;
 
         let events = std::thread::Builder::new()
             .name("mpv-events".into())
@@ -194,6 +198,12 @@ impl Player {
     pub fn seek_absolute(&self, seconds: f64) -> Result<()> {
         self.mpv
             .command("seek", &[&format!("{seconds:.3}"), "absolute"])?;
+        Ok(())
+    }
+
+    /// Setzt die Wiedergabegeschwindigkeit (0.25 bis 4).
+    pub fn set_speed(&self, speed: f64) -> Result<()> {
+        self.mpv.set_property("speed", speed.clamp(0.25, 4.0))?;
         Ok(())
     }
 
@@ -307,6 +317,7 @@ fn event_loop(mpv: &'static Mpv, on_event: impl Fn(PlayerEvent)) {
                     (OBS_BUFFERING, PropertyData::Flag(v)) => PlayerEvent::Buffering(v),
                     (OBS_VOLUME, PropertyData::Double(v)) => PlayerEvent::Volume(v),
                     (OBS_MUTE, PropertyData::Flag(v)) => PlayerEvent::Muted(v),
+                    (OBS_SPEED, PropertyData::Double(v)) => PlayerEvent::Speed(v),
                     _ => continue,
                 };
                 on_event(ev);

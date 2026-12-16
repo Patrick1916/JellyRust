@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 3** (Version 0.4.0). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 4, Teil 1** (Version 0.5.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -31,6 +31,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge
+  - Folgenliste im Player (Staffel wechseln, andere Folge starten)
+  - „Endet um …“-Uhrzeit, Geschwindigkeit 0,25× bis 2×
+  - Countdown „Nächste Folge in …“ beim Abspann
+  - Ton- und Untertitelspur werden pro Serie gemerkt
   - **Vorschaubilder beim Spulen** (Trickplay), wenn der Server sie erzeugt
   - **„Intro überspringen“**, „Rückblick überspringen“ und beim Abspann „Nächste Folge“,
     wenn der Server Segmente kennt (z. B. über das Plugin *Intro Skipper*)
@@ -41,6 +45,10 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | Detailseite | Player |
 |---|---|
 | ![Serie](docs/screenshots/serie.png) | ![Player](docs/screenshots/player.png) |
+
+| Folgenliste im Player | |
+|---|---|
+| ![Folgenliste](docs/screenshots/folgenliste.png) | |
 
 | Intro überspringen | Vorschau beim Spulen |
 |---|---|
@@ -58,7 +66,11 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 | `a` bzw. `#` | Nächste Tonspur |
 | `s` bzw. `j` | Nächste Untertitelspur |
 | `n` | Nächste Folge |
-| Enter | Intro, Rückblick bzw. Abspann überspringen (solange der Knopf zu sehen ist) |
+| `e` | Folgenliste |
+| `<` / `>`, `=` | Langsamer / Schneller, normal |
+| Pos1 | Zum Anfang |
+| `?`, F1 | Übersicht der Tastenkürzel |
+| Enter | Intro, Rückblick bzw. Abspann überspringen, bei „Nächste Folge in …“ sofort starten |
 | Esc | Menü schließen, Vollbild verlassen bzw. Player schließen |
 | `q`, Rücktaste | Player schließen |
 
@@ -116,6 +128,7 @@ target\release\jellyrust.exe
 | Einstellungen | `~/.config/jellyrust/` | `%APPDATA%\JellyRust\JellyRust\config\` |
 | Eigene mpv-Konfiguration | `~/.config/jellyrust/mpv/mpv.conf` | `...\config\mpv\mpv.conf` |
 | Bilder-Cache | `~/.cache/jellyrust/images/` | `%LOCALAPPDATA%\JellyRust\JellyRust\cache\images\` |
+| Gemerkte Spuren je Serie | `~/.config/jellyrust/tracks.json` | `...\config\tracks.json` |
 | Log-Datei | `~/.cache/jellyrust/jellyrust.log` | `...\cache\jellyrust.log` |
 | Start-Cache (Startseite) | `~/.cache/jellyrust/start-<Benutzer>.json` | `...\cache\start-<Benutzer>.json` |
 

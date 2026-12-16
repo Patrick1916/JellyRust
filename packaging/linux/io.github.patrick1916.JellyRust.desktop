@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=JellyRust
+GenericName=Jellyfin-Player
+Comment=Filme und Serien von deinem Jellyfin-Server abspielen
+Exec=jellyrust
+Icon=io.github.patrick1916.JellyRust
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=Jellyfin;Video;Film;Serie;Player;
+StartupWMClass=io.github.patrick1916.JellyRust

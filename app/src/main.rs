@@ -4,7 +4,9 @@
 mod cache;
 mod cards;
 mod config;
+mod desktop;
 mod detail;
+mod episode_panel;
 mod home;
 mod images;
 mod library;
@@ -13,6 +15,7 @@ mod playback;
 mod search;
 mod session;
 mod state;
+mod track_prefs;
 mod trickplay;
 mod util;
 mod video;
@@ -57,7 +60,22 @@ fn main() -> anyhow::Result<()> {
     init_logging();
 
     // Video braucht OpenGL (femtovg-Renderer), damit mpv ins Fenster zeichnen kann.
-    if let Err(e) = slint::BackendSelector::new().require_opengl().select() {
+    desktop::install_desktop_entry();
+    let selector = slint::BackendSelector::new()
+        .require_opengl()
+        .with_winit_window_attributes_hook(|attrs| {
+            // Wayland: App-ID; X11: WM_CLASS. Beides passend zur .desktop-Datei.
+            #[cfg(target_os = "linux")]
+            let attrs = {
+                use slint::winit_030::winit::platform::wayland::WindowAttributesExtWayland;
+                use slint::winit_030::winit::platform::x11::WindowAttributesExtX11;
+                let attrs =
+                    WindowAttributesExtWayland::with_name(attrs, desktop::APP_ID, "jellyrust");
+                WindowAttributesExtX11::with_name(attrs, desktop::APP_ID, "jellyrust")
+            };
+            attrs
+        });
+    if let Err(e) = selector.select() {
         tracing::warn!("OpenGL-Backend nicht verfügbar ({e}), Video wird nicht angezeigt");
     }
 
@@ -276,6 +294,32 @@ fn wire_callbacks(ui: &AppWindow) {
         |s, ui, v| trickplay::preview_at(&s, &ui, v as f64)
     );
     on!(PlayerState, on_close, |s, ui| playback::close(&s, &ui));
+    on!(PlayerState, on_change_speed, |s, _ui, d| {
+        playback::change_speed(&s, d as f64)
+    });
+    on!(PlayerState, on_set_speed, |s, _ui, v| playback::set_speed(
+        &s, v as f64
+    ));
+    on!(PlayerState, on_reset_speed, |s, _ui| playback::reset_speed(
+        &s
+    ));
+    on!(
+        PlayerState,
+        on_up_next_play,
+        |s, ui| playback::up_next_play(&s, &ui)
+    );
+    on!(PlayerState, on_up_next_cancel, |s, ui| {
+        playback::up_next_cancel(&s, &ui)
+    });
+    on!(PlayerState, on_open_episodes, |s, ui| episode_panel::open(
+        &s, &ui
+    ));
+    on!(PlayerState, on_select_ep_season, |s, ui, i| {
+        episode_panel::select_season(&s, &ui, i)
+    });
+    on!(PlayerState, on_play_ep, |s, ui, i| episode_panel::play_at(
+        &s, &ui, i
+    ));
     on!(PlayerState, on_activity, |s, ui| playback::show_controls(
         &s, &ui
     ));

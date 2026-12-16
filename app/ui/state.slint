@@ -176,6 +176,24 @@ export global PlayerState {
     // Trickplay-Vorschaubild für die Position unter der Maus
     in property <bool> has-preview;
     in property <image> preview-image;
+    // „Endet um 21:43“ (Uhrzeit, zu der die Wiedergabe endet)
+    in property <string> end-time-text;
+    // Geschwindigkeit; Text nur, wenn sie nicht 1× ist
+    in property <float> speed: 1;
+    in property <string> speed-text;
+    // Countdown zur nächsten Folge
+    in property <bool> up-next;
+    in property <int> up-next-seconds;
+    in property <string> up-next-title;
+    in property <image> up-next-image;
+    in property <bool> up-next-has-image;
+    // Folgenliste im Player (nur bei Serien)
+    in property <bool> has-episodes;
+    in property <[SeasonTab]> ep-seasons;
+    in property <int> ep-season-index;
+    in property <[ItemCard]> ep-items;
+    in property <string> ep-current-id;
+    in property <bool> ep-loading;
     callback toggle-pause();
     callback seek(float);
     callback seek-relative(float);
@@ -190,6 +208,14 @@ export global PlayerState {
     callback play-next();
     callback skip-segment();
     callback preview-at(float);
+    callback change-speed(float);
+    callback set-speed(float);
+    callback reset-speed();
+    callback up-next-play();
+    callback up-next-cancel();
+    callback open-episodes();
+    callback select-ep-season(int);
+    callback play-ep(int);
     callback close();
     callback activity();
 }

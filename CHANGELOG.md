@@ -8,6 +8,35 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.5.0] – 2026-12-16
+
+Meilenstein 4, Teil 1: Player.
+
+### Neu
+- Folgenliste im Player: Knopf unten rechts (oder Taste `E`) öffnet alle
+  Folgen der Staffel. Staffel wechseln, andere Folge direkt starten; die
+  laufende Folge ist markiert.
+- „Endet um 21:43“: Uhrzeit, zu der die Folge bzw. der Film endet
+  (berücksichtigt auch die Geschwindigkeit).
+- Wiedergabegeschwindigkeit 0,25× bis 2× über das Tempo-Menü in der
+  Steuerleiste oder die Tasten `<` / `>` (`=` setzt zurück).
+- Countdown zur nächsten Folge: Beim Abspann (bzw. 20 s vor dem Ende)
+  erscheint eine Karte „Nächste Folge in …“ mit „Jetzt abspielen“ und
+  „Abbrechen“. Läuft der Countdown ab, startet die nächste Folge.
+- Ton- und Untertitelspur werden je Serie gemerkt und in den nächsten
+  Folgen automatisch gewählt (auch „Untertitel aus“).
+- Übersicht der Tastenkürzel mit `?` oder F1 bzw. dem Tastatur-Knopf.
+- Neue Tasten: Pos1 springt zum Anfang, Enter startet bei der Karte die
+  nächste Folge sofort.
+
+### Behoben
+- Linux/Wayland (z. B. KDE Plasma): Das App-Symbol fehlte in Taskleiste
+  und Fensterliste. Das Fenster meldet jetzt die App-ID
+  `io.github.patrick1916.JellyRust`, und die App legt beim Start einen
+  passenden Starter samt Symbol im Benutzerordner an
+  (`~/.local/share/applications`). Damit erscheint JellyRust auch im
+  Startmenü.
+
 ## [0.4.0] – 2026-12-16
 
 ### Neu
@@ -89,6 +118,7 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.5.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.2.0

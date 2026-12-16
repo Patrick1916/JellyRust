@@ -154,7 +154,13 @@ pub fn play(
         queue: queue.unwrap_or_default(),
         segments: Vec::new(),
         trickplay: None,
+        up_next_from: None,
+        up_next_dismissed: false,
+        speed: 1.0,
     });
+    crate::episode_panel::reset(state, ui, &item);
+    p.set_up_next(false);
+    p.set_end_time_text("".into());
     p.set_skip_label("".into());
     p.set_has_preview(false);
     update_next(state, ui);
@@ -302,13 +308,14 @@ fn load_segments(state: &Rc<AppState>, item_id: String) {
 
 /// Beschriftung des Überspringen-Knopfes; `None` für Segmente, die nicht
 /// übersprungen werden.
-fn skip_label(kind: MediaSegmentType, has_next: bool) -> Option<&'static str> {
+fn skip_label(kind: MediaSegmentType, up_next: bool) -> Option<&'static str> {
     Some(match kind {
         MediaSegmentType::Intro => "Intro überspringen",
         MediaSegmentType::Recap => "Rückblick überspringen",
         MediaSegmentType::Preview => "Vorschau überspringen",
         MediaSegmentType::Commercial => "Werbung überspringen",
-        MediaSegmentType::Outro if has_next => "Nächste Folge",
+        // Mit folgender Folge übernimmt die Karte „Nächste Folge“.
+        MediaSegmentType::Outro if up_next => return None,
         MediaSegmentType::Outro => "Abspann überspringen",
         MediaSegmentType::Unknown => return None,
     })
@@ -324,7 +331,7 @@ fn current_segment(pb: &PlaybackSession, position: f64) -> Option<&MediaSegment>
 fn update_skip(state: &AppState, ui: &AppWindow, position: f64) {
     let label = state.playback.borrow().as_ref().and_then(|pb| {
         let seg = current_segment(pb, position)?;
-        skip_label(seg.kind, !pb.queue.is_empty())
+        skip_label(seg.kind, !pb.queue.is_empty() && !pb.up_next_dismissed)
     });
     let p = ui.global::<PlayerState>();
     let label = label.unwrap_or_default();
@@ -358,6 +365,244 @@ pub fn skip_segment(state: &Rc<AppState>, ui: &AppWindow) {
         None => {
             advance(state, ui);
         }
+    }
+}
+
+/// So lange läuft der Countdown, wenn der Abspann beginnt.
+const UP_NEXT_SECONDS: f64 = 10.0;
+/// Ohne Abspann-Segment erscheint die Karte so viele Sekunden vor dem Ende.
+const UP_NEXT_BEFORE_END: f64 = 20.0;
+
+fn speed_text(speed: f64) -> String {
+    if (speed - 1.0).abs() < 0.01 {
+        String::new()
+    } else {
+        format!(
+            "{}×",
+            format!("{speed:.2}")
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+        )
+        .replace('.', ",")
+    }
+}
+
+/// „Endet um 21:43“: jetzt plus Restzeit (bei 1,5× entsprechend früher).
+fn update_end_time(state: &AppState, ui: &AppWindow) {
+    let text = state
+        .playback
+        .borrow()
+        .as_ref()
+        .filter(|pb| pb.duration > 0.0)
+        .map(|pb| {
+            let remaining = (pb.duration - pb.position).max(0.0) / pb.speed.max(0.25);
+            let end = chrono::Local::now() + chrono::Duration::seconds(remaining.round() as i64);
+            format!("Endet um {}", end.format("%H:%M"))
+        })
+        .unwrap_or_default();
+    let p = ui.global::<PlayerState>();
+    if p.get_end_time_text() != text {
+        p.set_end_time_text(text.into());
+    }
+}
+
+/// Karte „Nächste Folge in …“: beim Abspann (Segment vom Server) oder kurz
+/// vor dem Ende. Läuft der Countdown ab, startet die nächste Folge.
+fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
+    enum Next {
+        Hide,
+        Show(i32, Box<BaseItemDto>),
+        Advance,
+    }
+    let decision = {
+        let mut pb = state.playback.borrow_mut();
+        let Some(pb) = pb.as_mut() else { return };
+        let next = pb.queue.first().cloned();
+        match next {
+            None => Next::Hide,
+            Some(_) if pb.up_next_dismissed => Next::Hide,
+            Some(next) => {
+                let outro = pb
+                    .segments
+                    .iter()
+                    .find(|seg| seg.kind == MediaSegmentType::Outro)
+                    .map(|seg| seg.start_seconds());
+                let near_end = pb.duration > 0.0 && pb.duration - pos <= UP_NEXT_BEFORE_END;
+                let in_outro = outro.is_some_and(|start| pos >= start);
+                // Zurückgespult: Countdown verwerfen.
+                if let Some(from) = pb.up_next_from
+                    && pos < from - 1.0
+                {
+                    pb.up_next_from = None;
+                }
+                if in_outro || (outro.is_none() && near_end) {
+                    let from = *pb.up_next_from.get_or_insert(pos);
+                    let left = if in_outro {
+                        let by_timer = UP_NEXT_SECONDS - (pos - from);
+                        by_timer.min(pb.duration - pos)
+                    } else {
+                        pb.duration - pos
+                    };
+                    if left <= 0.0 {
+                        Next::Advance
+                    } else {
+                        Next::Show(left.ceil() as i32, Box::new(next))
+                    }
+                } else {
+                    pb.up_next_from = None;
+                    Next::Hide
+                }
+            }
+        }
+    };
+    let p = ui.global::<PlayerState>();
+    match decision {
+        Next::Hide => {
+            if p.get_up_next() {
+                p.set_up_next(false);
+            }
+        }
+        Next::Show(seconds, next) => {
+            p.set_up_next_seconds(seconds);
+            if !p.get_up_next() || p.get_up_next_title() != next_title(&next).as_str() {
+                p.set_up_next_title(next_title(&next).into());
+                p.set_up_next_has_image(false);
+                if let Some(spec) = crate::images::ImageSpec::wide(&next) {
+                    if let Some(blur) = crate::images::placeholder(&next, &spec) {
+                        p.set_up_next_image(blur);
+                        p.set_up_next_has_image(true);
+                    }
+                    let id = next.id.clone();
+                    crate::images::load(state, spec, None, move |s, image| {
+                        let still = s
+                            .playback
+                            .borrow()
+                            .as_ref()
+                            .and_then(|pb| pb.queue.first().map(|n| n.id == id))
+                            .unwrap_or(false);
+                        if let (true, Some(image), Some(ui)) = (still, image, s.ui.upgrade()) {
+                            let p = ui.global::<PlayerState>();
+                            p.set_up_next_image(image);
+                            p.set_up_next_has_image(true);
+                        }
+                    });
+                }
+                p.set_up_next(true);
+            }
+        }
+        Next::Advance => {
+            p.set_up_next(false);
+            advance(state, ui);
+        }
+    }
+}
+
+pub fn up_next_play(state: &Rc<AppState>, ui: &AppWindow) {
+    ui.global::<PlayerState>().set_up_next(false);
+    advance(state, ui);
+}
+
+pub fn up_next_cancel(state: &Rc<AppState>, ui: &AppWindow) {
+    if let Some(pb) = state.playback.borrow_mut().as_mut() {
+        pb.up_next_dismissed = true;
+    }
+    ui.global::<PlayerState>().set_up_next(false);
+}
+
+/// Wechselt direkt zu einer anderen Folge (aus der Folgenliste).
+pub fn switch_to(state: &Rc<AppState>, ui: &AppWindow, item: BaseItemDto) {
+    stop_session(state);
+    play(state, ui, item, None, false);
+}
+
+pub fn change_speed(state: &Rc<AppState>, delta: f64) {
+    let current = state
+        .playback
+        .borrow()
+        .as_ref()
+        .map(|pb| pb.speed)
+        .unwrap_or(1.0);
+    if let Some(p) = &state.player {
+        let _ = p.set_speed(((current + delta) * 4.0).round() / 4.0);
+    }
+}
+
+pub fn set_speed(state: &Rc<AppState>, speed: f64) {
+    if let Some(p) = &state.player {
+        let _ = p.set_speed(speed);
+    }
+}
+
+pub fn reset_speed(state: &Rc<AppState>) {
+    if let Some(p) = &state.player {
+        let _ = p.set_speed(1.0);
+    }
+}
+
+/// Serie der laufenden Folge (für die gemerkten Spuren).
+fn current_series(state: &AppState) -> Option<String> {
+    state
+        .playback
+        .borrow()
+        .as_ref()
+        .and_then(|pb| pb.item.series_id.clone())
+}
+
+/// Wählt die für diese Serie gemerkten Spuren aus, sofern vorhanden.
+fn apply_track_prefs(state: &AppState) {
+    let (Some(series), Some(player)) = (current_series(state), &state.player) else {
+        return;
+    };
+    let Some(pref) = state.track_prefs.borrow().get(&series).cloned() else {
+        return;
+    };
+    let tracks = player.tracks();
+    if let Some(key) = &pref.audio
+        && let Some(id) = crate::track_prefs::find(&tracks, TrackKind::Audio, key)
+        && !tracks
+            .iter()
+            .any(|t| t.kind == TrackKind::Audio && t.id == id && t.selected)
+    {
+        let _ = player.select_audio(id);
+    }
+    match &pref.subtitle {
+        Some(None) => {
+            let _ = player.select_subtitle(None);
+        }
+        Some(Some(key)) => {
+            if let Some(id) = crate::track_prefs::find(&tracks, TrackKind::Subtitle, key)
+                && !tracks
+                    .iter()
+                    .any(|t| t.kind == TrackKind::Subtitle && t.id == id && t.selected)
+            {
+                let _ = player.select_subtitle(Some(id));
+            }
+        }
+        None => {}
+    }
+}
+
+/// Merkt sich die gerade gewählte Spur für die Serie.
+fn remember_track(state: &AppState, kind: TrackKind, id: Option<i64>) {
+    let (Some(series), Some(player)) = (current_series(state), &state.player) else {
+        return;
+    };
+    let tracks = player.tracks();
+    let key = id.and_then(|id| {
+        tracks
+            .iter()
+            .find(|t| t.kind == kind && t.id == id)
+            .map(crate::track_prefs::TrackKey::of)
+    });
+    let mut prefs = state.track_prefs.borrow_mut();
+    match kind {
+        TrackKind::Audio => {
+            if let Some(key) = key {
+                prefs.set_audio(&series, key);
+            }
+        }
+        TrackKind::Subtitle => prefs.set_subtitle(&series, key),
+        TrackKind::Video => {}
     }
 }
 
@@ -540,6 +785,16 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             p.set_position(pos as f32);
             p.set_position_text(util::format_time(pos).into());
             update_skip(state, ui, pos);
+            update_end_time(state, ui);
+            update_up_next(state, ui, pos);
+        }
+        PlayerEvent::Speed(speed) => {
+            if let Some(pb) = state.playback.borrow_mut().as_mut() {
+                pb.speed = speed;
+            }
+            p.set_speed(speed as f32);
+            p.set_speed_text(speed_text(speed).into());
+            update_end_time(state, ui);
         }
         PlayerEvent::Restarted => {
             p.set_buffering(false);
@@ -573,6 +828,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
         PlayerEvent::Muted(m) => p.set_muted(m),
         PlayerEvent::FileLoaded => {
             p.set_buffering(false);
+            apply_track_prefs(state);
             update_tracks(state, ui);
             let pending = state.playback.borrow_mut().as_mut().map(|pb| {
                 tracing::info!(
@@ -589,7 +845,10 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
                     for (url, title, lang) in subs {
                         let _ = player.add_subtitle(&url, &title, &lang);
                     }
-                    run_ui(update_tracks);
+                    run_ui(|s, ui| {
+                        apply_track_prefs(s);
+                        update_tracks(s, ui);
+                    });
                 });
             }
             let report = {
@@ -698,6 +957,7 @@ pub fn select_audio(state: &Rc<AppState>, ui: &AppWindow, id: i32) {
     if let Some(p) = &state.player {
         let _ = p.select_audio(id as i64);
     }
+    remember_track(state, TrackKind::Audio, Some(id as i64));
     mark_selected(ui, TrackKind::Audio, Some(id));
 }
 
@@ -706,6 +966,7 @@ pub fn select_subtitle(state: &Rc<AppState>, ui: &AppWindow, id: i32) {
     if let Some(p) = &state.player {
         let _ = p.select_subtitle(id.map(i64::from));
     }
+    remember_track(state, TrackKind::Subtitle, id.map(i64::from));
     mark_selected(ui, TrackKind::Subtitle, id);
 }
 
@@ -717,7 +978,17 @@ pub fn cycle_track(state: &Rc<AppState>, ui: &AppWindow, kind: TrackKind) {
     let weak = ui.as_weak();
     slint::Timer::single_shot(Duration::from_millis(150), move || {
         if let Some(ui) = weak.upgrade() {
-            update_tracks(&crate::state::state(), &ui);
+            let s = crate::state::state();
+            update_tracks(&s, &ui);
+            // Die neue Auswahl auch für die Serie merken.
+            if let Some(player) = &s.player {
+                let selected = player
+                    .tracks()
+                    .into_iter()
+                    .find(|t| t.kind == kind && t.selected)
+                    .map(|t| t.id);
+                remember_track(&s, kind, selected);
+            }
         }
     });
 }

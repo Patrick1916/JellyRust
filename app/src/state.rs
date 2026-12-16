@@ -103,6 +103,11 @@ pub struct PlaybackSession {
     pub segments: Vec<jf_api::models::MediaSegment>,
     /// Vorschaubilder für die Zeitleiste.
     pub trickplay: Option<crate::trickplay::Trickplay>,
+    /// Position, ab der der Countdown zur nächsten Folge läuft.
+    pub up_next_from: Option<f64>,
+    /// Countdown für diese Folge abgebrochen.
+    pub up_next_dismissed: bool,
+    pub speed: f64,
 }
 
 /// Laufende Quick-Connect-Anmeldung.
@@ -145,6 +150,12 @@ pub struct AppState {
     pub quick_connect: RefCell<Option<QuickConnect>>,
     pub quick_connect_timer: slint::Timer,
 
+    /// Folgenliste im Player.
+    pub episode_panel: RefCell<crate::episode_panel::Panel>,
+    pub episode_panel_model: Rc<VecModel<ItemCard>>,
+    /// Gemerkte Ton- und Untertitelspuren je Serie.
+    pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
+
     generation: Cell<u64>,
 }
 
@@ -176,6 +187,7 @@ impl AppState {
         player: Option<Player>,
         video_active: Rc<Cell<bool>>,
     ) -> Rc<AppState> {
+        let paths_for_prefs = paths.clone();
         let state = Rc::new(AppState {
             rt,
             tokens: TokenStore::new(&paths),
@@ -203,6 +215,9 @@ impl AppState {
             progress_timer: Default::default(),
             quick_connect: RefCell::new(None),
             quick_connect_timer: Default::default(),
+            episode_panel: Default::default(),
+            episode_panel_model: Rc::new(VecModel::default()),
+            track_prefs: RefCell::new(crate::track_prefs::TrackPrefs::load(&paths_for_prefs)),
             generation: Cell::new(0),
         });
         STATE.with(|s| {
