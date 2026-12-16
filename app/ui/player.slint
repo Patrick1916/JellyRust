@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { PlayerState, TrackItem, ItemCard, SeasonTab } from "state.slint";
+import { PlayerState, TrackItem, ItemCard, SeasonTab, SyncPlayState } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 
 // Zeitleiste bzw. Lautstärkeregler. Zeigt beim Ziehen eine Vorschau und
@@ -647,6 +647,17 @@ export component PlayerPage inherits Rectangle {
                     value: PlayerState.muted ? 0 : PlayerState.volume;
                     maximum: 100;
                     committed(v) => { PlayerState.set-volume(v); }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.devices;
+                    size: 46px;
+                    icon-size: 24px;
+                    active: SyncPlayState.in-group;
+                    clicked => {
+                        root.open-menu = 0;
+                        SyncPlayState.show();
+                    }
                 }
                 IconButton {
                     y: (parent.height - self.height) / 2;

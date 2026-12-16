@@ -10,9 +10,16 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
 ## [0.5.0] – 2026-12-16
 
-Meilenstein 4, Teile 1 bis 3: Player, Seerr, Mini-Player, Trailer.
+Meilenstein 4, Teile 1 bis 4: Player, Seerr, Mini-Player, Trailer, Discord,
+gemeinsam schauen.
 
 ### Neu
+- Gemeinsam schauen (Jellyfin SyncPlay): „Gemeinsam schauen“ in der
+  Seitenleiste oder der Knopf in der Steuerleiste öffnet die Gruppen. Neue
+  Gruppe anlegen (läuft gerade etwas, kommen die anderen direkt mit) oder
+  einer offenen Gruppe beitreten. Start, Pause, Spulen und die nächste Folge
+  gelten dann für alle, auch für Mitglieder in der Weboberfläche oder der
+  Handy-App. Die Uhrzeit wird mit dem Server abgeglichen.
 - Discord-Status: Läuft Discord auf dem Rechner, zeigt es „Schaut …“ mit
   Titel bzw. Serie und Folge samt Restzeit (bei Pause „pausiert“). Der
   Programmname taucht nicht auf. Abschaltbar unter *Einstellungen*.

@@ -25,8 +25,8 @@ pub struct Session {
 pub struct Client {
     http: reqwest::Client,
     base: Url,
-    info: Arc<ClientInfo>,
-    session: Option<Session>,
+    pub(crate) info: Arc<ClientInfo>,
+    pub(crate) session: Option<Session>,
 }
 
 /// Bringt eine eingegebene Serveradresse in eine einheitliche Form.
@@ -127,14 +127,14 @@ impl Client {
             .map_err(|e| Error::InvalidUrl(e.to_string()))
     }
 
-    fn request(&self, method: Method, url: Url) -> RequestBuilder {
+    pub(crate) fn request(&self, method: Method, url: Url) -> RequestBuilder {
         self.http
             .request(method, url)
             .header(header::AUTHORIZATION, self.authorization_header())
             .header(header::ACCEPT, "application/json")
     }
 
-    async fn check(resp: Response) -> Result<Response> {
+    pub(crate) async fn check(resp: Response) -> Result<Response> {
         let status = resp.status();
         if status.is_success() {
             return Ok(resp);
@@ -154,13 +154,13 @@ impl Client {
         })
     }
 
-    async fn json<T: DeserializeOwned>(req: RequestBuilder) -> Result<T> {
+    pub(crate) async fn json<T: DeserializeOwned>(req: RequestBuilder) -> Result<T> {
         let resp = Self::check(req.send().await?).await?;
         let bytes = resp.bytes().await?;
         serde_json::from_slice(&bytes).map_err(|e| Error::Decode(e.to_string()))
     }
 
-    async fn send_json<B: Serialize>(&self, url: Url, body: &B) -> Result<()> {
+    pub(crate) async fn send_json<B: Serialize>(&self, url: Url, body: &B) -> Result<()> {
         Self::check(self.request(Method::POST, url).json(body).send().await?).await?;
         Ok(())
     }

@@ -242,6 +242,14 @@ pub fn play(
     from_start: bool,
 ) {
     let Some(client) = state.client() else { return };
+    // In einer SyncPlay-Gruppe startet der Server die Wiedergabe für alle.
+    if !crate::syncplay::applying() && crate::syncplay::in_group(state) {
+        let start = resume_ticks(&item, from_start)
+            .map(jf_api::ticks_to_seconds)
+            .unwrap_or(0.0);
+        crate::syncplay::request_play(state, ui, &item, queue.as_deref().unwrap_or(&[]), start);
+        return;
+    }
     crate::trailer::stop(state, ui);
     let p = ui.global::<PlayerState>();
     let Some(player) = state.player.clone() else {
@@ -250,7 +258,11 @@ pub fn play(
         return;
     };
 
-    let resume = resume_ticks(&item, from_start);
+    let resume = match state.sync_start.take() {
+        Some(s) if s > 0.5 => Some(jf_api::seconds_to_ticks(s)),
+        Some(_) => None,
+        None => resume_ticks(&item, from_start),
+    };
 
     let (title, subtitle) = titles(&item);
     p.set_title(title.into());
@@ -369,6 +381,10 @@ pub fn play(
                     if let Err(e) = player.load(&url, &headers, start) {
                         p.set_error(e.to_string().into());
                         return;
+                    }
+                    // Gruppe: pausiert laden, der Server startet für alle.
+                    if crate::syncplay::in_group(s) {
+                        let _ = player.set_pause(true);
                     }
                     // Externe Untertitel erst nach dem Laden anhängen: mpv lädt
                     // sie sofort herunter, das soll den Start nicht bremsen.
@@ -1023,6 +1039,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             p.set_buffering(false);
             // Nach Start und jedem Spulen: Fortschritt in Discord neu setzen.
             update_discord(state);
+            crate::syncplay::on_restarted(state);
             if let Some(pb) = state.playback.borrow_mut().as_mut()
                 && !pb.started_logged
             {
@@ -1136,6 +1153,9 @@ fn advance(state: &Rc<AppState>, ui: &AppWindow) -> bool {
         })
     };
     match next {
+        Some(_) if crate::syncplay::in_group(state) && !crate::syncplay::applying() => {
+            crate::syncplay::request_next(state, ui)
+        }
         Some((item, queue)) => {
             let mini = ui.global::<PlayerState>().get_mini();
             stop_session(state);
@@ -1161,19 +1181,55 @@ pub fn play_next(state: &Rc<AppState>, ui: &AppWindow) {
     advance(state, ui);
 }
 
+/// Spielt einen Titel der SyncPlay-Gruppe ab `start` Sekunden ab.
+pub fn play_synced(
+    state: &Rc<AppState>,
+    ui: &AppWindow,
+    item: BaseItemDto,
+    queue: Vec<BaseItemDto>,
+    start: f64,
+) {
+    state.sync_start.set(Some(start));
+    play(state, ui, item, Some(queue), false);
+}
+
+fn group_ui(state: &AppState) -> Option<AppWindow> {
+    crate::syncplay::in_group(state)
+        .then(|| state.ui.upgrade())
+        .flatten()
+}
+
 pub fn toggle_pause(state: &Rc<AppState>) {
+    if let Some(ui) = group_ui(state) {
+        let paused = state.player.as_ref().is_some_and(|p| p.is_paused());
+        crate::syncplay::request_toggle(state, &ui, paused);
+        return;
+    }
     if let Some(p) = &state.player {
         let _ = p.toggle_pause();
     }
 }
 
 pub fn seek(state: &Rc<AppState>, seconds: f64) {
+    if let Some(ui) = group_ui(state) {
+        crate::syncplay::request_seek(state, &ui, seconds);
+        return;
+    }
     if let Some(p) = &state.player {
         let _ = p.seek_absolute(seconds);
     }
 }
 
 pub fn seek_relative(state: &Rc<AppState>, seconds: f64) {
+    if let Some(ui) = group_ui(state) {
+        let now = state
+            .player
+            .as_ref()
+            .and_then(|p| p.position())
+            .unwrap_or(0.0);
+        crate::syncplay::request_seek(state, &ui, now + seconds);
+        return;
+    }
     if let Some(p) = &state.player {
         let _ = p.seek_relative(seconds);
     }

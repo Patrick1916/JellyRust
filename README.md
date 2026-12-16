@@ -29,6 +29,7 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
+- **Gemeinsam schauen** (Jellyfin SyncPlay): Gruppen anlegen oder beitreten, Pause und Spulen gelten für alle
 - **Discord-Status** (abschaltbar): zeigt Titel bzw. Serie und Folge, ohne Programmnamen
 - **Seerr-Anbindung** (optional, unter *Einstellungen*): Die Suche zeigt auch Filme und
   Serien, die noch fehlen, gekennzeichnet („Fehlt“, „Angefragt“ …), und fragt sie mit

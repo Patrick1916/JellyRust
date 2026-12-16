@@ -163,6 +163,10 @@ pub struct AppState {
     /// Gemerkte Ton- und Untertitelspuren je Serie.
     pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
 
+    /// Gemeinsam schauen.
+    pub syncplay: RefCell<crate::syncplay::SyncState>,
+    /// Startposition für die nächste Wiedergabe (SyncPlay), in Sekunden.
+    pub sync_start: Cell<Option<f64>>,
     /// Discord-Status.
     pub discord: crate::discord::Discord,
     /// Trailer im Titelbild der Startseite.
@@ -218,6 +222,8 @@ impl AppState {
             seerr_tokens: TokenStore::seerr(&paths),
             seerr: RefCell::new(None),
             prefetched: RefCell::new(None),
+            syncplay: Default::default(),
+            sync_start: Cell::new(None),
             discord: crate::discord::Discord::start(discord_enabled),
             trailer: RefCell::new(None),
             trailer_timer: Default::default(),

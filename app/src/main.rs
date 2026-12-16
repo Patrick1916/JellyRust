@@ -17,6 +17,7 @@ mod search;
 mod seerr_ui;
 mod session;
 mod state;
+mod syncplay;
 mod track_prefs;
 mod trailer;
 mod trickplay;
@@ -204,6 +205,18 @@ fn wire_callbacks(ui: &AppWindow) {
     on!(SearchState, on_close_request, |s, ui| {
         seerr_ui::close_request(&s, &ui)
     });
+    on!(SyncPlayState, on_show, |s, ui| syncplay::show(&s, &ui));
+    on!(SyncPlayState, on_close, |_s, ui| syncplay::close_dialog(
+        &ui
+    ));
+    on!(SyncPlayState, on_refresh, |s, ui| syncplay::refresh(
+        &s, &ui
+    ));
+    on!(SyncPlayState, on_create, |s, ui| syncplay::create(&s, &ui));
+    on!(SyncPlayState, on_join, |s, ui, index| syncplay::join(
+        &s, &ui, index
+    ));
+    on!(SyncPlayState, on_leave, |s, ui| syncplay::leave(&s, &ui));
     on!(SettingsState, on_discord_toggled, |s, ui| {
         let on = ui.global::<SettingsState>().get_discord_enabled();
         s.config.borrow_mut().discord_presence = Some(on);

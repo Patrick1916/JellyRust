@@ -94,6 +94,7 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     l.set_quick_code("".into());
     ui.set_page(Page::Main);
     crate::seerr_ui::restore(state, ui);
+    crate::syncplay::start(state);
     nav::load_libraries(state, ui);
 }
 
@@ -289,6 +290,8 @@ fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
         state.tokens.delete(&server, &user);
     }
     crate::seerr_ui::clear(state, ui);
+    crate::syncplay::stop(state);
+    crate::syncplay::close_dialog(ui);
     crate::trailer::stop(state, ui);
     state.trailer_seen.borrow_mut().clear();
     state.config.borrow_mut().user_id = None;

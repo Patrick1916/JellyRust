@@ -18,7 +18,7 @@ jr-player.workspace = true
 seerr.workspace = true
 anyhow = "1"
 blurhash = "0.2"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 directories = "6"
 gethostname = "1"
 glow = "0.18"

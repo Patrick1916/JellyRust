@@ -1,9 +1,10 @@
 import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
-    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
+    SyncGroup, SyncPlayState
 } from "state.slint";
-import { Icon, IconButton } from "components.slint";
+import { Icon, IconButton, PillButton } from "components.slint";
 import { LoginPage } from "login.slint";
 import { HomePage } from "home.slint";
 import { LibraryPage } from "library.slint";
@@ -14,7 +15,8 @@ import { SettingsPage } from "settings.slint";
 
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
-    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState
+    LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
+    SyncGroup, SyncPlayState
 }
 
 // Kleines Videofenster unten rechts, während man weiter stöbert.
@@ -136,6 +138,172 @@ component MiniPlayer inherits Rectangle {
 }
 
 // Eintrag in der Seitenleiste.
+// Dialog "Gemeinsam schauen": Gruppe anlegen, beitreten oder verlassen.
+component SyncPlayDialog inherits Rectangle {
+    background: #000000a0;
+    TouchArea { clicked => { SyncPlayState.close(); } }
+
+    Rectangle {
+        width: 460px;
+        height: min(parent.height - 80px, box.preferred-height);
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: #000000b0;
+        TouchArea { }
+
+        box := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.devices;
+                    size: 22px;
+                    color: Theme.accent-hover;
+                }
+                Text {
+                    text: "Gemeinsam schauen";
+                    color: Theme.text;
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: Icons.close;
+                    size: 34px;
+                    icon-size: 18px;
+                    tint: Theme.muted;
+                    clicked => { SyncPlayState.close(); }
+                }
+            }
+
+            Text {
+                text: SyncPlayState.in-group
+                    ? "Alle in der Gruppe sehen dasselbe, synchron. Pause, Spulen und die nächste Folge gelten für alle."
+                    : "Schaut zusammen mit anderen Jellyfin-Nutzern, auch mit der Weboberfläche oder der Handy-App.";
+                color: Theme.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            if SyncPlayState.in-group: VerticalLayout {
+                spacing: 12px;
+                Rectangle {
+                    border-radius: 10px;
+                    background: Theme.accent-soft;
+                    height: grp.preferred-height;
+                    grp := VerticalLayout {
+                        padding: 14px;
+                        spacing: 4px;
+                        Text {
+                            text: SyncPlayState.group-name;
+                            color: Theme.text;
+                            font-size: 15px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: SyncPlayState.members + (SyncPlayState.group-state == "" ? "" : " · " + SyncPlayState.group-state);
+                            color: Theme.muted;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    PillButton {
+                        text: "Gruppe verlassen";
+                        icon: Icons.logout;
+                        pill-height: 38px;
+                        clicked => { SyncPlayState.leave(); }
+                    }
+                }
+            }
+
+            if !SyncPlayState.in-group: VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    PillButton {
+                        text: "Neue Gruppe";
+                        icon: Icons.add;
+                        primary: true;
+                        pill-height: 38px;
+                        clicked => { SyncPlayState.create(); }
+                    }
+                    PillButton {
+                        text: "Aktualisieren";
+                        icon: Icons.restart;
+                        pill-height: 38px;
+                        enabled: !SyncPlayState.busy;
+                        clicked => { SyncPlayState.refresh(); }
+                    }
+                }
+                Text {
+                    text: SyncPlayState.groups.length == 0
+                        ? (SyncPlayState.busy ? "Suche Gruppen …" : "Gerade gibt es keine offenen Gruppen.")
+                        : "Offene Gruppen";
+                    color: Theme.faint;
+                    font-size: 12px;
+                }
+                for g[i] in SyncPlayState.groups: Rectangle {
+                    height: 56px;
+                    border-radius: 10px;
+                    background: gta.has-hover ? Theme.hover : #ffffff0a;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: g.name;
+                                color: Theme.text;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: g.info;
+                                color: Theme.muted;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                        }
+                        Text {
+                            text: "Beitreten";
+                            color: Theme.accent-hover;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                    gta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { SyncPlayState.join(i); }
+                    }
+                }
+            }
+
+            if SyncPlayState.status != "": Text {
+                text: SyncPlayState.status;
+                color: #ff9b8a;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
 component NavItem inherits Rectangle {
     in property <image> icon;
     in property <string> text;
@@ -259,6 +427,12 @@ component Sidebar inherits Rectangle {
         }
 
         NavItem {
+            icon: Icons.devices;
+            text: SyncPlayState.in-group ? "Gemeinsam (aktiv)" : "Gemeinsam schauen";
+            selected: SyncPlayState.in-group;
+            clicked => { SyncPlayState.show(); }
+        }
+        NavItem {
             icon: Icons.settings;
             text: "Einstellungen";
             selected: NavState.view == MainView.settings;
@@ -351,4 +525,6 @@ export component AppWindow inherits Window {
     }
 
     if root.page == Page.player: PlayerPage { }
+
+    if root.page != Page.login && SyncPlayState.open: SyncPlayDialog { }
 }

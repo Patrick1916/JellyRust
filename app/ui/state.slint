@@ -190,6 +190,29 @@ export global SettingsState {
     callback seerr-disconnect();
 }
 
+// Gemeinsam schauen (SyncPlay)
+export struct SyncGroup {
+    name: string,
+    info: string,
+}
+
+export global SyncPlayState {
+    in-out property <bool> open;
+    in property <bool> busy;
+    in property <string> status;
+    in property <bool> in-group;
+    in property <string> group-name;
+    in property <string> members;
+    in property <string> group-state;
+    in property <[SyncGroup]> groups;
+    callback show();
+    callback close();
+    callback create();
+    callback join(int);
+    callback leave();
+    callback refresh();
+}
+
 // Video als Bild (Mini-Player, Trailer)
 export global VideoState {
     in property <image> frame;

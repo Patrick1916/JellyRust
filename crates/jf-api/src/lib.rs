@@ -11,6 +11,7 @@ mod client;
 mod error;
 pub mod models;
 mod query;
+pub mod syncplay;
 
 pub use auth::{ClientInfo, authorization_header};
 pub use client::{Client, Session, normalize_server_url};
