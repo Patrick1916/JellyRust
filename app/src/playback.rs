@@ -141,6 +141,9 @@ pub fn play(
     let auto_queue = queue.is_none() && item.kind == BaseItemKind::Episode;
     *state.playback.borrow_mut() = Some(PlaybackSession {
         item: item.clone(),
+        requested: std::time::Instant::now(),
+        pending_subtitles: Vec::new(),
+        started_logged: false,
         media_source_id: None,
         play_session_id: None,
         method: None,
@@ -184,7 +187,9 @@ pub fn play(
     let item_id = item.id.clone();
     state.rt.spawn(async move {
         let result = async {
+            let t = std::time::Instant::now();
             let info = client.playback_info(&item_id, resume).await?;
+            tracing::info!("PlaybackInfo nach {} ms", t.elapsed().as_millis());
             let source = info
                 .media_sources
                 .first()
@@ -233,8 +238,10 @@ pub fn play(
                         p.set_error(e.to_string().into());
                         return;
                     }
-                    for (url, title, lang) in subtitles {
-                        let _ = player.add_subtitle(&url, &title, &lang);
+                    // Externe Untertitel erst nach dem Laden anhängen: mpv lädt
+                    // sie sofort herunter, das soll den Start nicht bremsen.
+                    if let Some(pb) = s.playback.borrow_mut().as_mut() {
+                        pb.pending_subtitles = subtitles;
                     }
                     let source_id = s
                         .playback
@@ -534,6 +541,15 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             p.set_position_text(util::format_time(pos).into());
             update_skip(state, ui, pos);
         }
+        PlayerEvent::Restarted => {
+            p.set_buffering(false);
+            if let Some(pb) = state.playback.borrow_mut().as_mut()
+                && !pb.started_logged
+            {
+                pb.started_logged = true;
+                tracing::info!("Erstes Bild nach {} ms", pb.requested.elapsed().as_millis());
+            }
+        }
         PlayerEvent::Duration(d) => {
             if let Some(pb) = state.playback.borrow_mut().as_mut() {
                 pb.duration = d;
@@ -558,6 +574,24 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
         PlayerEvent::FileLoaded => {
             p.set_buffering(false);
             update_tracks(state, ui);
+            let pending = state.playback.borrow_mut().as_mut().map(|pb| {
+                tracing::info!(
+                    "Datei geladen nach {} ms",
+                    pb.requested.elapsed().as_millis()
+                );
+                std::mem::take(&mut pb.pending_subtitles)
+            });
+            if let (Some(subs), Some(player)) = (pending, state.player.clone())
+                && !subs.is_empty()
+            {
+                // sub-add wartet auf den Download, also nicht im UI-Thread.
+                std::thread::spawn(move || {
+                    for (url, title, lang) in subs {
+                        let _ = player.add_subtitle(&url, &title, &lang);
+                    }
+                    run_ui(update_tracks);
+                });
+            }
             let report = {
                 let mut pb = state.playback.borrow_mut();
                 pb.as_mut().map(|pb| {

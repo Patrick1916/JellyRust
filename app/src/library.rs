@@ -31,8 +31,9 @@ fn query_for(view: &LibView, sort_index: i32, unplayed_only: bool) -> ItemsQuery
             Some("movies") => q.include_item_types = vec![BaseItemKind::Movie],
             Some("tvshows") => q.include_item_types = vec![BaseItemKind::Series],
             Some("boxsets") => {
+                // Nur die Sammlungen selbst, nie die Bibliotheksordner.
                 q.include_item_types = vec![BaseItemKind::BoxSet];
-                q.recursive = false;
+                q.recursive = true;
             }
             Some("movies,tvshows") | None => {}
             // Heimvideos und gemischte Ordner: Ordnerstruktur zeigen
@@ -220,13 +221,14 @@ pub fn refresh_images(state: &Rc<AppState>) {
         last: to,
     };
 
-    let wanted: Vec<(usize, String, ImageSpec)> = {
+    let wanted: Vec<(usize, BaseItemDto, ImageSpec)> = {
         let mut lib = state.library.borrow_mut();
         let list: Vec<_> = (from..to)
             .filter(|i| !lib.loaded.contains(i) && !lib.pending.contains(i))
             .filter_map(|i| {
                 let item = lib.items.get(i)?;
-                Some((i, item.id.clone(), ImageSpec::card(item, wide)?))
+                let spec = ImageSpec::card(item, wide)?;
+                Some((i, item.clone(), spec))
             })
             .collect();
         for (i, _, _) in &list {
@@ -235,7 +237,9 @@ pub fn refresh_images(state: &Rc<AppState>) {
         list
     };
 
-    for (index, item_id, spec) in wanted {
+    for (index, item, spec) in wanted {
+        cards::show_placeholder(state, &state.library_model, index, &item, &spec);
+        let item_id = item.id;
         let visible = state.visible.clone();
         let still_wanted: images::StillWanted = Arc::new(move || {
             let v = visible.lock().unwrap();

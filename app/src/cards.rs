@@ -118,6 +118,22 @@ pub fn set_image(model: &VecModel<ItemCard>, index: usize, id: &str, image: slin
     }
 }
 
+/// Zeigt die unscharfe Vorschau, solange das Bild noch nicht im Speicher liegt.
+pub fn show_placeholder(
+    state: &AppState,
+    model: &VecModel<ItemCard>,
+    index: usize,
+    item: &BaseItemDto,
+    spec: &ImageSpec,
+) {
+    if images::is_cached(state, spec) {
+        return;
+    }
+    if let Some(image) = images::placeholder(item, spec) {
+        set_image(model, index, &item.id, image);
+    }
+}
+
 /// Lädt die Bilder aller Karten eines kleinen Modells (Zeilen, Suche, Folgen).
 pub fn load_all_images(
     state: &Rc<AppState>,
@@ -130,6 +146,7 @@ pub fn load_all_images(
         let Some(spec) = ImageSpec::card(item, wide) else {
             continue;
         };
+        show_placeholder(state, model, index, item, &spec);
         let weak = Rc::downgrade(model);
         let id = item.id.clone();
         images::load(state, spec, still_wanted.clone(), move |_s, image| {

@@ -85,6 +85,11 @@ pub struct SearchData {
 /// Laufende Wiedergabe.
 pub struct PlaybackSession {
     pub item: BaseItemDto,
+    /// Zeitpunkt des Klicks auf „Abspielen“ (für die Zeitmessung im Log).
+    pub requested: std::time::Instant,
+    /// Externe Untertitel (URL, Titel, Sprache), werden nach dem Laden ergänzt.
+    pub pending_subtitles: Vec<(String, String, String)>,
+    pub started_logged: bool,
     pub media_source_id: Option<String>,
     pub play_session_id: Option<String>,
     pub method: Option<jf_api::models::PlayMethod>,
@@ -190,7 +195,7 @@ impl AppState {
             search_model: Rc::new(VecModel::default()),
             search_timer: Default::default(),
             images: Default::default(),
-            image_limit: Arc::new(tokio::sync::Semaphore::new(6)),
+            image_limit: Arc::new(tokio::sync::Semaphore::new(10)),
             player,
             playback: RefCell::new(None),
             video_active,

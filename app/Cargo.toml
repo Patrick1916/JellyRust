@@ -16,6 +16,7 @@ path = "src/main.rs"
 jf-api.workspace = true
 jr-player.workspace = true
 anyhow = "1"
+blurhash = "0.2"
 directories = "6"
 gethostname = "1"
 glow = "0.18"

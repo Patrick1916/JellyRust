@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Meilenstein 3** (Version 0.3.0). Getestet gegen Jellyfin 12.4.
+> Status: **Meilenstein 3** (Version 0.4.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -22,10 +22,11 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Bibliotheken** als Posterraster, sortierbar (Name, zuletzt hinzugefügt, Erscheinungsjahr,
   Bewertung), Filter „Nur ungesehene“
   - Poster werden nur für den sichtbaren Bereich geladen und zwischengespeichert,
-    damit auch große Bibliotheken flüssig bleiben
+    damit auch große Bibliotheken flüssig bleiben; bis dahin zeigt eine unscharfe
+    Farbvorschau (BlurHash), was kommt
 - **Detailseiten** für Filme, Serien und Folgen: Hintergrundbild, Genres, Bewertung,
   Altersfreigabe, Beschreibung, Fortschritt; „Fortsetzen“, „Von vorn“, gesehen, Favorit
-- **Serien** mit Staffelauswahl und Folgenliste; „Abspielen“ startet die nächste ungesehene
+- **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
 - **Suche** über Filme, Serien und Folgen, Ergebnisse schon beim Tippen
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
@@ -98,6 +99,16 @@ copy third_party\mpv\libmpv-2.dll target\release\
 target\release\jellyrust.exe
 ```
 
+## Wenn etwas nicht klappt
+
+- **Kein Knopf „Intro überspringen“:** JellyRust liest die Intro-Zeiten über die
+  Mediensegmente des Servers. Im Jellyfin-Dashboard unter *Bibliotheken → Bibliothek
+  bearbeiten* muss bei *Mediensegment-Anbieter* „Intro Skipper“ angehakt sein, und das
+  Plugin muss die Folge schon analysiert haben (geplante Aufgabe „Detect and Analyze
+  Media Segments“).
+- **Etwas ist langsam oder hakt:** Die Datei `jellyrust.log` (siehe unten) enthält
+  Zeitmessungen zum Wiedergabestart; bitte bei einem Fehlerbericht mitschicken.
+
 ## Einstellungen und Daten
 
 | | Linux | Windows |
@@ -105,6 +116,7 @@ target\release\jellyrust.exe
 | Einstellungen | `~/.config/jellyrust/` | `%APPDATA%\JellyRust\JellyRust\config\` |
 | Eigene mpv-Konfiguration | `~/.config/jellyrust/mpv/mpv.conf` | `...\config\mpv\mpv.conf` |
 | Bilder-Cache | `~/.cache/jellyrust/images/` | `%LOCALAPPDATA%\JellyRust\JellyRust\cache\images\` |
+| Log-Datei | `~/.cache/jellyrust/jellyrust.log` | `...\cache\jellyrust.log` |
 | Start-Cache (Startseite) | `~/.cache/jellyrust/start-<Benutzer>.json` | `...\cache\start-<Benutzer>.json` |
 
 Das Zugriffstoken liegt in der Windows-Anmeldeinformationsverwaltung bzw. im Secret Service
@@ -137,7 +149,7 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 
 1. ~~Grundgerüst: Anmeldung, Bibliotheken, Wiedergabe~~ (0.1.0)
 2. ~~Startseite, Detailseiten, Suche, Quick Connect, neues Design~~ (0.2.0)
-3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, dieser Stand)
+3. ~~Intro überspringen, Trickplay-Vorschaubilder in der Seekbar, Cache für schnelleren Start~~ (0.3.0, Verbesserungen in 0.4.0)
 4. Installer: MSI und portables ZIP für Windows, Flatpak und AppImage für Linux
 
 ## Versionen veröffentlichen

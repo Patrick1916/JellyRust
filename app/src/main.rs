@@ -29,13 +29,32 @@ use crate::state::{AppState, run_ui, state};
 
 slint::include_modules!();
 
-fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,wgpu=warn,zbus=warn".into()),
-        )
+/// Log auf stderr und zusätzlich in `jellyrust.log` im Cache-Ordner, damit
+/// es sich unter Windows (ohne Konsole) bei Problemen mitschicken lässt.
+fn init_logging() {
+    use tracing_subscriber::prelude::*;
+    let filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "info,wgpu=warn,zbus=warn".into())
+    };
+    let file = directories::ProjectDirs::from("org", "JellyRust", "JellyRust").and_then(|d| {
+        std::fs::create_dir_all(d.cache_dir()).ok()?;
+        std::fs::File::create(d.cache_dir().join("jellyrust.log")).ok()
+    });
+    let file_layer = file.map(|f| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(f))
+            .with_filter(filter())
+    });
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_filter(filter()))
+        .with(file_layer)
         .init();
+}
+
+fn main() -> anyhow::Result<()> {
+    init_logging();
 
     // Video braucht OpenGL (femtovg-Renderer), damit mpv ins Fenster zeichnen kann.
     if let Err(e) = slint::BackendSelector::new().require_opengl().select() {
