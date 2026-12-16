@@ -34,9 +34,10 @@ $names = $exports | ForEach-Object {
 if (-not $names) { throw "Keine Exporte in libmpv-2.dll gefunden" }
 $def = Join-Path $Dest "mpv.def"
 @("LIBRARY libmpv-2", "EXPORTS") + $names | Set-Content -Encoding ascii $def
-$libOut = lib /nologo /def:$def /out:(Join-Path $Dest "mpv.lib") /MACHINE:X64
+$importLib = Join-Path $Dest "mpv.lib"
+$libOut = lib /nologo "/def:$def" "/out:$importLib" /MACHINE:X64
 if ($LASTEXITCODE -ne 0) { $libOut | Write-Host; throw "lib.exe ist fehlgeschlagen ($LASTEXITCODE)" }
-if (-not (Test-Path (Join-Path $Dest "mpv.lib"))) { throw "mpv.lib wurde nicht erzeugt" }
+if (-not (Test-Path $importLib)) { throw "mpv.lib wurde nicht erzeugt" }
 
 Write-Host "mpv.lib erzeugt in $Dest ($($names.Count) Exporte)"
 if ($env:GITHUB_ENV) {
