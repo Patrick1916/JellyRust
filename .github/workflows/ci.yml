@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  linux:
+    name: Linux (Build, Tests, Smoke-Test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Systempakete
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libmpv-dev libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libgl1-mesa-dri xvfb xauth ffmpeg
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatierung
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Jellyfin-Testserver starten
+        run: ./scripts/ci-jellyfin.sh
+
+      - name: Tests (inkl. echter Jellyfin-Server)
+        env:
+          JELLYFIN_TEST_URL: http://localhost:8096
+          JELLYFIN_TEST_USER: jellyrust
+          JELLYFIN_TEST_PASSWORD: test123
+        run: cargo test --workspace -- --nocapture
+
+      - name: Release-Build
+        run: cargo build --release -p jellyrust
+
+      - name: Smoke-Test (Fenster, OpenGL, mpv)
+        run: ./scripts/smoke-test.sh target/release/jellyrust
+
+      - name: Paket
+        run: |
+          mkdir -p dist/jellyrust-linux-x86_64
+          cp target/release/jellyrust LICENSE README.md dist/jellyrust-linux-x86_64/
+          cp assets/jellyrust.png dist/jellyrust-linux-x86_64/
+          tar -C dist -czf dist/jellyrust-linux-x86_64.tar.gz jellyrust-linux-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-linux-x86_64
+          path: dist/jellyrust-linux-x86_64.tar.gz
+
+  windows:
+    name: Windows (Build, Tests)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: libmpv holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/fetch-libmpv.ps1
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Release-Build
+        run: cargo build --release -p jellyrust
+
+      - name: Paket
+        run: |
+          $out = "dist/jellyrust-windows-x86_64"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item target/release/jellyrust.exe, third_party/mpv/libmpv-2.dll, LICENSE, README.md $out
+          Compress-Archive -Path "$out/*" -DestinationPath "dist/jellyrust-windows-x86_64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-windows-x86_64
+          path: dist/jellyrust-windows-x86_64.zip

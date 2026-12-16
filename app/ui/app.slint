@@ -1,0 +1,137 @@
+import { Theme } from "theme.slint";
+import { LoginPage } from "login.slint";
+import { BrowsePage, LibraryEntry, ItemCard } from "browse.slint";
+import { PlayerPage } from "player.slint";
+
+export { LibraryEntry, ItemCard }
+
+export enum Page { login, browse, player }
+
+export component AppWindow inherits Window {
+    title: "JellyRust";
+    icon: @image-url("../../assets/jellyrust.png");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 760px;
+    min-height: 480px;
+    // Im Player schwarz: mpv zeichnet nach dem Löschen direkt darüber.
+    background: root.page == Page.player ? #000000 : Theme.bg;
+    default-font-size: 14px;
+
+    in-out property <Page> page: Page.login;
+
+    // Anmeldung
+    in-out property <string> login-server;
+    in-out property <string> login-user;
+    in-out property <string> login-password;
+    in property <string> login-error;
+    in property <bool> login-busy;
+    callback login();
+
+    // Bibliothek
+    in property <[LibraryEntry]> libraries;
+    in property <int> selected-library: -1;
+    in property <string> heading;
+    in property <string> user-name;
+    in property <string> user-initial;
+    in property <string> server-name;
+    in property <[ItemCard]> items;
+    in property <int> total-count;
+    in property <bool> loading;
+    in property <bool> can-go-back;
+    in property <string> browse-status;
+    in property <float> poster-aspect: 1.5;
+    callback select-library(int);
+    callback open-item(int);
+    callback go-back();
+    callback logout();
+    callback reload();
+    callback visible-range(int, int);
+
+    // Player
+    in property <string> player-title;
+    in property <string> player-subtitle;
+    in property <float> player-position;
+    in property <float> player-duration;
+    in property <string> player-position-text: "0:00";
+    in property <string> player-duration-text: "0:00";
+    in property <bool> player-paused;
+    in property <bool> player-buffering;
+    in property <float> player-volume: 100;
+    in property <string> player-audio-label;
+    in property <string> player-subtitle-label;
+    in property <bool> player-fullscreen;
+    in property <string> player-error;
+    in property <bool> player-controls-visible: true;
+    callback player-toggle-pause();
+    callback player-seek(float);
+    callback player-seek-relative(float);
+    callback player-set-volume(float);
+    callback player-change-volume(float);
+    callback player-toggle-mute();
+    callback player-cycle-audio();
+    callback player-cycle-subtitle();
+    callback player-toggle-fullscreen();
+    callback player-close();
+    callback player-activity();
+
+    if root.page == Page.login: LoginPage {
+        server <=> root.login-server;
+        username <=> root.login-user;
+        password <=> root.login-password;
+        error: root.login-error;
+        busy: root.login-busy;
+        login => { root.login(); }
+        init => { self.focus(); }
+    }
+
+    if root.page == Page.browse: BrowsePage {
+        libraries: root.libraries;
+        selected-library: root.selected-library;
+        heading: root.heading;
+        user-name: root.user-name;
+        user-initial: root.user-initial;
+        server-name: root.server-name;
+        items: root.items;
+        total-count: root.total-count;
+        loading: root.loading;
+        can-go-back: root.can-go-back;
+        status: root.browse-status;
+        poster-aspect: root.poster-aspect;
+        select-library(i) => { root.select-library(i); }
+        open-item(i) => { root.open-item(i); }
+        back => { root.go-back(); }
+        logout => { root.logout(); }
+        reload => { root.reload(); }
+        visible-range(a, b) => { root.visible-range(a, b); }
+    }
+
+    if root.page == Page.player: PlayerPage {
+        title: root.player-title;
+        subtitle: root.player-subtitle;
+        position: root.player-position;
+        duration: root.player-duration;
+        position-text: root.player-position-text;
+        duration-text: root.player-duration-text;
+        paused: root.player-paused;
+        buffering: root.player-buffering;
+        volume: root.player-volume;
+        audio-label: root.player-audio-label;
+        subtitle-label: root.player-subtitle-label;
+        fullscreen: root.player-fullscreen;
+        error: root.player-error;
+        controls-visible: root.player-controls-visible;
+        toggle-pause => { root.player-toggle-pause(); }
+        seek(v) => { root.player-seek(v); }
+        seek-relative(v) => { root.player-seek-relative(v); }
+        set-volume(v) => { root.player-set-volume(v); }
+        change-volume(v) => { root.player-change-volume(v); }
+        toggle-mute => { root.player-toggle-mute(); }
+        cycle-audio => { root.player-cycle-audio(); }
+        cycle-subtitle => { root.player-cycle-subtitle(); }
+        toggle-fullscreen => { root.player-toggle-fullscreen(); }
+        close => { root.player-close(); }
+        activity => { root.player-activity(); }
+        init => { self.focus(); }
+    }
+}

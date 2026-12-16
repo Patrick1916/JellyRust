@@ -1,0 +1,36 @@
+[package]
+name = "jellyrust"
+description = "Schneller, nativer Jellyfin-Player für Windows und Linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+default-run = "jellyrust"
+
+[[bin]]
+name = "jellyrust"
+path = "src/main.rs"
+
+[dependencies]
+jf-api.workspace = true
+jr-player.workspace = true
+anyhow = "1"
+directories = "6"
+gethostname = "1"
+glow = "0.18"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+keyring = "4"
+serde.workspace = true
+serde_json.workspace = true
+slint = "1.19"
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid.workspace = true
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

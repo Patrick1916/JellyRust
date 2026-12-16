@@ -1,0 +1,356 @@
+import { Spinner } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+// Leiste zum Spulen bzw. für die Lautstärke. Zeigt beim Ziehen eine Vorschau
+// und meldet den Wert erst beim Loslassen.
+component ValueBar inherits Rectangle {
+    in property <float> value;
+    in property <float> maximum: 1;
+    in property <length> bar-height: 5px;
+    out property <bool> dragging: ta.pressed;
+    out property <float> preview: ta.pressed || ta.has-hover ? clamp(ta.mouse-x / self.width, 0, 1) * root.maximum : root.value;
+    callback committed(float);
+
+    height: 22px;
+    property <float> shown: ta.pressed ? root.preview : root.value;
+    property <float> fraction: root.maximum > 0 ? clamp(root.shown / root.maximum, 0, 1) : 0;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: ta.has-hover || ta.pressed ? root.bar-height + 2px : root.bar-height;
+        border-radius: self.height / 2;
+        background: #ffffff40;
+
+        Rectangle {
+            x: 0;
+            width: parent.width * root.fraction;
+            border-radius: parent.border-radius;
+            background: Theme.accent;
+        }
+    }
+
+    Rectangle {
+        x: parent.width * root.fraction - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: ta.has-hover || ta.pressed ? 14px : 0px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: white;
+        animate width { duration: 100ms; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                root.committed(clamp(self.mouse-x / root.width, 0, 1) * root.maximum);
+            }
+        }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tooltip;
+    in property <length> icon-size: 20px;
+    callback clicked();
+
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background: ta.has-hover ? #ffffff26 : transparent;
+
+    Text {
+        text: root.icon;
+        color: white;
+        font-size: root.icon-size;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Wiedergabeansicht. Der Hintergrund ist durchsichtig: darunter zeichnet mpv
+// das Video direkt in das Fenster.
+export component PlayerPage inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text;
+    in property <string> duration-text;
+    in property <bool> paused;
+    in property <bool> buffering;
+    in property <float> volume: 100;
+    in property <string> audio-label;
+    in property <string> subtitle-label;
+    in property <bool> fullscreen;
+    in property <string> error;
+    in property <bool> controls-visible: true;
+
+    callback toggle-pause();
+    callback seek(float);
+    callback seek-relative(float);
+    callback set-volume(float);
+    callback change-volume(float);
+    callback toggle-mute();
+    callback cycle-audio();
+    callback cycle-subtitle();
+    callback toggle-fullscreen();
+    callback close();
+    callback activity();
+
+    background: transparent;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            root.activity();
+            if e.text == " " || e.text == "k" || e.text == "p" {
+                root.toggle-pause();
+                return accept;
+            }
+            if e.text == Key.LeftArrow {
+                root.seek-relative(e.modifiers.shift ? -60 : -5);
+                return accept;
+            }
+            if e.text == Key.RightArrow {
+                root.seek-relative(e.modifiers.shift ? 60 : 5);
+                return accept;
+            }
+            if e.text == Key.UpArrow || e.text == "0" {
+                root.change-volume(5);
+                return accept;
+            }
+            if e.text == Key.DownArrow || e.text == "9" {
+                root.change-volume(-5);
+                return accept;
+            }
+            if e.text == "f" || e.text == Key.F11 {
+                root.toggle-fullscreen();
+                return accept;
+            }
+            if e.text == "m" {
+                root.toggle-mute();
+                return accept;
+            }
+            if e.text == "#" || e.text == "a" {
+                root.cycle-audio();
+                return accept;
+            }
+            if e.text == "j" || e.text == "s" {
+                root.cycle-subtitle();
+                return accept;
+            }
+            if e.text == Key.Escape {
+                if root.fullscreen {
+                    root.toggle-fullscreen();
+                } else {
+                    root.close();
+                }
+                return accept;
+            }
+            if e.text == "q" || e.text == Key.Backspace {
+                root.close();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: root.controls-visible ? MouseCursor.default : MouseCursor.none;
+        // Hover-Bewegung (moved feuert nur bei gedrückter Taste)
+        changed mouse-x => { root.activity(); }
+        changed mouse-y => { root.activity(); }
+        clicked => {
+            keys.focus();
+            root.toggle-pause();
+            root.activity();
+        }
+        double-clicked => { root.toggle-fullscreen(); }
+        scroll-event(e) => {
+            root.change-volume(e.delta-y > 0 ? 5 : -5);
+            accept
+        }
+    }
+
+    if root.buffering: Spinner {
+        indeterminate: true;
+        width: 56px;
+        height: 56px;
+    }
+
+    if root.error != "": Rectangle {
+        width: min(parent.width - 40px, 520px);
+        height: 120px;
+        border-radius: 12px;
+        background: #000000cc;
+        VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            Text {
+                text: "Wiedergabe nicht möglich";
+                color: white;
+                font-size: 18px;
+                font-weight: 700;
+            }
+            Text {
+                text: root.error;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // Obere Leiste: Zurück und Titel
+    top-bar := Rectangle {
+        y: 0;
+        height: 90px;
+        opacity: root.controls-visible ? 1 : 0;
+        animate opacity { duration: 200ms; }
+        background: @linear-gradient(180deg, #000000b0 0%, #00000000 100%);
+
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            alignment: start;
+            IconButton {
+                icon: "←";
+                y: 0;
+                clicked => { root.close(); }
+            }
+            VerticalLayout {
+                alignment: start;
+                Text {
+                    text: root.title;
+                    color: white;
+                    font-size: 20px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.subtitle;
+                    color: #ffffffb0;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Untere Leiste: Zeitleiste und Bedienelemente
+    bottom-bar := Rectangle {
+        y: parent.height - self.height;
+        height: 120px;
+        opacity: root.controls-visible ? 1 : 0;
+        animate opacity { duration: 200ms; }
+        background: @linear-gradient(0deg, #000000c0 0%, #00000000 100%);
+
+        VerticalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: 14px;
+            alignment: end;
+            spacing: 4px;
+
+            seekbar := ValueBar {
+                value: root.position;
+                maximum: root.duration;
+                committed(v) => { root.seek(v); }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                height: 44px;
+
+                IconButton {
+                    icon: "⏪";
+                    icon-size: 16px;
+                    clicked => { root.seek-relative(-10); }
+                }
+                IconButton {
+                    icon: root.paused ? "▶" : "⏸";
+                    clicked => { root.toggle-pause(); }
+                }
+                IconButton {
+                    icon: "⏩";
+                    icon-size: 16px;
+                    clicked => { root.seek-relative(30); }
+                }
+
+                Text {
+                    text: root.position-text + " / " + root.duration-text;
+                    color: white;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: root.audio-label;
+                    color: #ffffffb0;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    max-width: 180px;
+                }
+                IconButton {
+                    icon: "♪";
+                    clicked => { root.cycle-audio(); }
+                }
+                Text {
+                    text: root.subtitle-label;
+                    color: #ffffffb0;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    max-width: 180px;
+                }
+                IconButton {
+                    icon: "💬";
+                    icon-size: 16px;
+                    clicked => { root.cycle-subtitle(); }
+                }
+
+                IconButton {
+                    icon: root.volume <= 0 ? "🔇" : "🔊";
+                    icon-size: 16px;
+                    clicked => { root.toggle-mute(); }
+                }
+                ValueBar {
+                    width: 100px;
+                    y: (parent.height - self.height) / 2;
+                    value: root.volume;
+                    maximum: 100;
+                    bar-height: 4px;
+                    committed(v) => { root.set-volume(v); }
+                }
+
+                IconButton {
+                    icon: root.fullscreen ? "🗗" : "⛶";
+                    icon-size: 18px;
+                    clicked => { root.toggle-fullscreen(); }
+                }
+            }
+        }
+
+        // Zeitvorschau über der Zeitleiste beim Zeigen
+        if seekbar.preview != root.position && root.duration > 0: Rectangle {
+            x: 24px + seekbar.width * clamp(seekbar.preview / root.duration, 0, 1) - self.width / 2;
+            y: 10px;
+            width: 70px;
+            height: 24px;
+            border-radius: 6px;
+            background: #000000d0;
+            Text {
+                text: floor(seekbar.preview / 3600) > 0
+                    ? floor(seekbar.preview / 3600) + ":" + (mod(floor(seekbar.preview / 60), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview / 60), 60) + ":" + (mod(floor(seekbar.preview), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview), 60)
+                    : floor(seekbar.preview / 60) + ":" + (mod(floor(seekbar.preview), 60) < 10 ? "0" : "") + mod(floor(seekbar.preview), 60);
+                color: white;
+                font-size: 12px;
+            }
+        }
+    }
+}

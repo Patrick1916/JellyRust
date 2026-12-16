@@ -1,0 +1,103 @@
+import { LineEdit, Button } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 4px;
+    Text {
+        text: root.label;
+        color: Theme.muted;
+        font-size: 12px;
+    }
+    @children
+}
+
+// Anmeldemaske: Serveradresse, Benutzername, Passwort.
+export component LoginPage inherits Rectangle {
+    in-out property <string> server;
+    in-out property <string> username;
+    in-out property <string> password;
+    in property <string> error;
+    in property <bool> busy;
+    callback login();
+
+    background: Theme.bg;
+    forward-focus: server-edit;
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 400px;
+                background: Theme.surface;
+                border-radius: 14px;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000080;
+
+                VerticalLayout {
+                    padding: 32px;
+                    spacing: 14px;
+
+                    Text {
+                        text: "JellyRust";
+                        font-size: 30px;
+                        font-weight: 800;
+                        color: Theme.accent;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: "Bei deinem Jellyfin-Server anmelden";
+                        color: Theme.muted;
+                        horizontal-alignment: center;
+                    }
+
+                    Rectangle { height: 6px; }
+
+                    Field {
+                        label: "Serveradresse";
+                        server-edit := LineEdit {
+                            placeholder-text: "http://192.168.1.10:8096";
+                            text <=> root.server;
+                            enabled: !root.busy;
+                            accepted => { user-edit.focus(); }
+                        }
+                    }
+
+                    Field {
+                        label: "Benutzername";
+                        user-edit := LineEdit {
+                            text <=> root.username;
+                            enabled: !root.busy;
+                            accepted => { pw-edit.focus(); }
+                        }
+                    }
+
+                    Field {
+                        label: "Passwort";
+                        pw-edit := LineEdit {
+                            input-type: InputType.password;
+                            text <=> root.password;
+                            enabled: !root.busy;
+                            accepted => { root.login(); }
+                        }
+                    }
+
+                    if root.error != "": Text {
+                        text: root.error;
+                        color: Theme.error;
+                        wrap: word-wrap;
+                    }
+
+                    Button {
+                        text: root.busy ? "Verbinde …" : "Anmelden";
+                        primary: true;
+                        enabled: !root.busy && root.server != "" && root.username != "";
+                        clicked => { root.login(); }
+                    }
+                }
+            }
+        }
+    }
+}
