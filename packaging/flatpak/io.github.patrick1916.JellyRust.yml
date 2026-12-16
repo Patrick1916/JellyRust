@@ -77,6 +77,15 @@ modules:
         tag: v7.387.0
         commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
 
+  # Für die X11-Unterstützung von mpv (nicht in der Laufzeit enthalten)
+  - name: libXpresent
+    buildsystem: autotools
+    sources:
+      - type: git
+        url: https://gitlab.freedesktop.org/xorg/lib/libxpresent.git
+        tag: libXpresent-1.0.2
+        commit: 4d92149372461bf575e8a09b1064a2884c38c3aa
+
   - name: mpv
     buildsystem: meson
     config-opts:

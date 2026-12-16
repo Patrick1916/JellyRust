@@ -114,11 +114,13 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       # Bereits gebaute Module (libmpv usw.) wiederverwenden.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: .flatpak-builder
           key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}
-          restore-keys: flatpak-builder-
+          restore-keys: |
+            flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}-
+            flatpak-builder-
 
       - name: Flatpak bauen
         run: |
@@ -126,6 +128,13 @@ jobs:
             --force-clean --repo=repo build packaging/flatpak/io.github.patrick1916.JellyRust.yml
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo jellyrust-linux-x86_64.flatpak io.github.patrick1916.JellyRust
+
+      # Auch nach einem Fehler sichern, damit fertige Module beim nächsten Mal bleiben.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@v4
         with:
