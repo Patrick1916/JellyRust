@@ -219,6 +219,28 @@ impl Player {
         Ok(())
     }
 
+    pub fn set_mute(&self, muted: bool) -> Result<()> {
+        self.mpv.set_property("mute", muted)?;
+        Ok(())
+    }
+
+    pub fn is_muted(&self) -> bool {
+        self.mpv.get_property::<bool>("mute").unwrap_or(false)
+    }
+
+    /// Erlaubt Web-Adressen wie YouTube über yt-dlp (für Trailer), höchstens 1080p.
+    pub fn set_ytdl(&self, enabled: bool) -> Result<()> {
+        self.mpv
+            .set_property("ytdl", if enabled { "yes" } else { "no" })?;
+        if enabled {
+            self.mpv.set_property(
+                "ytdl-format",
+                "bestvideo[height<=?1080]+bestaudio/best[height<=?1080]/best",
+            )?;
+        }
+        Ok(())
+    }
+
     pub fn toggle_mute(&self) -> Result<()> {
         self.mpv.command("cycle", &["mute"])?;
         Ok(())

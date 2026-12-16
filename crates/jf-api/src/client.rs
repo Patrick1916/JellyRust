@@ -245,6 +245,25 @@ impl Client {
         Self::json(req).await
     }
 
+    /// `GET /Items/{id}/LocalTrailers`: Trailer-Dateien auf dem Server.
+    pub async fn local_trailers(&self, item_id: &str) -> Result<Vec<BaseItemDto>> {
+        let user_id = self.user_id()?;
+        let req = self
+            .request(
+                Method::GET,
+                self.endpoint(&["Items", item_id, "LocalTrailers"]),
+            )
+            .query(&[("userId", user_id)]);
+        Self::json(req).await
+    }
+
+    /// Einfacher Direkt-Stream eines Videos (ohne PlaybackInfo), z. B. für Trailer.
+    pub fn static_stream_url(&self, item_id: &str) -> Url {
+        let mut url = self.endpoint(&["Videos", item_id, "stream"]);
+        url.query_pairs_mut().append_pair("static", "true");
+        url
+    }
+
     /// `GET /Shows/{id}/Episodes`: alle Folgen einer Serie in Reihenfolge.
     pub async fn episodes(&self, series_id: &str) -> Result<ItemsResult> {
         let user_id = self.user_id()?;
@@ -514,6 +533,30 @@ impl Client {
         )
         .await?;
         Ok(resp.bytes().await?.to_vec())
+    }
+
+    /// Liest den Anfang eines Streams und verwirft ihn. Weckt schlafende
+    /// Festplatten auf dem Server und füllt dessen Dateicache, damit der
+    /// spätere Start schnell geht.
+    pub async fn warm_up(&self, url: Url, bytes: u64) -> Result<u64> {
+        let mut resp = Self::check(
+            self.request(Method::GET, url)
+                .header(
+                    header::RANGE,
+                    format!("bytes=0-{}", bytes.saturating_sub(1)),
+                )
+                .send()
+                .await?,
+        )
+        .await?;
+        let mut read = 0u64;
+        while let Some(chunk) = resp.chunk().await? {
+            read += chunk.len() as u64;
+            if read >= bytes {
+                break;
+            }
+        }
+        Ok(read)
     }
 
     /// `POST /Items/{id}/PlaybackInfo` mit dem mpv-Geräteprofil.

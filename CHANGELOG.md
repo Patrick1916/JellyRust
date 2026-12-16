@@ -40,6 +40,13 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
 - Neue Tasten: Pos1 springt zum Anfang, Enter startet bei der Karte die
   nächste Folge sofort.
 
+### Schneller
+- „Nächste Folge“ startet ohne Wartezeit: 15 Sekunden nach dem Start einer
+  Folge fragt die App schon die Abspieldaten der nächsten Folge beim Server
+  ab und liest den Anfang der Datei vorab. Das weckt auch schlafende
+  Festplatten im NAS rechtzeitig auf.
+- Das Log des vorherigen Starts bleibt als `jellyrust.old.log` erhalten.
+
 ### Behoben
 - Linux/Wayland (z. B. KDE Plasma): Das App-Symbol fehlte in Taskleiste
   und Fensterliste. Das Fenster meldet jetzt die App-ID

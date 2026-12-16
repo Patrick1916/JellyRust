@@ -43,7 +43,10 @@ fn init_logging() {
     };
     let file = directories::ProjectDirs::from("org", "JellyRust", "JellyRust").and_then(|d| {
         std::fs::create_dir_all(d.cache_dir()).ok()?;
-        std::fs::File::create(d.cache_dir().join("jellyrust.log")).ok()
+        // Das Log des letzten Starts bleibt als jellyrust.old.log erhalten.
+        let log = d.cache_dir().join("jellyrust.log");
+        let _ = std::fs::rename(&log, d.cache_dir().join("jellyrust.old.log"));
+        std::fs::File::create(log).ok()
     });
     let file_layer = file.map(|f| {
         tracing_subscriber::fmt::layer()

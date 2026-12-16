@@ -3,7 +3,9 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use jf_api::models::{BaseItemDto, BaseItemKind, MediaSegment, MediaSegmentType, PlaybackReport};
+use jf_api::models::{
+    BaseItemDto, BaseItemKind, MediaSegment, MediaSegmentType, PlayMethod, PlaybackReport,
+};
 use jr_player::{PlayerEvent, TrackKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -94,6 +96,142 @@ pub fn play_series(state: &Rc<AppState>, _ui: &AppWindow, series_id: &str) {
     });
 }
 
+/// Ergebnis von PlaybackInfo: alles, was zum Starten nötig ist.
+#[derive(Clone)]
+pub struct Prepared {
+    pub item_id: String,
+    pub resume: Option<i64>,
+    pub url: String,
+    pub method: PlayMethod,
+    pub source_id: String,
+    pub play_session_id: Option<String>,
+    /// Externe Untertitel: (URL, Titel, Sprache).
+    pub subtitles: Vec<(String, String, String)>,
+    pub at: std::time::Instant,
+}
+
+/// Wie lange eine vorbereitete Wiedergabe gültig bleibt.
+const PREFETCH_MAX_AGE: Duration = Duration::from_secs(15 * 60);
+/// Wann nach dem Start die nächste Folge vorbereitet wird.
+const PREFETCH_DELAY: Duration = Duration::from_secs(15);
+/// So viel vom Anfang der nächsten Folge wird vorab gelesen.
+const WARM_UP_BYTES: u64 = 16 * 1024 * 1024;
+
+fn resume_ticks(item: &BaseItemDto, from_start: bool) -> Option<i64> {
+    if from_start {
+        return None;
+    }
+    item.user_data
+        .as_ref()
+        .filter(|d| !d.played && d.playback_position_ticks > 0)
+        .map(|d| d.playback_position_ticks)
+}
+
+/// Fragt den Server nach Quelle, Stream-URL und Untertiteln.
+async fn prepare(
+    client: &jf_api::Client,
+    item_id: &str,
+    resume: Option<i64>,
+) -> Result<Prepared, jf_api::Error> {
+    let t = std::time::Instant::now();
+    let info = client.playback_info(item_id, resume).await?;
+    tracing::info!("PlaybackInfo nach {} ms", t.elapsed().as_millis());
+    let source = info
+        .media_sources
+        .first()
+        .cloned()
+        .ok_or_else(|| jf_api::Error::Decode("Keine Medienquelle".into()))?;
+    let (url, method) = client.stream_url(item_id, &source, info.play_session_id.as_deref())?;
+    let subtitles = source
+        .media_streams
+        .iter()
+        .filter(|s| s.stream_type == "Subtitle" && s.is_external)
+        .filter_map(|s| {
+            let url = client.subtitle_url(s)?;
+            Some((
+                url.to_string(),
+                s.display_title.clone().unwrap_or_default(),
+                s.language.clone().unwrap_or_default(),
+            ))
+        })
+        .collect();
+    Ok(Prepared {
+        item_id: item_id.to_string(),
+        resume,
+        url: url.to_string(),
+        method,
+        source_id: source.id,
+        play_session_id: info.play_session_id,
+        subtitles,
+        at: std::time::Instant::now(),
+    })
+}
+
+/// Bereitet kurz nach dem Start die nächste Folge vor: PlaybackInfo holen und
+/// bei Direct Play den Anfang der Datei lesen (weckt z. B. schlafende
+/// Festplatten im NAS). „Nächste Folge“ startet dann ohne Wartezeit.
+fn schedule_prefetch(state: &Rc<AppState>) {
+    state
+        .prefetch_timer
+        .start(slint::TimerMode::SingleShot, PREFETCH_DELAY, || {
+            prefetch_next(&crate::state::state());
+        });
+}
+
+fn prefetch_next(state: &Rc<AppState>) {
+    let Some(next) = state
+        .playback
+        .borrow()
+        .as_ref()
+        .and_then(|pb| pb.queue.first().cloned())
+    else {
+        return;
+    };
+    if state
+        .prefetched
+        .borrow()
+        .as_ref()
+        .is_some_and(|p| p.item_id == next.id)
+    {
+        return;
+    }
+    let Some(client) = state.client() else { return };
+    let resume = resume_ticks(&next, false);
+    state.rt.spawn(async move {
+        let t = std::time::Instant::now();
+        let prepared = match prepare(&client, &next.id, resume).await {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::debug!("Nächste Folge nicht vorbereitet: {e}");
+                return;
+            }
+        };
+        if prepared.method != PlayMethod::Transcode
+            && let Ok(url) = prepared.url.parse()
+        {
+            match client.warm_up(url, WARM_UP_BYTES).await {
+                Ok(n) => tracing::info!(
+                    "Nächste Folge vorbereitet: {:.1} MB in {} ms gelesen",
+                    n as f64 / 1_000_000.0,
+                    t.elapsed().as_millis()
+                ),
+                Err(e) => tracing::debug!("Vorab-Lesen fehlgeschlagen: {e}"),
+            }
+        }
+        run_ui(move |s, _ui| {
+            let still_next = s
+                .playback
+                .borrow()
+                .as_ref()
+                .and_then(|pb| pb.queue.first().map(|n| n.id == prepared.item_id))
+                .unwrap_or(false);
+            if still_next {
+                *s.prefetched.borrow_mut() = Some(prepared);
+            }
+        });
+    });
+}
+
 /// Startet die Wiedergabe. `queue` sind die danach folgenden Einträge; bei
 /// `None` werden für Folgen die nächsten Folgen der Serie geladen.
 pub fn play(
@@ -111,14 +249,7 @@ pub fn play(
         return;
     };
 
-    let resume = if from_start {
-        None
-    } else {
-        item.user_data
-            .as_ref()
-            .filter(|d| !d.played && d.playback_position_ticks > 0)
-            .map(|d| d.playback_position_ticks)
-    };
+    let resume = resume_ticks(&item, from_start);
 
     let (title, subtitle) = titles(&item);
     p.set_title(title.into());
@@ -191,34 +322,19 @@ pub fn play(
     }
 
     let item_id = item.id.clone();
+    // Schon vorbereitet (nächste Folge)? Dann entfällt die Rückfrage beim Server.
+    let prefetched = state.prefetched.borrow_mut().take().filter(|p| {
+        p.item_id == item_id && p.resume == resume && p.at.elapsed() < PREFETCH_MAX_AGE
+    });
+    state.prefetch_timer.stop();
     state.rt.spawn(async move {
-        let result = async {
-            let t = std::time::Instant::now();
-            let info = client.playback_info(&item_id, resume).await?;
-            tracing::info!("PlaybackInfo nach {} ms", t.elapsed().as_millis());
-            let source = info
-                .media_sources
-                .first()
-                .cloned()
-                .ok_or_else(|| jf_api::Error::Decode("Keine Medienquelle".into()))?;
-            let (url, method) =
-                client.stream_url(&item_id, &source, info.play_session_id.as_deref())?;
-            let subtitles: Vec<(String, String, String)> = source
-                .media_streams
-                .iter()
-                .filter(|s| s.stream_type == "Subtitle" && s.is_external)
-                .filter_map(|s| {
-                    let url = client.subtitle_url(s)?;
-                    Some((
-                        url.to_string(),
-                        s.display_title.clone().unwrap_or_default(),
-                        s.language.clone().unwrap_or_default(),
-                    ))
-                })
-                .collect();
-            Ok::<_, jf_api::Error>((url, method, source.id, info.play_session_id, subtitles))
-        }
-        .await;
+        let result = match prefetched {
+            Some(p) => {
+                tracing::info!("Nutze vorbereitete Wiedergabe für {item_id}");
+                Ok(p)
+            }
+            None => prepare(&client, &item_id, resume).await,
+        };
         let auth = client.authorization_header();
 
         run_ui(move |s, ui| {
@@ -229,7 +345,14 @@ pub fn play(
             }
             let p = ui.global::<PlayerState>();
             match result {
-                Ok((url, method, source_id, play_session_id, subtitles)) => {
+                Ok(Prepared {
+                    url,
+                    method,
+                    source_id,
+                    play_session_id,
+                    subtitles,
+                    ..
+                }) => {
                     tracing::info!("Spiele {item_id} ({method:?})");
                     let start = {
                         let mut pb = s.playback.borrow_mut();
@@ -240,7 +363,7 @@ pub fn play(
                         pb.position
                     };
                     let headers = [format!("Authorization: {auth}")];
-                    if let Err(e) = player.load(url.as_str(), &headers, start) {
+                    if let Err(e) = player.load(&url, &headers, start) {
                         p.set_error(e.to_string().into());
                         return;
                     }
@@ -828,6 +951,9 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
         PlayerEvent::Muted(m) => p.set_muted(m),
         PlayerEvent::FileLoaded => {
             p.set_buffering(false);
+            if state.playback.borrow().is_some() {
+                schedule_prefetch(state);
+            }
             apply_track_prefs(state);
             update_tracks(state, ui);
             let pending = state.playback.borrow_mut().as_mut().map(|pb| {

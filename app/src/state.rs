@@ -161,6 +161,10 @@ pub struct AppState {
     /// Gemerkte Ton- und Untertitelspuren je Serie.
     pub track_prefs: RefCell<crate::track_prefs::TrackPrefs>,
 
+    /// Vorbereitete nächste Folge.
+    pub prefetched: RefCell<Option<crate::playback::Prepared>>,
+    pub prefetch_timer: slint::Timer,
+
     /// Angemeldeter Seerr-Client, falls eingerichtet.
     pub seerr: RefCell<Option<seerr::Client>>,
     pub seerr_tokens: TokenStore,
@@ -203,6 +207,8 @@ impl AppState {
             tokens: TokenStore::new(&paths),
             seerr_tokens: TokenStore::seerr(&paths),
             seerr: RefCell::new(None),
+            prefetched: RefCell::new(None),
+            prefetch_timer: Default::default(),
             seerr_model: Rc::new(VecModel::default()),
             paths,
             config: RefCell::new(config),
