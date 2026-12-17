@@ -110,7 +110,14 @@ try {
   await key('ArrowRight', filmeIdx);
   await key('Enter');
   await page.waitForSelector('.library .grid .card.focused', { timeout: 10000 });
+  await page.waitForTimeout(800);
   await shot('bibliothek-filme');
+  // Gleiche Abstände im Raster, auch wenn mehr als eine Reihe da ist
+  const lefts = await page.$$eval('.library .grid .card', (cs) => cs.map((c) => c.offsetLeft));
+  const firstRow = lefts.slice(0, Math.min(7, lefts.length));
+  const gaps = firstRow.slice(1).map((l, i) => l - firstRow[i]);
+  check(gaps.every((g) => Math.abs(g - gaps[0]) <= 1), 'Raster hat gleichmäßige Abstände: ' + gaps.join(','));
+  if (lefts.length > 7) check(lefts[7] === lefts[0], 'zweite Rasterreihe beginnt bündig unter der ersten');
 
   // Film öffnen und abspielen
   await key('Enter');
@@ -187,6 +194,17 @@ try {
   await key('Enter');
   await page.waitForFunction(() => /F2/.test(document.querySelector('.osd-subtitle')?.textContent || ''), null, { timeout: 15000 });
   check(true, 'OK startet die nächste Folge');
+  // Folgenauswahl unten in der Leiste
+  await page.waitForTimeout(1500);
+  await key('ArrowDown');
+  await key('ArrowDown');
+  await page.waitForSelector('.osd-episodes:not(.hidden) .card.current.focused', { timeout: 5000 });
+  await shot('player-folgenauswahl');
+  check(true, 'Pfeil runter öffnet die Folgenauswahl auf der laufenden Folge');
+  await key('ArrowLeft');
+  await key('Enter');
+  await page.waitForFunction(() => /F1/.test(document.querySelector('.osd-subtitle')?.textContent || ''), null, { timeout: 15000 });
+  check(true, 'OK in der Folgenauswahl spielt die gewählte Folge');
   await key('Escape');
   if (await page.$('.player')) await key('Escape');
   await page.waitForSelector('.detail:not(.hidden)', { timeout: 10000 });
@@ -226,6 +244,18 @@ try {
   await key('ArrowRight', tabs4.indexOf('Einstellungen') - cur);
   await key('Enter');
   await page.waitForSelector('.settings .setting');
+  // Mit vielen Bibliotheken: der gewählte Reiter bleibt sichtbar, nicht unter Uhr/Profil
+  check((await focusedText()).includes('Nächste Folge automatisch'), 'nach dem Reiterwechsel steht der Fokus im Inhalt');
+  await key('ArrowUp', 4);
+  check((await focusedText()) === 'Einstellungen', 'Pfeil hoch landet auf dem aktiven Reiter');
+  await key('ArrowLeft', 2);
+  await key('ArrowRight', 12);
+  const tabBox = await page.$eval('.tab.focused', (t) => t.getBoundingClientRect().right);
+  const userBox = await page.$eval('.settings .topbar-user', (u) => u.getBoundingClientRect().left);
+  check(tabBox <= userBox, `letzter Reiter endet vor Uhr und Profil (${Math.round(tabBox)} <= ${Math.round(userBox)})`);
+  await shot('leiste-letzter-reiter');
+  await key('ArrowDown');
+  await key('ArrowDown');
   await key('ArrowDown');
   await shot('einstellungen');
 

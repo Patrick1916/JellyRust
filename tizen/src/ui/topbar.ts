@@ -57,7 +57,7 @@ export function topbar(active: string): HTMLElement {
     'header',
     { class: 'topbar' },
     h('div', { class: 'brand' }, h('img', { src: 'icon.png', alt: '' }), h('span', null, 'JellyRust')),
-    h('nav', { class: 'tabs', 'data-nav': 'row', }, items),
+    h('nav', { class: 'tabs hscroll', 'data-nav': 'row', 'data-pad': '140' }, items),
     h(
       'div',
       { class: 'topbar-user' },

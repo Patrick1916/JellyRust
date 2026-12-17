@@ -117,5 +117,7 @@ export function settingsScreen(onLogout: () => void): Screen {
       render();
     },
   };
+  // Gleich befüllen, damit der Fokus beim Öffnen im Inhalt landet
+  render();
   return screen;
 }
