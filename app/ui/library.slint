@@ -172,13 +172,67 @@ export component LibraryPage inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        if LibraryState.status == "": grid := ListView {
+        // Abschnitte (Favoriten nach Bibliothek): Überschrift, darunter ein Raster
+        if LibraryState.status == "" && LibraryState.groups.length > 0: gflick := Flickable {
+            property <length> gap: 22px;
+            property <length> side: 40px;
+            property <length> card-w: 172px;
+            property <int> cols: max(1, floor((self.width - self.side * 2 + self.gap) / (self.card-w + self.gap)));
+            property <length> real-w: (self.width - self.side * 2 - (self.cols - 1) * self.gap) / self.cols;
+            vertical-stretch: 1;
+            min-width: 0;
+            max-width: 100000px;
+            content-width: self.width;
+            content-height: max(self.height, sections.preferred-height);
+            content-y <=> LibraryState.scroll-y;
+
+            sections := VerticalLayout {
+                padding-bottom: 24px;
+                for g in LibraryState.groups: VerticalLayout {
+                    HorizontalLayout {
+                        padding-left: gflick.side;
+                        height: 46px;
+                        Text {
+                            text: g.title + "  ·  " + g.count;
+                            color: Theme.text;
+                            font-size: 20px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    // Karten frei platziert (kein Layout), sonst hängt die
+                    // Spaltenzahl im Kreis an der Breite.
+                    for r in ceil(g.count / gflick.cols): Rectangle {
+                        height: gflick.real-w * 1.5 + 54px + gflick.gap;
+
+                        for c in gflick.cols: Rectangle {
+                            property <int> local: r * gflick.cols + c;
+                            property <int> idx: g.start + self.local;
+                            x: gflick.side + c * (gflick.real-w + gflick.gap);
+                            y: 0;
+                            width: gflick.real-w;
+                            height: gflick.real-w * 1.5 + 54px;
+
+                            if self.local < g.count && self.idx < LibraryState.items.length: MediaCard {
+                                data: LibraryState.items[parent.idx];
+                                card-width: gflick.real-w;
+                                aspect: 1.5;
+                                clicked => { LibraryState.open-item(parent.idx); }
+                                play => { LibraryState.play-item(parent.idx); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if LibraryState.status == "" && LibraryState.groups.length == 0: grid := ListView {
             property <length> gap: 22px;
             property <length> side: 40px;
             property <length> card-w: LibraryState.aspect > 1 ? 172px : 290px;
-            property <int> cols: max(1, floor((self.visible-width - self.side * 2 + self.gap) / (self.card-w + self.gap)));
+            property <int> cols: max(1, floor((self.width - self.side * 2 + self.gap) / (self.card-w + self.gap)));
             // Karten strecken, damit das Raster die Breite füllt
-            property <length> real-w: (self.visible-width - self.side * 2 - (self.cols - 1) * self.gap) / self.cols;
+            property <length> real-w: (self.width - self.side * 2 - (self.cols - 1) * self.gap) / self.cols;
             property <length> row-h: self.real-w * LibraryState.aspect + 54px + self.gap;
             property <int> rows: ceil(LibraryState.items.length / self.cols);
             property <int> first-visible: max(0, floor(-self.content-y / self.row-h)) * self.cols;

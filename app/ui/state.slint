@@ -40,6 +40,13 @@ export struct LibraryEntry {
     kind: string,
 }
 
+// Abschnitt im Raster (Favoriten nach Bibliothek): Überschrift und Bereich.
+export struct LibGroup {
+    title: string,
+    start: int,
+    count: int,
+}
+
 // Eine eigene Liste im Dialog „Zu Liste hinzufügen“.
 export struct ListChoice {
     name: string,
@@ -204,6 +211,8 @@ export global LibraryState {
     in property <string> overview;
     in property <string> title;
     in property <[ItemCard]> items;
+    // Abschnitte; leer = ein durchgehendes Raster
+    in property <[LibGroup]> groups;
     in property <int> total-count;
     in property <bool> loading;
     in property <string> status;
@@ -276,12 +285,15 @@ export global DetailState {
     callback toggle-favorite();
     callback select-season(int);
     callback play-episode(int);
+    callback open-episode(int);
     callback toggle-episode-played(int);
 }
 
 // Suche
 export global SearchState {
     in-out property <string> query;
+    // Strg+F: jede Erhöhung setzt den Fokus ins Suchfeld
+    in-out property <int> focus-request;
     in property <[ItemCard]> results;
     in property <bool> loading;
     in property <string> status;
@@ -345,6 +357,10 @@ export global SettingsState {
     in-out property <bool> cache-images;
     callback cache-images-toggled();
     in property <string> cache-status;
+    // Belegter Platz des Bildspeichers, z. B. "312 MB (4.210 Bilder)"
+    in property <string> cache-size;
+    in property <bool> cache-clearing;
+    callback clear-image-cache();
     // Updates
     in property <bool> update-available;
     in property <bool> update-can-install;
@@ -420,6 +436,9 @@ export global PlayerState {
     // Geschwindigkeit; Text nur, wenn sie nicht 1× ist
     in property <float> speed: 1;
     in property <string> speed-text;
+    // Nächste Folge automatisch (Kontoeinstellung bei Jellyfin)
+    in property <bool> autoplay: true;
+    callback toggle-autoplay();
     // Countdown zur nächsten Folge
     in property <bool> up-next;
     in property <int> up-next-seconds;
@@ -490,4 +509,20 @@ export global ListsState {
     callback close();
     callback confirm-delete();
     callback cancel-delete();
+}
+
+// Ausschalt-Timer: fährt den Rechner nach Ablauf herunter (mit Rückfrage).
+export global SleepState {
+    // 0 = aus, sonst Minuten; -1 = nach dieser Folge
+    in property <int> choice: 0;
+    // z. B. "PC aus in 23 Min."
+    in property <string> label;
+    // kurz für den Knopf im Player, z. B. "23"
+    in property <string> short-label;
+    // Rückfrage vor dem Herunterfahren
+    in property <bool> confirm-open;
+    in property <int> confirm-seconds;
+    callback choose(int);
+    callback cancel();
+    callback shutdown-now();
 }

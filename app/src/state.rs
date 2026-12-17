@@ -113,6 +113,8 @@ pub struct LibraryData {
     pub pending: HashSet<usize>,
     pub first: usize,
     pub last: usize,
+    /// Abschnitte (Favoriten nach Bibliothek), sonst leer.
+    pub groups: Rc<VecModel<crate::LibGroup>>,
 }
 
 /// Mit Tokio geteilt: welcher Bereich der Bibliothek gerade sichtbar ist.
@@ -233,6 +235,8 @@ pub struct AppState {
 
     pub libraries: RefCell<Vec<BaseItemDto>>,
     pub stack: RefCell<Vec<Route>>,
+    /// Seiten, zu denen „Vor“ zurückführt.
+    pub forward: RefCell<Vec<Route>>,
     pub home: RefCell<HomeData>,
     pub library: RefCell<LibraryData>,
     pub library_model: Rc<VecModel<ItemCard>>,
@@ -352,6 +356,7 @@ impl AppState {
             ui: slint::ComponentHandle::as_weak(ui),
             libraries: Default::default(),
             stack: Default::default(),
+            forward: Default::default(),
             home: Default::default(),
             library: Default::default(),
             library_model: Rc::new(VecModel::default()),

@@ -627,6 +627,36 @@ impl Client {
             .await
     }
 
+    /// Kontoeinstellung „Nächste Folge automatisch abspielen“ (gilt für alle
+    /// Jellyfin-Apps dieses Kontos).
+    pub async fn next_episode_autoplay(&self) -> Result<bool> {
+        let config = self.user_configuration().await?;
+        Ok(config
+            .get("EnableNextEpisodeAutoPlay")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true))
+    }
+
+    pub async fn set_next_episode_autoplay(&self, on: bool) -> Result<()> {
+        let mut config = self.user_configuration().await?;
+        config["EnableNextEpisodeAutoPlay"] = on.into();
+        let mut url = self.endpoint(&["Users", "Configuration"]);
+        url.query_pairs_mut().append_pair("userId", self.user_id()?);
+        self.send_json(url, &config).await
+    }
+
+    /// Die komplette Kontokonfiguration; beim Ändern wird sie unverändert
+    /// zurückgeschickt, damit keine anderen Einstellungen verloren gehen.
+    async fn user_configuration(&self) -> Result<serde_json::Value> {
+        let user: serde_json::Value =
+            Self::json(self.request(Method::GET, self.endpoint(&["Users", self.user_id()?])))
+                .await?;
+        match user.get("Configuration") {
+            Some(c) if c.is_object() => Ok(c.clone()),
+            _ => Err(Error::Decode("Konto ohne Konfiguration".into())),
+        }
+    }
+
     /// Löscht einen Eintrag, z. B. eine eigene Wiedergabeliste.
     pub async fn delete_item(&self, item_id: &str) -> Result<()> {
         let req = self.request(Method::DELETE, self.endpoint(&["Items", item_id]));

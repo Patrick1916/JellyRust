@@ -198,6 +198,9 @@ async fn live_login_and_browse() {
         .user_data
         .as_ref()
         .is_some_and(|u| u.played);
+    // Erst zurücksetzen: Jellyfin erneuert das Datum nicht, wenn der Titel
+    // schon als gesehen gilt.
+    client.set_played(&watched, false).await.unwrap();
     client.set_played(&watched, true).await.unwrap();
     let played = client.played_items(Some(5)).await.unwrap();
     println!(
@@ -259,6 +262,14 @@ async fn live_login_and_browse() {
         assert_eq!(auth.user.name, user);
         other.logout().await.unwrap();
     }
+
+    // Kontoeinstellung „nächste Folge automatisch“: umschalten und zurück
+    let autoplay = client.next_episode_autoplay().await.unwrap();
+    client.set_next_episode_autoplay(!autoplay).await.unwrap();
+    assert_eq!(client.next_episode_autoplay().await.unwrap(), !autoplay);
+    client.set_next_episode_autoplay(autoplay).await.unwrap();
+    assert_eq!(client.next_episode_autoplay().await.unwrap(), autoplay);
+    println!("Autoplay (Konto): {autoplay}");
 
     client.logout().await.unwrap();
 }

@@ -162,6 +162,28 @@ export component SettingsPage inherits Rectangle {
                         color: Theme.muted;
                         wrap: word-wrap;
                     }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        alignment: start;
+                        Text {
+                            text: "Bildspeicher: " + (SettingsState.cache-size == "" ? "wird berechnet …" : SettingsState.cache-size);
+                            color: Theme.text;
+                            vertical-alignment: center;
+                        }
+                        PillButton {
+                            text: SettingsState.cache-clearing ? "Wird gelöscht …" : "Bildspeicher löschen";
+                            pill-height: 34px;
+                            has-icon: false;
+                            enabled: !SettingsState.cache-clearing;
+                            clicked => { SettingsState.clear-image-cache(); }
+                        }
+                    }
+                    Text {
+                        text: "Löschen entfernt alle gespeicherten Bilder. Ist „vorab speichern“ an, lädt JellyRust sie danach neu.";
+                        color: Theme.faint;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
                 }
 
                 Section {
@@ -227,6 +249,11 @@ export component SettingsPage inherits Rectangle {
                     Text {
                         text: "Version " + SettingsState.version;
                         color: Theme.text;
+                    }
+                    Text {
+                        text: "Mit ❤ programmiert. Schwul, stolz und schneller als jeder Browser.";
+                        color: Theme.muted;
+                        wrap: word-wrap;
                     }
                     Label { text: "PROTOKOLLDATEI (BEI PROBLEMEN MITSCHICKEN)"; }
                     TextInput {

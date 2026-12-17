@@ -106,6 +106,7 @@ pub fn mark_sidebar(state: &Rc<AppState>, ui: &AppWindow) {
 pub fn clear(state: &Rc<AppState>, ui: &AppWindow) {
     state.libraries.borrow_mut().clear();
     state.stack.borrow_mut().clear();
+    state.forward.borrow_mut().clear();
     *state.lists.borrow_mut() = Default::default();
     nav_clear_lists(ui);
     *state.home.borrow_mut() = Default::default();
@@ -183,6 +184,7 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
 }
 
 pub fn reset_to(state: &Rc<AppState>, ui: &AppWindow, route: Route) {
+    state.forward.borrow_mut().clear();
     *state.stack.borrow_mut() = vec![route];
     show_top(state, ui, true);
 }
@@ -232,6 +234,7 @@ pub fn select_library(state: &Rc<AppState>, ui: &AppWindow, index: usize) {
 }
 
 pub fn push(state: &Rc<AppState>, ui: &AppWindow, route: Route) {
+    state.forward.borrow_mut().clear();
     state.stack.borrow_mut().push(route);
     show_top(state, ui, true);
 }
@@ -242,9 +245,27 @@ pub fn go_back(state: &Rc<AppState>, ui: &AppWindow) {
         if stack.len() <= 1 {
             return;
         }
-        stack.pop();
+        if let Some(route) = stack.pop() {
+            state.forward.borrow_mut().push(route);
+        }
     }
     show_top(state, ui, false);
+}
+
+/// Wieder vor (Maustaste „Vor“), nachdem man zurückgegangen ist.
+pub fn go_forward(state: &Rc<AppState>, ui: &AppWindow) {
+    let Some(route) = state.forward.borrow_mut().pop() else {
+        return;
+    };
+    state.stack.borrow_mut().push(route);
+    show_top(state, ui, true);
+}
+
+/// Strg+F: Suche öffnen und ins Suchfeld springen.
+pub fn focus_search(state: &Rc<AppState>, ui: &AppWindow) {
+    show_search(state, ui);
+    let s = ui.global::<crate::SearchState>();
+    s.set_focus_request(s.get_focus_request() + 1);
 }
 
 /// Nach der Wiedergabe: aktuelle Seite mit neuen Fortschritten auffrischen.
