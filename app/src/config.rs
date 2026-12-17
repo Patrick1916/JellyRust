@@ -51,6 +51,18 @@ impl Paths {
     }
 }
 
+/// Ein gespeicherter Server samt Benutzer (das Token liegt im Schlüsselbund).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedServer {
+    pub url: String,
+    pub name: String,
+    pub user_id: String,
+    pub user_name: String,
+    /// Seerr gehört zum jeweiligen Jellyfin-Server.
+    pub seerr_url: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -66,6 +78,8 @@ pub struct Config {
     pub discord_presence: Option<bool>,
     /// Automatisch nach Updates suchen (Standard: ja).
     pub update_check: Option<bool>,
+    /// Alle Server, bei denen man angemeldet ist (einschließlich des aktiven).
+    pub servers: Vec<SavedServer>,
 }
 
 impl Config {
@@ -74,11 +88,60 @@ impl Config {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        let mut changed = false;
         if config.device_id.is_empty() {
             config.device_id = uuid::Uuid::new_v4().simple().to_string();
+            changed = true;
+        }
+        // Ältere Versionen kannten nur einen Server.
+        if config.servers.is_empty() && config.active_server().is_some() {
+            config.remember_active();
+            changed = true;
+        }
+        if changed {
             let _ = config.save(paths);
         }
         config
+    }
+
+    /// Der gerade angemeldete Server.
+    pub fn active_server(&self) -> Option<SavedServer> {
+        Some(SavedServer {
+            url: self.server_url.clone()?,
+            name: self.server_name.clone().unwrap_or_default(),
+            user_id: self.user_id.clone()?,
+            user_name: self.user_name.clone().unwrap_or_default(),
+            seerr_url: self.seerr_url.clone(),
+        })
+    }
+
+    /// Nummer des aktiven Servers in `servers`.
+    pub fn active_index(&self) -> Option<usize> {
+        let url = self.server_url.as_deref()?;
+        let user = self.user_id.as_deref()?;
+        self.servers
+            .iter()
+            .position(|s| s.url == url && s.user_id == user)
+    }
+
+    /// Übernimmt den aktiven Server in die Liste (bzw. aktualisiert ihn dort).
+    pub fn remember_active(&mut self) {
+        let Some(active) = self.active_server() else {
+            return;
+        };
+        match self.active_index() {
+            Some(i) => self.servers[i] = active,
+            None => self.servers.push(active),
+        }
+    }
+
+    /// Macht einen gespeicherten Server zum aktiven.
+    pub fn activate(&mut self, server: &SavedServer) {
+        self.server_url = Some(server.url.clone());
+        self.server_name = Some(server.name.clone());
+        self.user_id = Some(server.user_id.clone());
+        self.user_name = Some(server.user_name.clone());
+        self.seerr_url = server.seerr_url.clone();
     }
 
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
@@ -121,41 +184,83 @@ impl TokenStore {
         format!("{}{user_id}@{server}", self.prefix)
     }
 
+    /// Inhalt der Ersatzdatei: Konto → Token. Ältere Versionen schrieben nur
+    /// ein einzelnes Token; das gilt dann für jedes Konto.
+    fn read_file(&self) -> (std::collections::BTreeMap<String, String>, Option<String>) {
+        let Ok(text) = std::fs::read_to_string(&self.file) else {
+            return Default::default();
+        };
+        match serde_json::from_str(&text) {
+            Ok(map) => (map, None),
+            Err(_) => {
+                let legacy = text.trim().to_owned();
+                (Default::default(), (!legacy.is_empty()).then_some(legacy))
+            }
+        }
+    }
+
+    fn write_file(&self, map: &std::collections::BTreeMap<String, String>) {
+        let result = if map.is_empty() {
+            match std::fs::remove_file(&self.file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        } else {
+            serde_json::to_string_pretty(map)
+                .map_err(std::io::Error::other)
+                .and_then(|json| write_private(&self.file, &json))
+        };
+        if let Err(e) = result {
+            tracing::error!("Token konnte nicht gespeichert werden: {e}");
+        }
+    }
+
     pub fn save(&self, server: &str, user_id: &str, token: &str) {
-        let stored = keyring::Entry::new(KEYRING_SERVICE, &self.account(server, user_id))
-            .and_then(|e| e.set_password(token));
+        let account = self.account(server, user_id);
+        let stored =
+            keyring::Entry::new(KEYRING_SERVICE, &account).and_then(|e| e.set_password(token));
+        let (mut map, _) = self.read_file();
         match stored {
             Ok(()) => {
-                let _ = std::fs::remove_file(&self.file);
+                map.remove(&account);
             }
             Err(e) => {
                 tracing::warn!(
                     "Schlüsselbund nicht verfügbar ({e}), Token wird in Datei gespeichert"
                 );
-                if let Err(e) = write_private(&self.file, token) {
-                    tracing::error!("Token konnte nicht gespeichert werden: {e}");
-                }
+                map.insert(account, token.to_owned());
             }
         }
+        self.write_file(&map);
     }
 
     pub fn load(&self, server: &str, user_id: &str) -> Option<String> {
-        keyring::Entry::new(KEYRING_SERVICE, &self.account(server, user_id))
+        let account = self.account(server, user_id);
+        keyring::Entry::new(KEYRING_SERVICE, &account)
             .and_then(|e| e.get_password())
             .ok()
             .or_else(|| {
-                std::fs::read_to_string(&self.file)
-                    .ok()
-                    .map(|s| s.trim().to_owned())
+                let (mut map, legacy) = self.read_file();
+                if let Some(token) = map.remove(&account) {
+                    return Some(token);
+                }
+                // Altes Format beim ersten Lesen dem Konto zuordnen
+                let token = legacy?;
+                map.insert(account.clone(), token.clone());
+                self.write_file(&map);
+                Some(token)
             })
             .filter(|t| !t.is_empty())
     }
 
     pub fn delete(&self, server: &str, user_id: &str) {
-        if let Ok(e) = keyring::Entry::new(KEYRING_SERVICE, &self.account(server, user_id)) {
+        let account = self.account(server, user_id);
+        if let Ok(e) = keyring::Entry::new(KEYRING_SERVICE, &account) {
             let _ = e.delete_credential();
         }
-        let _ = std::fs::remove_file(&self.file);
+        let (mut map, _) = self.read_file();
+        map.remove(&account);
+        self.write_file(&map);
     }
 }
 
@@ -175,5 +280,34 @@ fn write_private(path: &Path, content: &str) -> std::io::Result<()> {
     #[cfg(not(unix))]
     {
         std::fs::write(path, content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_tokens_per_account() {
+        let dir = std::env::temp_dir().join(format!("jr-tokens-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = TokenStore {
+            file: dir.join("token"),
+            prefix: "",
+        };
+        // Altes Format: ein einzelnes Token gilt für jedes Konto
+        std::fs::write(&store.file, "alt\n").unwrap();
+        assert_eq!(store.read_file().1.as_deref(), Some("alt"));
+        let mut map = std::collections::BTreeMap::new();
+        map.insert(store.account("a", "1"), "t1".to_string());
+        map.insert(store.account("b", "2"), "t2".to_string());
+        store.write_file(&map);
+        let (read, legacy) = store.read_file();
+        assert_eq!(read, map);
+        assert!(legacy.is_none());
+        map.clear();
+        store.write_file(&map);
+        assert!(!store.file.exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

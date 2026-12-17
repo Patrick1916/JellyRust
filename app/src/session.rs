@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use jf_api::models::{AuthenticationResult, PublicSystemInfo};
 use jf_api::{Client, Error, Session};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
+use crate::config::SavedServer;
 use crate::state::{AppState, QuickConnect, run_ui};
-use crate::{AppWindow, LoginState, NavState, Page, nav, util};
+use crate::{AppWindow, LoginState, NavState, Page, ServerEntry, nav, util};
 
 /// Abstand, in dem der Quick-Connect-Status abgefragt wird.
 const QUICK_CONNECT_POLL: Duration = Duration::from_secs(2);
@@ -32,6 +33,7 @@ fn login_error_text(e: &Error) -> String {
 
 /// Startzustand: mit gespeicherter Sitzung direkt zur Startseite, sonst Anmeldemaske.
 pub fn restore(state: &Rc<AppState>, ui: &AppWindow) {
+    update_server_lists(state, ui);
     let config = state.config.borrow().clone();
     let l = ui.global::<LoginState>();
     l.set_server(
@@ -116,7 +118,9 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     l.set_error("".into());
     l.set_busy(false);
     l.set_quick_code("".into());
+    l.set_can_cancel(false);
     ui.set_page(Page::Main);
+    update_server_lists(state, ui);
     crate::seerr_ui::restore(state, ui);
     crate::syncplay::start(state);
     nav::load_libraries(state, ui);
@@ -140,8 +144,18 @@ fn finish_login(
     auth: AuthenticationResult,
 ) {
     let server = client.base_url().to_string();
+    // Weiterer Server: die bisherige Sitzung endet erst jetzt.
+    if state.client.borrow().is_some() {
+        leave_session(state, ui);
+    }
     {
         let mut c = state.config.borrow_mut();
+        // Schon bekannt? Dann bleibt dessen Seerr-Adresse.
+        c.seerr_url = c
+            .servers
+            .iter()
+            .find(|s| s.url == server && s.user_id == auth.user.id)
+            .and_then(|s| s.seerr_url.clone());
         c.server_url = Some(server.clone());
         c.server_name = Some(info.server_name.clone());
         c.user_id = Some(auth.user.id.clone());
@@ -312,26 +326,130 @@ pub fn cancel_quick_connect(state: &Rc<AppState>, ui: &AppWindow) {
     ui.global::<LoginState>().set_quick_code("".into());
 }
 
-fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
-    let (server, user) = {
-        let c = state.config.borrow();
-        (c.server_url.clone(), c.user_id.clone())
-    };
-    if let Some(user) = &user {
-        crate::cache::delete(&state.paths, user);
-    }
-    if let (Some(server), Some(user)) = (server, user) {
-        state.tokens.delete(&server, &user);
-    }
+/// Beendet die laufende Sitzung in der App (Token bleibt gespeichert).
+fn leave_session(state: &Rc<AppState>, ui: &AppWindow) {
+    crate::playback::close(state, ui);
     crate::seerr_ui::clear(state, ui);
     crate::syncplay::stop(state);
     crate::syncplay::close_dialog(ui);
     crate::trailer::stop(state, ui);
     state.trailer_seen.borrow_mut().clear();
-    state.config.borrow_mut().user_id = None;
-    state.save_config();
     *state.client.borrow_mut() = None;
     nav::clear(state, ui);
+}
+
+/// Löscht Token und Start-Cache eines gespeicherten Servers.
+fn forget_credentials(state: &AppState, server: &SavedServer) {
+    crate::cache::delete(&state.paths, &server.user_id);
+    state.tokens.delete(&server.url, &server.user_id);
+}
+
+fn forget_session(state: &Rc<AppState>, ui: &AppWindow) {
+    let active = state.config.borrow().active_server();
+    if let Some(active) = &active {
+        forget_credentials(state, active);
+    }
+    leave_session(state, ui);
+    {
+        let mut c = state.config.borrow_mut();
+        if let Some(i) = c.active_index() {
+            c.servers.remove(i);
+        }
+        c.user_id = None;
+    }
+    state.save_config();
+    update_server_lists(state, ui);
+}
+
+/// Füllt die Serverlisten in Seitenleiste und Anmeldemaske.
+pub fn update_server_lists(state: &AppState, ui: &AppWindow) {
+    let (servers, active) = {
+        let c = state.config.borrow();
+        let active = if state.client.borrow().is_some() {
+            c.active_index()
+        } else {
+            None
+        };
+        (c.servers.clone(), active)
+    };
+    let entries: Vec<ServerEntry> = servers
+        .iter()
+        .enumerate()
+        .map(|(i, s)| ServerEntry {
+            name: if s.name.is_empty() {
+                s.url.clone().into()
+            } else {
+                s.name.clone().into()
+            },
+            user: s.user_name.clone().into(),
+            current: Some(i) == active,
+        })
+        .collect();
+    ui.global::<NavState>()
+        .set_servers(ModelRc::new(VecModel::from(entries.clone())));
+    ui.global::<LoginState>()
+        .set_saved(ModelRc::new(VecModel::from(entries)));
+}
+
+/// Wechselt zu einem gespeicherten Server.
+pub fn switch_server(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    let Some(server) = usize::try_from(index)
+        .ok()
+        .and_then(|i| state.config.borrow().servers.get(i).cloned())
+    else {
+        return;
+    };
+    let active = state.config.borrow().active_index();
+    if state.client.borrow().is_some() && active == Some(index as usize) {
+        return;
+    }
+    cancel_quick_connect(state, ui);
+    if state.client.borrow().is_some() {
+        leave_session(state, ui);
+    }
+    state.config.borrow_mut().activate(&server);
+    state.save_config();
+    tracing::info!("Wechsle zu Server {}", server.url);
+    restore(state, ui);
+}
+
+/// Anmeldemaske für einen weiteren Server; die laufende Sitzung bleibt, bis
+/// die Anmeldung klappt.
+pub fn add_server(state: &Rc<AppState>, ui: &AppWindow) {
+    crate::playback::close(state, ui);
+    let l = ui.global::<LoginState>();
+    l.set_server("".into());
+    l.set_username("".into());
+    l.set_password("".into());
+    l.set_error("".into());
+    l.set_can_cancel(true);
+    ui.set_page(Page::Login);
+}
+
+/// „Zurück“ in der Anmeldemaske: zur laufenden Sitzung.
+pub fn cancel_add(state: &Rc<AppState>, ui: &AppWindow) {
+    cancel_quick_connect(state, ui);
+    ui.global::<LoginState>().set_can_cancel(false);
+    if state.client.borrow().is_some() {
+        ui.set_page(Page::Main);
+    }
+}
+
+/// Entfernt einen gespeicherten (nicht aktiven) Server.
+pub fn remove_server(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    let removed = {
+        let mut c = state.config.borrow_mut();
+        let Ok(i) = usize::try_from(index) else {
+            return;
+        };
+        if i >= c.servers.len() || Some(i) == c.active_index() {
+            return;
+        }
+        c.servers.remove(i)
+    };
+    forget_credentials(state, &removed);
+    state.save_config();
+    update_server_lists(state, ui);
 }
 
 pub fn logout(state: &Rc<AppState>, ui: &AppWindow) {

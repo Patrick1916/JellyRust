@@ -388,7 +388,10 @@ impl AppState {
         self.stack.borrow().last().cloned()
     }
 
+    /// Speichert die Einstellungen; der aktive Server wird dabei in der
+    /// Serverliste aktualisiert (z. B. Seerr-Adresse).
     pub fn save_config(&self) {
+        self.config.borrow_mut().remember_active();
         if let Err(e) = self.config.borrow().save(&self.paths) {
             tracing::warn!("Einstellungen konnten nicht gespeichert werden: {e}");
         }

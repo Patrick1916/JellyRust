@@ -4,7 +4,7 @@ members = ["crates/jf-api", "crates/jr-player", "crates/seerr", "app"]
 default-members = ["crates/jf-api", "crates/jr-player", "crates/seerr", "app"]
 
 [workspace.package]
-version = "0.8.1"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.88"
 license = "GPL-3.0-or-later"

@@ -53,6 +53,13 @@ export struct SeasonTab {
     card: ItemCard,
 }
 
+// Gespeicherter Server (Serverwechsel).
+export struct ServerEntry {
+    name: string,
+    user: string,
+    current: bool,
+}
+
 // Kennzahl auf der Verlaufsseite.
 export struct StatTile {
     value: string,
@@ -98,6 +105,12 @@ export global LoginState {
     in property <bool> busy;
     // Quick Connect: angezeigter Code, leer = nicht aktiv
     in property <string> quick-code;
+    // Gespeicherte Server zum schnellen Wechsel
+    in property <[ServerEntry]> saved;
+    // Weiteren Server hinzufügen: zurück zur laufenden Sitzung möglich
+    in property <bool> can-cancel;
+    callback cancel();
+    callback pick-saved(int);
     callback login();
     callback quick-connect();
     callback cancel-quick-connect();
@@ -126,6 +139,10 @@ export global NavState {
     callback select-library(int);
     callback show-favorites();
     callback show-history();
+    in property <[ServerEntry]> servers;
+    callback switch-server(int);
+    callback add-server();
+    callback remove-server(int);
     callback select-list(int);
     callback go-back();
     callback logout();

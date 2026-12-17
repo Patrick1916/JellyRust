@@ -183,6 +183,21 @@ fn wire_callbacks(ui: &AppWindow) {
     }
 
     on!(LoginState, on_login, |s, ui| session::login(&s, &ui));
+    on!(LoginState, on_cancel, |s, ui| session::cancel_add(&s, &ui));
+    on!(
+        LoginState,
+        on_pick_saved,
+        |s, ui, i| session::switch_server(&s, &ui, i)
+    );
+    on!(NavState, on_switch_server, |s, ui, i| {
+        session::switch_server(&s, &ui, i)
+    });
+    on!(NavState, on_add_server, |s, ui| session::add_server(
+        &s, &ui
+    ));
+    on!(NavState, on_remove_server, |s, ui, i| {
+        session::remove_server(&s, &ui, i)
+    });
     on!(
         LoginState,
         on_quick_connect,
