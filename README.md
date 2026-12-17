@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Kapitelmarken, Verlauf mit Statistik, mehrere Server** (Version 0.9.0). Getestet gegen Jellyfin 12.4.
+> Status: **Bewertungen, Studios, Besetzung je Staffel, pacman-Paket** (Version 0.10.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -107,16 +107,19 @@ Alle Pakete gibt es unter [Releases](../../releases). Was sich geändert hat, st
 | Windows | `…-windows-x86_64.zip` | Portabel: entpacken, `jellyrust.exe` starten |
 | Linux | `…-linux-x86_64.AppImage` | Ausführbar machen (`chmod +x`), starten. Bringt libmpv mit |
 | Linux | `…-linux-x86_64.flatpak` | `flatpak install --user jellyrust-…-linux-x86_64.flatpak` |
-| Linux | `…-linux-x86_64.tar.gz` | Nur das Programm, braucht libmpv vom System (siehe unten) |
+| Arch, CachyOS, Manjaro | `…-linux-x86_64.pkg.tar.zst` | `sudo pacman -U jellyrust-…-linux-x86_64.pkg.tar.zst`. Holt mpv und Co. selbst, legt den Startmenü-Eintrag an |
+| Linux | `…-linux-x86_64.tar.gz` | Nur das Programm zum Entpacken (kein pacman-Paket), braucht libmpv vom System (siehe unten) |
 
 **Updates:** JellyRust sucht beim Start und danach alle sechs Stunden nach einer neuen
 Version. Ist eine da, erscheint unten in der Seitenleiste „Update verfügbar“; unter
 *Einstellungen → Updates* lädt „Jetzt aktualisieren“ das passende Paket, prüft es gegen
-`SHA256SUMS.txt` und startet die neue Version. Das klappt mit allen Paketen oben; die
-automatische Suche lässt sich dort abschalten.
+`SHA256SUMS.txt` und startet die neue Version. Das klappt mit allen Paketen oben außer
+dem pacman-Paket: Dort meldet JellyRust die neue Version, installiert wird sie wie oben
+mit `sudo pacman -U`. Die automatische Suche lässt sich dort abschalten.
 
 YouTube-Trailer auf der Startseite brauchen yt-dlp. Es liegt allen Paketen bei (unter
-Linux braucht es Python 3, das fast jede Distribution mitbringt).
+Linux braucht es Python 3, das fast jede Distribution mitbringt). Beim pacman-Paket
+kommt es aus den Paketquellen: `sudo pacman -S yt-dlp`.
 
 Für das Tarball wird libmpv vom System benötigt, z. B.:
 
@@ -218,7 +221,7 @@ JELLYFIN_TEST_URL=http://localhost:8096 JELLYFIN_TEST_USER=jellyrust JELLYFIN_TE
 1. Version in `Cargo.toml` (`[workspace.package]`) erhöhen.
 2. Abschnitt für die neue Version oben in `CHANGELOG.md` ergänzen.
 3. Auf `main` bringen. Die CI baut Windows (MSI, ZIP) und Linux (AppImage, Flatpak,
-   Tarball) und legt das Release `vX.Y.Z` mit allen Paketen, `SHA256SUMS.txt` und den
+   pacman-Paket, Tarball) und legt das Release `vX.Y.Z` mit allen Paketen, `SHA256SUMS.txt` und den
    Notizen aus dem CHANGELOG an. Die App-Updates suchen genau diese Dateinamen.
 
 ## Lizenz

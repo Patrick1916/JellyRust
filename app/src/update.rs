@@ -243,10 +243,7 @@ pub fn check(state: &Rc<AppState>, ui: &AppWindow, manual: bool) {
                         if asset_for(&release).is_some() {
                             format!("Version {} ist da.", release.version())
                         } else {
-                            format!(
-                                "Version {} ist da. Bitte über die Paketverwaltung oder die Release-Seite aktualisieren.",
-                                release.version()
-                            )
+                            managed_hint(release.version())
                         }
                         .into(),
                     );
@@ -263,14 +260,40 @@ pub fn check(state: &Rc<AppState>, ui: &AppWindow, manual: bool) {
                 Err(e) => {
                     tracing::warn!("Update-Prüfung fehlgeschlagen: {e}");
                     if manual {
-                        s.set_update_status(
-                            format!("Update-Prüfung fehlgeschlagen: {e}").into(),
-                        );
+                        s.set_update_status(format!("Update-Prüfung fehlgeschlagen: {e}").into());
                     }
                 }
             }
         });
     });
+}
+
+/// Hinweis für Installationen über die Paketverwaltung.
+fn managed_hint(version: &str) -> String {
+    if installed_with_pacman() {
+        format!(
+            "Version {version} ist da. Lade das Paket (.pkg.tar.zst) von der Release-Seite und installiere es mit „sudo pacman -U“."
+        )
+    } else {
+        format!(
+            "Version {version} ist da. Bitte über die Paketverwaltung oder die Release-Seite aktualisieren."
+        )
+    }
+}
+
+/// Wurde JellyRust mit pacman installiert (Arch, CachyOS …)?
+fn installed_with_pacman() -> bool {
+    cfg!(target_os = "linux")
+        && std::fs::read_dir("/var/lib/pacman/local")
+            .map(|dir| {
+                dir.flatten().any(|e| {
+                    e.file_name()
+                        .to_str()
+                        .and_then(|n| n.strip_prefix("jellyrust-"))
+                        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+                })
+            })
+            .unwrap_or(false)
 }
 
 fn asset_for(release: &Release) -> Option<Asset> {
