@@ -95,6 +95,8 @@ pub struct UserItemData {
     pub played: bool,
     pub played_percentage: Option<f64>,
     pub unplayed_item_count: Option<i32>,
+    /// Zuletzt gesehen (UTC, ISO 8601).
+    pub last_played_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

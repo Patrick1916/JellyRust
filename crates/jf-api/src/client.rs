@@ -469,6 +469,24 @@ impl Client {
         self.items(&q).await
     }
 
+    /// Gesehene Filme und Folgen, zuletzt gesehene zuerst. Mit `limit: None`
+    /// alle (für die Statistik).
+    pub async fn played_items(&self, limit: Option<u32>) -> Result<ItemsResult> {
+        let q = ItemsQuery {
+            recursive: true,
+            include_item_types: vec![
+                crate::models::BaseItemKind::Movie,
+                crate::models::BaseItemKind::Episode,
+            ],
+            filters: vec!["IsPlayed".into()],
+            sort_by: vec!["DatePlayed".into(), "SortName".into()],
+            sort_order: crate::query::SortOrder::Descending,
+            limit,
+            ..Default::default()
+        };
+        self.items(&q).await
+    }
+
     /// Eigene Wiedergabelisten des Benutzers, nach Name sortiert.
     pub async fn playlists(&self) -> Result<ItemsResult> {
         let q = ItemsQuery {

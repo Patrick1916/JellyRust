@@ -71,6 +71,7 @@ pub enum Route {
     Detail { id: String },
     Person { id: String },
     Settings,
+    History,
 }
 
 #[derive(Default)]
@@ -224,6 +225,7 @@ pub struct AppState {
     pub search_people_model: Rc<VecModel<crate::PersonCard>>,
     pub people_model: Rc<VecModel<crate::PersonCard>>,
     pub person: RefCell<PersonData>,
+    pub history: RefCell<crate::history::HistoryData>,
     pub person_model: Rc<VecModel<ItemCard>>,
     pub person_missing_model: Rc<VecModel<ItemCard>>,
     pub similar_model: Rc<VecModel<ItemCard>>,
@@ -341,6 +343,7 @@ impl AppState {
             search_people_model: Rc::new(VecModel::default()),
             people_model: Rc::new(VecModel::default()),
             person: Default::default(),
+            history: Default::default(),
             person_model: Rc::new(VecModel::default()),
             person_missing_model: Rc::new(VecModel::default()),
             similar_model: Rc::new(VecModel::default()),

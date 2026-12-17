@@ -2,7 +2,8 @@ import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState
+    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState,
+    ChapterItem, StatTile, HistoryEntry, HistoryState
 } from "state.slint";
 import { Icon, IconButton, PillButton } from "components.slint";
 import { LoginPage } from "login.slint";
@@ -11,6 +12,7 @@ import { LibraryPage } from "library.slint";
 import { DetailPage } from "detail.slint";
 import { SearchPage, RequestDialog } from "search.slint";
 import { PersonPage } from "person.slint";
+import { HistoryPage } from "history.slint";
 import { ListsDialog, ConfirmDeleteDialog } from "lists.slint";
 import { PlayerPage } from "player.slint";
 import { SettingsPage } from "settings.slint";
@@ -18,7 +20,8 @@ import { SettingsPage } from "settings.slint";
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState
+    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState,
+    ChapterItem, StatTile, HistoryEntry, HistoryState
 }
 
 // Kleines Videofenster unten rechts, während man weiter stöbert.
@@ -406,6 +409,12 @@ component Sidebar inherits Rectangle {
             selected: NavState.favorites-selected;
             clicked => { NavState.show-favorites(); }
         }
+        NavItem {
+            icon: Icons.history;
+            text: "Verlauf";
+            selected: NavState.history-selected;
+            clicked => { NavState.show-history(); }
+        }
 
         Text {
             text: "BIBLIOTHEKEN";
@@ -603,6 +612,7 @@ export component AppWindow inherits Window {
             if NavState.view == MainView.detail: DetailPage { }
             if NavState.view == MainView.search: SearchPage { }
             if NavState.view == MainView.person: PersonPage { }
+            if NavState.view == MainView.history: HistoryPage { }
             if NavState.view == MainView.settings: SettingsPage { }
         }
     }

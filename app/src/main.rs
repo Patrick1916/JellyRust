@@ -9,6 +9,7 @@ mod desktop;
 mod detail;
 mod discord;
 mod episode_panel;
+mod history;
 mod home;
 mod images;
 mod library;
@@ -314,6 +315,12 @@ fn wire_callbacks(ui: &AppWindow) {
     on!(LibraryState, on_delete_list, |s, ui| lists::ask_delete(
         &s, &ui
     ));
+    on!(NavState, on_show_history, |s, ui| nav::show_history(
+        &s, &ui
+    ));
+    on!(HistoryState, on_open, |s, ui, i| history::open(&s, &ui, i));
+    on!(HistoryState, on_play, |s, ui, i| history::play(&s, &ui, i));
+    on!(HistoryState, on_reload, |s, ui| history::show(&s, &ui));
     on!(NavState, on_show_favorites, |s, ui| nav::show_favorites(
         &s, &ui
     ));

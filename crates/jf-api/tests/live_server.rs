@@ -167,6 +167,26 @@ async fn live_login_and_browse() {
     let lists = client.playlists().await.unwrap();
     assert!(!lists.items.iter().any(|l| l.id == list));
 
+    // Verlauf: gerade als gesehen markierter Titel steht vorn, mit Datum
+    let watched = any_movie.items[0].id.clone();
+    let was_played = any_movie.items[0]
+        .user_data
+        .as_ref()
+        .is_some_and(|u| u.played);
+    client.set_played(&watched, true).await.unwrap();
+    let played = client.played_items(Some(5)).await.unwrap();
+    println!(
+        "Gesehen: {} ({} gesamt)",
+        played.items.len(),
+        played.total_record_count
+    );
+    assert_eq!(played.items[0].id, watched);
+    let data = played.items[0].user_data.as_ref().unwrap();
+    assert!(data.played && data.last_played_date.is_some());
+    if !was_played {
+        client.set_played(&watched, false).await.unwrap();
+    }
+
     // Mediensegmente und Trickplay: Endpunkte antworten (ohne Plugin bzw.
     // ohne erzeugte Bilder ist das Ergebnis einfach leer).
     let movie_id = any_movie.items[0].id.clone();
