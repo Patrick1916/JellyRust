@@ -126,7 +126,11 @@ jobs:
 
       - name: Jellyfin-Testserver starten
         working-directory: .
-        run: ./scripts/ci-jellyfin.sh
+        run: |
+          # ffmpeg erzeugt die Testvideos
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ./scripts/ci-jellyfin.sh
 
       - name: Durchklick-Test mit Fernbedienungstasten
         run: |
