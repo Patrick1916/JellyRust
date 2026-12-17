@@ -105,7 +105,7 @@ pub fn set_enabled(state: &Rc<AppState>, ui: &AppWindow, on: bool) {
                     images::download_to_disk(&client, &spec, path).await;
                 }
                 let n = done.fetch_add(1, Ordering::SeqCst) + 1;
-                if n % 50 == 0 && still() {
+                if n.is_multiple_of(50) && still() {
                     set_status(format!("Lade Vorschaubilder: {n} von {total}"));
                 }
             }));

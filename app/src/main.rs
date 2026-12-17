@@ -136,10 +136,9 @@ fn main() -> anyhow::Result<()> {
     }
     if let Some(p) = &player
         && config.normalize_audio.unwrap_or(false)
+        && let Err(e) = p.set_normalize(true)
     {
-        if let Err(e) = p.set_normalize(true) {
-            tracing::warn!("Lautstärke angleichen nicht möglich: {e}");
-        }
+        tracing::warn!("Lautstärke angleichen nicht möglich: {e}");
     }
 
     let video_active = Rc::new(Cell::new(false));

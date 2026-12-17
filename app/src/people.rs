@@ -17,6 +17,9 @@ const PORTRAIT_HEIGHT: u32 = 600;
 /// So viele Personen zeigt die Reihe auf der Detailseite höchstens.
 const MAX_PEOPLE: usize = 40;
 
+/// Person mit ihren Funktionen bzw. Rollen („Regie, Drehbuch“).
+pub type Arranged = (BaseItemPerson, String);
+
 /// Gehört die Person zur Besetzung (vor der Kamera)?
 fn is_cast(kind: &str) -> bool {
     matches!(kind, "Actor" | "GuestStar")
@@ -32,9 +35,7 @@ fn arrange(people: &[BaseItemPerson]) -> Vec<(BaseItemPerson, String)> {
 
 /// Besetzung und Team getrennt; dieselbe Person erscheint je Gruppe nur
 /// einmal, mit allen Funktionen.
-pub fn split(
-    people: &[BaseItemPerson],
-) -> (Vec<(BaseItemPerson, String)>, Vec<(BaseItemPerson, String)>) {
+pub fn split(people: &[BaseItemPerson]) -> (Vec<Arranged>, Vec<Arranged>) {
     (
         arrange_filtered(people, |p| is_cast(&p.kind)),
         arrange_filtered(people, |p| !is_cast(&p.kind)),
