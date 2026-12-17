@@ -300,6 +300,7 @@ pub fn play(
         queue: queue.unwrap_or_default(),
         segments: Vec::new(),
         trickplay: None,
+        chapters: Vec::new(),
         up_next_from: None,
         up_next_dismissed: false,
         speed: 1.0,
@@ -309,6 +310,7 @@ pub fn play(
     p.set_end_time_text("".into());
     p.set_skip_label("".into());
     p.set_has_preview(false);
+    crate::chapters::clear(ui);
     update_next(state, ui);
 
     if auto_queue && let Some(series_id) = item.series_id.clone() {
@@ -398,7 +400,7 @@ pub fn play(
                         .and_then(|pb| pb.media_source_id.clone())
                         .unwrap_or_else(|| item_id.clone());
                     load_segments(s, item_id.clone());
-                    crate::trickplay::load_info(s, item_id.clone(), source_id);
+                    crate::chapters::load_details(s, item_id.clone(), source_id);
                 }
                 Err(e) => {
                     p.set_buffering(false);
@@ -1025,6 +1027,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             p.set_position(pos as f32);
             p.set_position_text(util::format_time(pos).into());
             update_skip(state, ui, pos);
+            crate::chapters::update_current(state, ui, pos);
             update_end_time(state, ui);
             update_up_next(state, ui, pos);
         }

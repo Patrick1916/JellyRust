@@ -15,6 +15,18 @@ mkdir -p "$MEDIA/Filme/Testfilm (2024)" "$MEDIA/Serien/Testserie/Season 01"
 if [ ! -f "$MEDIA/Filme/Testfilm (2024)/Testfilm (2024).mkv" ]; then
   ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine=frequency=440 \
     -t 20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$MEDIA/Filme/Testfilm (2024)/Testfilm (2024).mkv"
+  # Kapitelmarken für die Zeitleiste
+  printf ';FFMETADATA1\n' > "$MEDIA/chapters.txt"
+  start=0
+  for c in "4000 Vorspann" "9000 Die Ankunft" "14000 Der Streit am Hafen" "20000 Abspann"; do
+    end=${c%% *}
+    printf '[CHAPTER]\nTIMEBASE=1/1000\nSTART=%s\nEND=%s\ntitle=%s\n' "$start" "$end" "${c#* }" >> "$MEDIA/chapters.txt"
+    start=$end
+  done
+  ffmpeg -loglevel error -y -i "$MEDIA/Filme/Testfilm (2024)/Testfilm (2024).mkv" -i "$MEDIA/chapters.txt" \
+    -map_metadata 1 -map_chapters 1 -c copy "$MEDIA/chapters.mkv"
+  mv "$MEDIA/chapters.mkv" "$MEDIA/Filme/Testfilm (2024)/Testfilm (2024).mkv"
+  rm "$MEDIA/chapters.txt"
   for e in 01 02; do
     ffmpeg -loglevel error -y -f lavfi -i smptebars=size=1280x720:rate=24 -f lavfi -i sine=frequency=660 \
       -t 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$MEDIA/Serien/Testserie/Season 01/Testserie S01E$e.mkv"

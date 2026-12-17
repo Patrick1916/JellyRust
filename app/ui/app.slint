@@ -2,7 +2,8 @@ import { Theme, Icons } from "theme.slint";
 import {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState
+    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState,
+    ChapterItem, StatTile, HistoryEntry, HistoryState, ServerEntry
 } from "state.slint";
 import { Icon, IconButton, PillButton } from "components.slint";
 import { LoginPage } from "login.slint";
@@ -11,6 +12,7 @@ import { LibraryPage } from "library.slint";
 import { DetailPage } from "detail.slint";
 import { SearchPage, RequestDialog } from "search.slint";
 import { PersonPage } from "person.slint";
+import { HistoryPage } from "history.slint";
 import { ListsDialog, ConfirmDeleteDialog } from "lists.slint";
 import { PlayerPage } from "player.slint";
 import { SettingsPage } from "settings.slint";
@@ -18,7 +20,8 @@ import { SettingsPage } from "settings.slint";
 export {
     ItemCard, HomeRow, LibraryEntry, SeasonTab, TrackItem, Page, MainView,
     LoginState, NavState, HomeState, LibraryState, DetailState, SearchState, PlayerState, SettingsState, VideoState,
-    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState
+    SyncGroup, SyncPlayState, PersonCard, PersonState, ListChoice, ListsState,
+    ChapterItem, StatTile, HistoryEntry, HistoryState, ServerEntry
 }
 
 // Kleines Videofenster unten rechts, während man weiter stöbert.
@@ -406,6 +409,12 @@ component Sidebar inherits Rectangle {
             selected: NavState.favorites-selected;
             clicked => { NavState.show-favorites(); }
         }
+        NavItem {
+            icon: Icons.history;
+            text: "Verlauf";
+            selected: NavState.history-selected;
+            clicked => { NavState.show-history(); }
+        }
 
         Text {
             text: "BIBLIOTHEKEN";
@@ -528,6 +537,117 @@ component Sidebar inherits Rectangle {
         HorizontalLayout {
             padding-top: 10px;
             spacing: 10px;
+            // Klick auf Benutzer/Server: Server wechseln oder hinzufügen
+            user-box := Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 8px;
+                background: user-ta.has-hover ? Theme.hover : transparent;
+                user-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { server-popup.show(); }
+                }
+                server-popup := PopupWindow {
+                    x: 0;
+                    y: -self.height - 10px;
+                    width: 260px;
+                    height: 58px + NavState.servers.length * 50px + 46px;
+                    Rectangle {
+                        border-radius: 12px;
+                        background: #16171ef8;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        drop-shadow-blur: 20px;
+                        drop-shadow-color: #00000090;
+                    }
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            Text {
+                                text: "SERVER";
+                                color: Theme.muted;
+                                font-size: 12px;
+                                font-weight: 700;
+                                height: 34px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        for server[i] in NavState.servers: Rectangle {
+                            height: 48px;
+                            border-radius: 8px;
+                            background: srv-ta.has-hover ? Theme.hover : transparent;
+                            srv-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { NavState.switch-server(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 6px;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 18px;
+                                    if server.current: Icon {
+                                        source: Icons.check;
+                                        size: 18px;
+                                        color: Theme.accent;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: server.name;
+                                        color: Theme.text;
+                                        font-weight: server.current ? 700 : 400;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: server.user;
+                                        color: Theme.faint;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+                                if !server.current: IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    icon: Icons.close;
+                                    size: 30px;
+                                    icon-size: 16px;
+                                    tint: Theme.muted;
+                                    clicked => { NavState.remove-server(i); }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            height: 44px;
+                            border-radius: 8px;
+                            background: add-ta.has-hover ? Theme.hover : transparent;
+                            add-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { NavState.add-server(); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                spacing: 10px;
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.add;
+                                    size: 18px;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: "Server hinzufügen";
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-right: 4px;
             Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: 34px;
@@ -563,6 +683,8 @@ component Sidebar inherits Rectangle {
                     color: Theme.faint;
                     font-size: 12px;
                     overflow: elide;
+                }
+            }
                 }
             }
             IconButton {
@@ -603,6 +725,7 @@ export component AppWindow inherits Window {
             if NavState.view == MainView.detail: DetailPage { }
             if NavState.view == MainView.search: SearchPage { }
             if NavState.view == MainView.person: PersonPage { }
+            if NavState.view == MainView.history: HistoryPage { }
             if NavState.view == MainView.settings: SettingsPage { }
         }
     }

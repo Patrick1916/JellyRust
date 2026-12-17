@@ -71,6 +71,7 @@ pub enum Route {
     Detail { id: String },
     Person { id: String },
     Settings,
+    History,
 }
 
 #[derive(Default)]
@@ -187,6 +188,8 @@ pub struct PlaybackSession {
     pub segments: Vec<jf_api::models::MediaSegment>,
     /// Vorschaubilder für die Zeitleiste.
     pub trickplay: Option<crate::trickplay::Trickplay>,
+    /// Kapitelmarken (sortiert, mindestens zwei).
+    pub chapters: Vec<jf_api::models::ChapterInfo>,
     /// Position, ab der der Countdown zur nächsten Folge läuft.
     pub up_next_from: Option<f64>,
     /// Countdown für diese Folge abgebrochen.
@@ -222,6 +225,7 @@ pub struct AppState {
     pub search_people_model: Rc<VecModel<crate::PersonCard>>,
     pub people_model: Rc<VecModel<crate::PersonCard>>,
     pub person: RefCell<PersonData>,
+    pub history: RefCell<crate::history::HistoryData>,
     pub person_model: Rc<VecModel<ItemCard>>,
     pub person_missing_model: Rc<VecModel<ItemCard>>,
     pub similar_model: Rc<VecModel<ItemCard>>,
@@ -339,6 +343,7 @@ impl AppState {
             search_people_model: Rc::new(VecModel::default()),
             people_model: Rc::new(VecModel::default()),
             person: Default::default(),
+            history: Default::default(),
             person_model: Rc::new(VecModel::default()),
             person_missing_model: Rc::new(VecModel::default()),
             similar_model: Rc::new(VecModel::default()),
@@ -383,7 +388,10 @@ impl AppState {
         self.stack.borrow().last().cloned()
     }
 
+    /// Speichert die Einstellungen; der aktive Server wird dabei in der
+    /// Serverliste aktualisiert (z. B. Seerr-Adresse).
     pub fn save_config(&self) {
+        self.config.borrow_mut().remember_active();
         if let Err(e) = self.config.borrow().save(&self.paths) {
             tracing::warn!("Einstellungen konnten nicht gespeichert werden: {e}");
         }

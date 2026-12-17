@@ -95,6 +95,8 @@ pub struct UserItemData {
     pub played: bool,
     pub played_percentage: Option<f64>,
     pub unplayed_item_count: Option<i32>,
+    /// Zuletzt gesehen (UTC, ISO 8601).
+    pub last_played_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -144,6 +146,23 @@ pub struct BaseItemDto {
     pub provider_ids: HashMap<String, String>,
     /// Bei Personen: Geburtsort.
     pub production_locations: Vec<String>,
+    /// Kapitelmarken (nur mit `fields=Chapters`).
+    pub chapters: Vec<ChapterInfo>,
+}
+
+/// Kapitelmarke eines Videos.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ChapterInfo {
+    pub start_position_ticks: i64,
+    pub name: Option<String>,
+    pub image_tag: Option<String>,
+}
+
+impl ChapterInfo {
+    pub fn start_seconds(&self) -> f64 {
+        crate::ticks_to_seconds(self.start_position_ticks)
+    }
 }
 
 /// Person an einem Film oder einer Serie.

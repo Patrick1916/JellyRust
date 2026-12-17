@@ -93,6 +93,7 @@ fn load_photos(
             image_type: "Primary",
             tag,
             height: PHOTO_HEIGHT,
+            index: None,
         };
         if !images::is_cached(state, &spec)
             && let Some(blur) = hash.as_deref().and_then(images::placeholder_from_hash)
@@ -337,6 +338,7 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, id: &str, fresh: bool) {
                     image_type: "Primary",
                     tag: tag.to_string(),
                     height: PORTRAIT_HEIGHT,
+                    index: None,
                 };
                 images::load(st, spec, None, move |st, image| {
                     if st.person.borrow().generation != generation {

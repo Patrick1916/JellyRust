@@ -14,7 +14,7 @@ mod query;
 pub mod syncplay;
 
 pub use auth::{ClientInfo, authorization_header};
-pub use client::{Client, Session, normalize_server_url};
+pub use client::{Client, PlaybackDetails, Session, normalize_server_url};
 pub use error::{Error, Result};
 pub use query::{ItemsQuery, SortOrder};
 

@@ -1,0 +1,209 @@
+import { ScrollView, Spinner } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { HistoryState, HistoryEntry, StatTile } from "state.slint";
+import { IconButton, Icon } from "components.slint";
+
+// Kennzahl-Kachel oben auf der Seite.
+component Tile inherits Rectangle {
+    in property <StatTile> data;
+
+    min-width: 150px;
+    horizontal-stretch: 1;
+    height: 104px;
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 4px;
+        alignment: center;
+        Text {
+            text: root.data.label;
+            color: Theme.muted;
+            font-size: 12px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.value;
+            color: Theme.text;
+            font-size: 26px;
+            font-weight: 800;
+            overflow: elide;
+        }
+        Text {
+            text: root.data.detail;
+            color: Theme.faint;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+// Eine Zeile im Verlauf: Bild, Titel, Uhrzeit.
+component EntryRow inherits Rectangle {
+    in property <HistoryEntry> data;
+    callback clicked();
+    callback play();
+
+    property <bool> hot: ta.has-hover || play-ta.has-hover;
+    height: 84px;
+    border-radius: Theme.radius;
+    background: root.hot ? Theme.hover : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 16px;
+
+        Rectangle {
+            width: 128px;
+            height: 72px;
+            border-radius: Theme.radius-small;
+            background: Theme.surface-2;
+            clip: true;
+            if root.data.has-image: Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.data.image;
+                image-fit: cover;
+            }
+            // Abspielknopf beim Darüberfahren (`opacity` statt `if`, sonst
+            // verschwindet er, sobald die Maus darauf steht)
+            Rectangle {
+                opacity: root.hot ? 1 : 0;
+                background: #00000070;
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    background: play-ta.has-hover ? Theme.accent-hover : Theme.accent;
+                    Icon {
+                        source: Icons.play;
+                        size: 22px;
+                        color: white;
+                    }
+                    play-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.play(); }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.data.title;
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.data.subtitle;
+                color: Theme.muted;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            text: root.data.time-text;
+            color: Theme.muted;
+            font-size: 13px;
+            min-width: 44px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Rectangle { width: 6px; }
+    }
+}
+
+// Verlauf: Kennzahlen und zuletzt gesehene Titel, nach Tagen gruppiert.
+export component HistoryPage inherits Rectangle {
+    background: Theme.bg;
+
+    ScrollView {
+        VerticalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 24px;
+            padding-bottom: 40px;
+            spacing: 14px;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Verlauf";
+                    color: Theme.text;
+                    font-size: 28px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: Icons.refresh;
+                    idle-background: #ffffff0d;
+                    clicked => { HistoryState.reload(); }
+                }
+            }
+
+            if HistoryState.stats.length > 0: HorizontalLayout {
+                spacing: 14px;
+                for tile in HistoryState.stats: Tile {
+                    data: tile;
+                }
+            }
+
+            if HistoryState.top-series != "": Text {
+                text: HistoryState.top-series;
+                color: Theme.muted;
+                font-size: 13px;
+            }
+
+            if HistoryState.loading && HistoryState.entries.length == 0: HorizontalLayout {
+                alignment: center;
+                padding-top: 40px;
+                Spinner {
+                    indeterminate: true;
+                    width: 40px;
+                    height: 40px;
+                }
+            }
+
+            if HistoryState.status != "": Text {
+                text: HistoryState.status;
+                color: Theme.muted;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            for entry[i] in HistoryState.entries: VerticalLayout {
+                spacing: 4px;
+                if entry.header != "": Text {
+                    text: entry.header;
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                    height: 48px;
+                    vertical-alignment: bottom;
+                }
+                EntryRow {
+                    data: entry;
+                    clicked => { HistoryState.open(i); }
+                    play => { HistoryState.play(i); }
+                }
+            }
+        }
+    }
+}

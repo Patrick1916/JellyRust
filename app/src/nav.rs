@@ -86,6 +86,7 @@ fn set_libraries(state: &Rc<AppState>, ui: &AppWindow, libs: Vec<BaseItemDto>) {
 pub fn mark_sidebar(state: &Rc<AppState>, ui: &AppWindow) {
     let nav = ui.global::<NavState>();
     let root = state.stack.borrow().first().cloned();
+    let history = root == Some(Route::History);
     let (library, favorites, list) = match root {
         Some(Route::Library(lv)) => match lv.kind {
             LibKind::Library => (library_index(state, &lv.id), false, -1),
@@ -96,6 +97,7 @@ pub fn mark_sidebar(state: &Rc<AppState>, ui: &AppWindow) {
     };
     nav.set_selected_library(library);
     nav.set_favorites_selected(favorites);
+    nav.set_history_selected(history);
     nav.set_selected_list(list);
 }
 
@@ -119,6 +121,7 @@ pub fn clear(state: &Rc<AppState>, ui: &AppWindow) {
     nav.set_has_user_image(false);
     nav.set_view(MainView::Home);
     home::clear_ui(ui);
+    crate::history::clear(state, ui);
 }
 
 fn library_index(state: &AppState, id: &str) -> i32 {
@@ -150,6 +153,10 @@ fn show_top(state: &Rc<AppState>, ui: &AppWindow, fresh: bool) {
         }
         Route::Search => {
             nav.set_view(MainView::Search);
+        }
+        Route::History => {
+            nav.set_view(MainView::History);
+            crate::history::show(state, ui);
         }
         Route::Settings => {
             nav.set_view(MainView::Settings);
@@ -196,6 +203,10 @@ pub fn show_settings(state: &Rc<AppState>, ui: &AppWindow) {
         return;
     }
     reset_to(state, ui, Route::Settings);
+}
+
+pub fn show_history(state: &Rc<AppState>, ui: &AppWindow) {
+    reset_to(state, ui, Route::History);
 }
 
 pub fn show_favorites(state: &Rc<AppState>, ui: &AppWindow) {

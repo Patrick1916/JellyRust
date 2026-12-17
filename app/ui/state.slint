@@ -53,6 +53,40 @@ export struct SeasonTab {
     card: ItemCard,
 }
 
+// Gespeicherter Server (Serverwechsel).
+export struct ServerEntry {
+    name: string,
+    user: string,
+    current: bool,
+}
+
+// Kennzahl auf der Verlaufsseite.
+export struct StatTile {
+    value: string,
+    label: string,
+    detail: string,
+}
+
+// Eintrag im Verlauf; `header` beginnt einen neuen Tag.
+export struct HistoryEntry {
+    header: string,
+    title: string,
+    subtitle: string,
+    time-text: string,
+    image: image,
+    has-image: bool,
+}
+
+// Kapitelmarke im Player.
+export struct ChapterItem {
+    // Anteil an der Gesamtdauer (0..1) für die Markierung auf der Zeitleiste
+    fraction: float,
+    name: string,
+    time-text: string,
+    image: image,
+    has-image: bool,
+}
+
 export struct TrackItem {
     id: int,
     label: string,
@@ -60,7 +94,7 @@ export struct TrackItem {
 }
 
 export enum Page { login, main, player }
-export enum MainView { home, library, detail, person, search, settings }
+export enum MainView { home, library, detail, person, search, settings, history }
 
 // Anmeldung
 export global LoginState {
@@ -71,6 +105,12 @@ export global LoginState {
     in property <bool> busy;
     // Quick Connect: angezeigter Code, leer = nicht aktiv
     in property <string> quick-code;
+    // Gespeicherte Server zum schnellen Wechsel
+    in property <[ServerEntry]> saved;
+    // Weiteren Server hinzufügen: zurück zur laufenden Sitzung möglich
+    in property <bool> can-cancel;
+    callback cancel();
+    callback pick-saved(int);
     callback login();
     callback quick-connect();
     callback cancel-quick-connect();
@@ -86,6 +126,7 @@ export global NavState {
     in property <[LibraryEntry]> lists;
     in property <int> selected-list: -1;
     in property <bool> favorites-selected;
+    in property <bool> history-selected;
     in property <bool> can-go-back;
     in property <string> user-name;
     in property <string> user-initial;
@@ -97,6 +138,11 @@ export global NavState {
     callback show-settings();
     callback select-library(int);
     callback show-favorites();
+    callback show-history();
+    in property <[ServerEntry]> servers;
+    callback switch-server(int);
+    callback add-server();
+    callback remove-server(int);
     callback select-list(int);
     callback go-back();
     callback logout();
@@ -124,6 +170,18 @@ export global HomeState {
     callback play-item(int /* row */, int /* index */);
     callback open-hero();
     callback play-hero();
+    callback reload();
+}
+
+// Verlauf: zuletzt gesehen und Statistik
+export global HistoryState {
+    in property <bool> loading;
+    in property <string> status;
+    in property <[StatTile]> stats;
+    in property <[HistoryEntry]> entries;
+    in property <string> top-series;
+    callback open(int);
+    callback play(int);
     callback reload();
 }
 
@@ -346,6 +404,12 @@ export global PlayerState {
     in property <[ItemCard]> ep-items;
     in property <string> ep-current-id;
     in property <bool> ep-loading;
+    in property <[ChapterItem]> chapters;
+    in property <int> chapter-index: -1;
+    // Kapitel an der Mausposition auf der Zeitleiste
+    in property <string> preview-chapter;
+    callback seek-chapter(int);
+    callback chapter-step(int);
     callback toggle-pause();
     callback seek(float);
     callback seek-relative(float);

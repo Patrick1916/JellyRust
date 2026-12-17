@@ -167,13 +167,41 @@ async fn live_login_and_browse() {
     let lists = client.playlists().await.unwrap();
     assert!(!lists.items.iter().any(|l| l.id == list));
 
+    // Verlauf: gerade als gesehen markierter Titel steht vorn, mit Datum
+    let watched = any_movie.items[0].id.clone();
+    let was_played = any_movie.items[0]
+        .user_data
+        .as_ref()
+        .is_some_and(|u| u.played);
+    client.set_played(&watched, true).await.unwrap();
+    let played = client.played_items(Some(5)).await.unwrap();
+    println!(
+        "Gesehen: {} ({} gesamt)",
+        played.items.len(),
+        played.total_record_count
+    );
+    assert_eq!(played.items[0].id, watched);
+    let data = played.items[0].user_data.as_ref().unwrap();
+    assert!(data.played && data.last_played_date.is_some());
+    if !was_played {
+        client.set_played(&watched, false).await.unwrap();
+    }
+
     // Mediensegmente und Trickplay: Endpunkte antworten (ohne Plugin bzw.
     // ohne erzeugte Bilder ist das Ergebnis einfach leer).
     let movie_id = any_movie.items[0].id.clone();
     let segments = client.media_segments(&movie_id).await.unwrap();
     println!("Segmente: {}", segments.len());
-    let trickplay = client.trickplay_info(&movie_id, None, 320).await.unwrap();
-    println!("Trickplay: {trickplay:?}");
+    let details = client.playback_details(&movie_id, None, 320).await.unwrap();
+    println!("Trickplay: {:?}", details.trickplay);
+    // Das CI-Skript legt im Testfilm vier Kapitel an.
+    let names: Vec<_> = details.chapters.iter().map(|c| c.name.clone()).collect();
+    println!("Kapitel: {names:?}");
+    if std::env::var("JELLYRUST_EXPECT_CHAPTERS").is_ok() {
+        assert_eq!(details.chapters.len(), 4);
+        assert_eq!(details.chapters[1].name.as_deref(), Some("Die Ankunft"));
+        assert_eq!(details.chapters[1].start_seconds(), 4.0);
+    }
 
     // Quick Connect: neues Gerät startet, angemeldete Sitzung bestätigt
     if client.quick_connect_enabled().await.unwrap() {

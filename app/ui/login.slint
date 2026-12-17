@@ -191,6 +191,52 @@ export component LoginPage inherits Rectangle {
                             }
                         }
                     }
+
+                    if LoginState.saved.length > 0 && LoginState.quick-code == "": VerticalLayout {
+                        spacing: 4px;
+                        padding-top: 6px;
+                        Text {
+                            text: "GESPEICHERTE SERVER";
+                            color: Theme.muted;
+                            font-size: 12px;
+                            font-weight: 600;
+                            height: 24px;
+                        }
+                        for server[i] in LoginState.saved: Rectangle {
+                            height: 46px;
+                            border-radius: 8px;
+                            background: saved-ta.has-hover ? Theme.hover : #ffffff08;
+                            saved-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { LoginState.pick-saved(i); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text {
+                                        text: server.name;
+                                        color: Theme.text;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: server.user;
+                                        color: Theme.faint;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if LoginState.can-cancel && LoginState.quick-code == "": PillButton {
+                        text: "Zurück";
+                        icon: Icons.arrow-back;
+                        enabled: !LoginState.busy;
+                        clicked => { LoginState.cancel(); }
+                    }
                 }
             }
         }

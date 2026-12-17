@@ -3,11 +3,13 @@
 
 mod cache;
 mod cards;
+mod chapters;
 mod config;
 mod desktop;
 mod detail;
 mod discord;
 mod episode_panel;
+mod history;
 mod home;
 mod images;
 mod library;
@@ -181,6 +183,21 @@ fn wire_callbacks(ui: &AppWindow) {
     }
 
     on!(LoginState, on_login, |s, ui| session::login(&s, &ui));
+    on!(LoginState, on_cancel, |s, ui| session::cancel_add(&s, &ui));
+    on!(
+        LoginState,
+        on_pick_saved,
+        |s, ui, i| session::switch_server(&s, &ui, i)
+    );
+    on!(NavState, on_switch_server, |s, ui, i| {
+        session::switch_server(&s, &ui, i)
+    });
+    on!(NavState, on_add_server, |s, ui| session::add_server(
+        &s, &ui
+    ));
+    on!(NavState, on_remove_server, |s, ui, i| {
+        session::remove_server(&s, &ui, i)
+    });
     on!(
         LoginState,
         on_quick_connect,
@@ -313,6 +330,12 @@ fn wire_callbacks(ui: &AppWindow) {
     on!(LibraryState, on_delete_list, |s, ui| lists::ask_delete(
         &s, &ui
     ));
+    on!(NavState, on_show_history, |s, ui| nav::show_history(
+        &s, &ui
+    ));
+    on!(HistoryState, on_open, |s, ui, i| history::open(&s, &ui, i));
+    on!(HistoryState, on_play, |s, ui, i| history::play(&s, &ui, i));
+    on!(HistoryState, on_reload, |s, ui| history::show(&s, &ui));
     on!(NavState, on_show_favorites, |s, ui| nav::show_favorites(
         &s, &ui
     ));
@@ -424,11 +447,16 @@ fn wire_callbacks(ui: &AppWindow) {
         on_skip_segment,
         |s, ui| playback::skip_segment(&s, &ui)
     );
-    on!(
-        PlayerState,
-        on_preview_at,
-        |s, ui, v| trickplay::preview_at(&s, &ui, v as f64)
-    );
+    on!(PlayerState, on_preview_at, |s, ui, v| {
+        chapters::preview(&s, &ui, v as f64);
+        trickplay::preview_at(&s, &ui, v as f64)
+    });
+    on!(PlayerState, on_seek_chapter, |s, _ui, i| chapters::seek_to(
+        &s, i
+    ));
+    on!(PlayerState, on_chapter_step, |s, _ui, d| chapters::step(
+        &s, d
+    ));
     on!(PlayerState, on_close, |s, ui| playback::close(&s, &ui));
     on!(PlayerState, on_change_speed, |s, _ui, d| {
         playback::change_speed(&s, d as f64)

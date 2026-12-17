@@ -8,6 +8,28 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.9.0] – 2026-12-17
+
+### Neu
+- Kapitelmarken: Die Zeitleiste im Player zeigt die Kapitel des Films als
+  kleine Lücken, die Vorschau über der Zeitleiste nennt den Kapitelnamen.
+  Der neue Knopf „Kapitel“ (oder Taste C) öffnet die Kapitelliste, mit
+  Vorschaubildern, wenn der Server welche erzeugt hat. Bild ↑ / Bild ↓
+  springen zum vorigen bzw. nächsten Kapitel.
+- Verlauf: Neue Seite „Verlauf“ in der Seitenleiste mit allem, was du
+  zuletzt gesehen hast, nach Tagen sortiert (Heute, Gestern, Wochentag,
+  Datum). Oben stehen Zahlen: gesehene Filme und Folgen, gesehene Zeit
+  insgesamt und in den letzten 7 bzw. 30 Tagen, meistgesehene Serie.
+- Mehrere Server: Ein Klick auf Benutzer und Server unten in der
+  Seitenleiste öffnet die Serverliste. Dort wechselst du mit einem Klick
+  zwischen deinen Servern oder fügst einen weiteren hinzu. Jeder Server
+  behält seine Anmeldung und seine Seerr-Verbindung. Die Anmeldemaske zeigt
+  die gespeicherten Server ebenfalls an.
+
+### Verbessert
+- Ohne Schlüsselbund (Token-Datei) merkt sich JellyRust die Anmeldung für
+  jeden Server getrennt.
+
 ## [0.8.1] – 2026-12-16
 
 Rückmeldungen zu 0.8.0.
