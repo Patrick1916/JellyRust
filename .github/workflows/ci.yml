@@ -97,6 +97,55 @@ jobs:
           path: target/release/jellyrust
           retention-days: 3
 
+  tizen:
+    name: Samsung-TV (Tizen-App)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: tizen
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tizen/package-lock.json
+
+      - name: Abhängigkeiten
+        run: npm ci
+
+      - name: Typprüfung
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Paket bauen (.wgt)
+        run: npm run package
+
+      - name: Jellyfin-Testserver starten
+        working-directory: .
+        run: ./scripts/ci-jellyfin.sh
+
+      - name: Durchklick-Test mit Fernbedienungstasten
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jellyrust-tizen-screenshots
+          path: tizen/e2e/out
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyrust-tizen
+          path: tizen/JellyRust-*.wgt
+
   flatpak:
     name: Linux (Flatpak)
     needs: linux
@@ -252,7 +301,7 @@ jobs:
 
   release:
     name: Release veröffentlichen
-    needs: [linux, windows, flatpak, arch]
+    needs: [linux, windows, flatpak, arch, tizen]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -281,6 +330,12 @@ jobs:
           pattern: jellyrust-*-x86_64*
           merge-multiple: true
 
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          name: jellyrust-tizen
+          path: artifacts
+
       - name: Release anlegen
         if: steps.version.outputs.exists == 'false'
         run: |
@@ -292,6 +347,7 @@ jobs:
           cp artifacts/jellyrust-linux-x86_64.pkg.tar.zst "release/jellyrust-$v-linux-x86_64.pkg.tar.zst"
           cp artifacts/jellyrust-windows-x86_64.zip "release/jellyrust-$v-windows-x86_64.zip"
           cp artifacts/jellyrust-windows-x86_64.msi "release/jellyrust-$v-windows-x86_64.msi"
+          cp "artifacts/JellyRust-$v.wgt" "release/jellyrust-$v-samsung-tv.wgt"
           (cd release && sha256sum * > SHA256SUMS.txt)
           ./scripts/release-notes.sh "$v" > notes.md
           gh release create "v$v" release/* \

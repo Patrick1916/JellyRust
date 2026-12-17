@@ -109,6 +109,7 @@ Alle Pakete gibt es unter [Releases](../../releases). Was sich geändert hat, st
 | Linux | `…-linux-x86_64.flatpak` | `flatpak install --user jellyrust-…-linux-x86_64.flatpak` |
 | Arch, CachyOS, Manjaro | `…-linux-x86_64.pkg.tar.zst` | `sudo pacman -U jellyrust-…-linux-x86_64.pkg.tar.zst`. Holt mpv und Co. selbst, legt den Startmenü-Eintrag an |
 | Linux | `…-linux-x86_64.tar.gz` | Nur das Programm zum Entpacken (kein pacman-Paket), braucht libmpv vom System (siehe unten) |
+| Samsung-Fernseher | `…-samsung-tv.wgt` | Tizen-App für die Fernbedienung. Installation im Entwicklermodus, Schritt für Schritt in [tizen/README.md](tizen/README.md) |
 
 **Updates:** JellyRust sucht beim Start und danach alle sechs Stunden nach einer neuen
 Version. Ist eine da, erscheint unten in der Seitenleiste „Update verfügbar“; unter

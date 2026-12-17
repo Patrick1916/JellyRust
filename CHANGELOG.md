@@ -8,6 +8,25 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.11.0] – 2026-12-17
+
+### Neu
+- JellyRust für Samsung-Fernseher (Tizen, etwa ab Baujahr 2020) als
+  `jellyrust-<Version>-samsung-tv.wgt`. Gleiche Optik wie am PC, ganz auf
+  die Fernbedienung ausgelegt: Startseite mit großem Titelbild, Bibliotheken
+  mit Sortierung und Filter, Favoriten nach Bibliothek, Detailseiten mit
+  Staffeln und Folgen, Personen, Suche mit Bildschirmtastatur (nur Filme,
+  Serien, Sammlungen und Personen, keine einzelnen Folgen).
+- Anmeldung am Fernseher per Quick Connect (Code am Handy oder PC
+  bestätigen) oder mit Benutzername und Passwort.
+- Player am Fernseher: spielt MKV, HEVC, AC3 und Co. direkt ab, spult mit
+  Links/Rechts (gedrückt halten wird schneller, mit Vorschaubild),
+  Kapitelmarken, Ton- und Untertitelwahl, Intro überspringen, nächste Folge
+  mit Countdown und Autoplay-Schalter (gilt fürs ganze Jellyfin-Konto).
+  Medientasten und Programm hoch/runter (nächste/vorige Folge) gehen auch.
+- Anleitung zum Installieren (Entwicklermodus, Samsung-Konto, Installer) in
+  `tizen/README.md`.
+
 ## [0.10.0] – 2026-12-17
 
 ### Neu
@@ -291,6 +310,7 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.11.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.0
 [0.10.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.9.0
 [0.8.1]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.8.1

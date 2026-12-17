@@ -1,0 +1,20 @@
+{
+  "name": "jellyrust-tizen",
+  "private": true,
+  "description": "JellyRust für Samsung-Fernseher (Tizen-Web-App)",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node build.mjs --wgt",
+    "dev": "node build.mjs --serve",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.3"
+  }
+}
