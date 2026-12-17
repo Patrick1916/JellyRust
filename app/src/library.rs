@@ -29,6 +29,7 @@ struct Selection {
     genre: Option<String>,
     years: Vec<i32>,
     min_rating: Option<f64>,
+    studio: Option<String>,
 }
 
 /// Mindestbewertungen der Auswahl „Bewertung“ (Eintrag 0 = alle).
@@ -54,7 +55,11 @@ fn selection(state: &AppState, l: &LibraryState) -> Selection {
     let min_rating = usize::try_from(l.get_rating_index() - 1)
         .ok()
         .and_then(|i| RATINGS.get(i).copied());
+    let studio = usize::try_from(l.get_studio_index() - 1)
+        .ok()
+        .and_then(|i| filters.studios.get(i).map(|(id, _)| id.clone()));
     Selection {
+        studio,
         sort_index: l.get_sort_index(),
         unplayed_only: l.get_unplayed_only(),
         genre,
@@ -69,6 +74,11 @@ fn query_for(view: &LibView, sel: &Selection) -> ItemsQuery {
     if view.kind == LibKind::Favorites {
         q.parent_id = None;
         q.filters.push("IsFavorite".into());
+        // Eintrag 0 ist „Nach Bibliothek“ (siehe `load`).
+        sort_index -= 1;
+    } else if view.kind == LibKind::Studio {
+        q.parent_id = None;
+        q.studio_ids = vec![view.id.clone()];
     } else if view.kind == LibKind::Playlist {
         q.include_item_types.clear();
         q.recursive = false;
@@ -116,6 +126,9 @@ fn query_for(view: &LibView, sel: &Selection) -> ItemsQuery {
     q.genres = sel.genre.iter().cloned().collect();
     q.years = sel.years.clone();
     q.min_community_rating = sel.min_rating;
+    if let Some(studio) = &sel.studio {
+        q.studio_ids = vec![studio.clone()];
+    }
     q
 }
 
@@ -123,6 +136,9 @@ fn sort_options(kind: LibKind) -> Vec<SharedString> {
     let mut options = vec![];
     if kind == LibKind::Playlist {
         options.push("Listenreihenfolge".into());
+    }
+    if kind == LibKind::Favorites {
+        options.push("Nach Bibliothek".into());
     }
     options.extend(
         [
@@ -141,6 +157,7 @@ fn kind_name(kind: LibKind) -> &'static str {
         LibKind::Library => "library",
         LibKind::Favorites => "favorites",
         LibKind::Playlist => "playlist",
+        LibKind::Studio => "studio",
     }
 }
 
@@ -150,8 +167,12 @@ fn reset_filters(state: &Rc<AppState>, ui: &AppWindow, view: &LibView) {
     let l = ui.global::<LibraryState>();
     l.set_genre_index(0);
     l.set_decade_index(0);
+    l.set_studio_index(0);
     l.set_rating_index(0);
     l.set_unplayed_only(false);
+    l.set_studio_options(ModelRc::new(VecModel::from(vec![SharedString::from(
+        "Alle Studios",
+    )])));
     l.set_genre_options(ModelRc::new(VecModel::from(vec![SharedString::from(
         "Alle Genres",
     )])));
@@ -160,7 +181,9 @@ fn reset_filters(state: &Rc<AppState>, ui: &AppWindow, view: &LibView) {
     )])));
     let Some(client) = state.client() else { return };
     let (parent, types) = match view.kind {
-        LibKind::Favorites => (None, vec![BaseItemKind::Movie, BaseItemKind::Series]),
+        LibKind::Favorites | LibKind::Studio => {
+            (None, vec![BaseItemKind::Movie, BaseItemKind::Series])
+        }
         LibKind::Playlist => (Some(view.id.clone()), vec![]),
         LibKind::Library => (
             Some(view.id.clone()),
@@ -168,6 +191,30 @@ fn reset_filters(state: &Rc<AppState>, ui: &AppWindow, view: &LibView) {
         ),
     };
     let view_id = view.id.clone();
+    // Studios zum Filtern (nicht in einer Studio-Ansicht selbst)
+    if matches!(view.kind, LibKind::Library | LibKind::Favorites) {
+        let client = client.clone();
+        let parent = parent.clone();
+        let view_id = view_id.clone();
+        state.rt.spawn(async move {
+            let Ok(result) = client.studios(parent.as_deref()).await else {
+                return;
+            };
+            run_ui(move |s, ui| {
+                let current = s.library.borrow().view.as_ref().map(|v| v.id.clone());
+                if current.as_deref() != Some(view_id.as_str()) {
+                    return;
+                }
+                let studios: Vec<(String, String)> =
+                    result.items.into_iter().map(|i| (i.id, i.name)).collect();
+                let mut options = vec![SharedString::from("Alle Studios")];
+                options.extend(studios.iter().map(|(_, n)| SharedString::from(n.as_str())));
+                ui.global::<LibraryState>()
+                    .set_studio_options(ModelRc::new(VecModel::from(options)));
+                s.filters.borrow_mut().studios = studios;
+            });
+        });
+    }
     state.rt.spawn(async move {
         let Ok(values) = client.filter_values(parent.as_deref(), &types).await else {
             return;
@@ -189,11 +236,10 @@ fn reset_filters(state: &Rc<AppState>, ui: &AppWindow, view: &LibView) {
             decade_options.extend(decades.iter().map(|d| SharedString::from(format!("{d}er"))));
             l.set_genre_options(ModelRc::new(VecModel::from(genre_options)));
             l.set_decade_options(ModelRc::new(VecModel::from(decade_options)));
-            *s.filters.borrow_mut() = crate::state::FilterData {
-                genres,
-                decades,
-                years: values.years,
-            };
+            let mut filters = s.filters.borrow_mut();
+            filters.genres = genres;
+            filters.decades = decades;
+            filters.years = values.years;
         });
     });
 }
@@ -203,6 +249,7 @@ pub fn clear_filters(state: &Rc<AppState>, ui: &AppWindow) {
     let l = ui.global::<LibraryState>();
     l.set_genre_index(0);
     l.set_decade_index(0);
+    l.set_studio_index(0);
     l.set_rating_index(0);
     l.set_unplayed_only(false);
     reload(state, ui);
@@ -284,40 +331,53 @@ fn load(state: &Rc<AppState>, ui: &AppWindow, view: LibView) {
     l.set_aspect(1.5);
     l.set_scroll_y(0.0);
     l.set_show_filters(true);
+    l.set_overview("".into());
+    // Sammlungen und Ordner: Beschreibung oben zeigen
+    if view.folder {
+        let client = client.clone();
+        let id = view.id.clone();
+        state.rt.spawn(async move {
+            let Ok(item) = client.item(&id).await else {
+                return;
+            };
+            let overview = item.overview.unwrap_or_default();
+            run_ui(move |s, ui| {
+                if s.library.borrow().generation == generation {
+                    ui.global::<LibraryState>()
+                        .set_overview(overview.trim().into());
+                }
+            });
+        });
+    }
     let sel = selection(state, &l);
     let filtered = sel.unplayed_only
         || sel.genre.is_some()
         || !sel.years.is_empty()
-        || sel.min_rating.is_some();
+        || sel.min_rating.is_some()
+        || sel.studio.is_some();
     let query = query_for(&view, &sel);
+    // Favoriten „Nach Bibliothek“: je Bibliothek eine Abfrage, nacheinander.
+    let queries: Vec<ItemsQuery> = if view.kind == LibKind::Favorites && sel.sort_index == 0 {
+        state
+            .libraries
+            .borrow()
+            .iter()
+            .map(|lib| {
+                let mut q = query.clone();
+                q.parent_id = Some(lib.id.clone());
+                q.sort_by = vec!["SortName".into()];
+                q.sort_order = SortOrder::Ascending;
+                q
+            })
+            .collect()
+    } else {
+        vec![query]
+    };
 
     state.rt.spawn(async move {
-        let mut start = 0u32;
-        let mut page = FIRST_PAGE;
-        loop {
-            match client.items(&query.clone().page(start, page)).await {
-                Ok(r) => {
-                    let n = r.items.len() as u32;
-                    let total = r.total_record_count;
-                    let done = n == 0 || start + n >= total;
-                    run_ui(move |s, ui| append(s, ui, generation, r.items, total, filtered));
-                    if done {
-                        break;
-                    }
-                    start += n;
-                    page = PAGE;
-                }
-                Err(e) => {
-                    run_ui(move |s, ui| {
-                        if s.library.borrow().generation != generation {
-                            return;
-                        }
-                        let l = ui.global::<LibraryState>();
-                        l.set_loading(false);
-                        l.set_status(format!("Laden fehlgeschlagen: {e}").into());
-                    });
-                    return;
-                }
+        for query in queries {
+            if !load_all(&client, &query, generation, filtered).await {
+                return;
             }
         }
         run_ui(move |s, ui| {
@@ -326,6 +386,44 @@ fn load(state: &Rc<AppState>, ui: &AppWindow, view: LibView) {
             }
         });
     });
+}
+
+/// Lädt alle Seiten einer Abfrage ins Raster. `false` bei einem Fehler.
+async fn load_all(
+    client: &jf_api::Client,
+    query: &ItemsQuery,
+    generation: u64,
+    filtered: bool,
+) -> bool {
+    let mut start = 0u32;
+    let mut page = FIRST_PAGE;
+    loop {
+        match client.items(&query.clone().page(start, page)).await {
+            Ok(r) => {
+                let n = r.items.len() as u32;
+                let total = r.total_record_count;
+                let done = n == 0 || start + n >= total;
+                run_ui(move |s, ui| append(s, ui, generation, r.items, total, filtered));
+                if done {
+                    break;
+                }
+                start += n;
+                page = PAGE;
+            }
+            Err(e) => {
+                run_ui(move |s, ui| {
+                    if s.library.borrow().generation != generation {
+                        return;
+                    }
+                    let l = ui.global::<LibraryState>();
+                    l.set_loading(false);
+                    l.set_status(format!("Laden fehlgeschlagen: {e}").into());
+                });
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn append(
@@ -350,6 +448,9 @@ fn append(
     };
     let l = ui.global::<LibraryState>();
     l.set_total_count(total.max(state.library_model.row_count() as u32) as i32);
+    if !empty {
+        l.set_status("".into());
+    }
     if empty {
         let kind = state.library.borrow().view.as_ref().map(|v| v.kind);
         l.set_status(if filtered {

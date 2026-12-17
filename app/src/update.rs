@@ -294,7 +294,7 @@ pub fn open_release_page(state: &Rc<AppState>) {
     let _ = open_url(&url);
 }
 
-fn open_url(url: &str) -> std::io::Result<()> {
+pub fn open_url(url: &str) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

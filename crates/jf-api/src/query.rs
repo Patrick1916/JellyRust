@@ -34,6 +34,8 @@ pub struct ItemsQuery {
     pub min_community_rating: Option<f64>,
     /// Nur Einträge mit diesen Bildarten, z. B. `Backdrop`.
     pub image_types: Vec<String>,
+    /// Nur Einträge dieser Studios.
+    pub studio_ids: Vec<String>,
 }
 
 impl ItemsQuery {
@@ -102,6 +104,9 @@ impl ItemsQuery {
         }
         if !self.image_types.is_empty() {
             q.push(("imageTypes", self.image_types.join(",")));
+        }
+        if !self.studio_ids.is_empty() {
+            q.push(("studioIds", self.studio_ids.join("|")));
         }
         if let Some(r) = self.min_community_rating {
             q.push(("minCommunityRating", r.to_string()));

@@ -77,6 +77,11 @@ impl ImageSpec {
         }
     }
 
+    /// Dateiname im Bild-Cache.
+    pub fn file_name(&self) -> String {
+        self.key()
+    }
+
     fn key(&self) -> String {
         let safe = |s: &str| {
             s.chars()
@@ -232,6 +237,19 @@ thread_local! {
 
 fn cache_path(state: &AppState, key: &str) -> PathBuf {
     state.paths.image_cache_dir().join(key)
+}
+
+/// Lädt ein Bild nur auf die Platte (ohne Dekodieren). `true`, wenn es
+/// schon da war oder geladen wurde.
+pub async fn download_to_disk(client: &jf_api::Client, spec: &ImageSpec, path: PathBuf) -> bool {
+    if tokio::fs::metadata(&path).await.is_ok() {
+        return true;
+    }
+    let url = client.image_url(&spec.item_id, spec.image_type, Some(&spec.tag), spec.height);
+    match client.fetch_image(url).await {
+        Ok(bytes) => tokio::fs::write(&path, &bytes).await.is_ok(),
+        Err(_) => false,
+    }
 }
 
 async fn fetch(

@@ -17,25 +17,49 @@ const PORTRAIT_HEIGHT: u32 = 600;
 /// So viele Personen zeigt die Reihe auf der Detailseite höchstens.
 const MAX_PEOPLE: usize = 40;
 
-/// Eine Person auf der Detailseite: dieselbe Person nur einmal, mit allen
+/// Gehört die Person zur Besetzung (vor der Kamera)?
+fn is_cast(kind: &str) -> bool {
+    matches!(kind, "Actor" | "GuestStar")
+}
+
+/// Personen auf der Detailseite: dieselbe Person nur einmal, mit allen
 /// Funktionen („Regie, Drehbuch“). Regie zuerst, dann die Besetzung, dann
 /// das übrige Team.
-pub fn arrange(people: &[BaseItemPerson]) -> Vec<(BaseItemPerson, String)> {
+#[cfg(test)]
+fn arrange(people: &[BaseItemPerson]) -> Vec<(BaseItemPerson, String)> {
+    arrange_filtered(people, |_| true)
+}
+
+/// Besetzung und Team getrennt; dieselbe Person erscheint je Gruppe nur
+/// einmal, mit allen Funktionen.
+pub fn split(
+    people: &[BaseItemPerson],
+) -> (Vec<(BaseItemPerson, String)>, Vec<(BaseItemPerson, String)>) {
+    (
+        arrange_filtered(people, |p| is_cast(&p.kind)),
+        arrange_filtered(people, |p| !is_cast(&p.kind)),
+    )
+}
+
+fn arrange_filtered(
+    people: &[BaseItemPerson],
+    keep: impl Fn(&BaseItemPerson) -> bool,
+) -> Vec<(BaseItemPerson, String)> {
     fn rank(kind: &str) -> u8 {
         match kind {
             "Director" => 0,
             "Creator" => 1,
             "Actor" => 2,
             "GuestStar" => 3,
-            _ => 4,
+            "Writer" => 4,
+            "Producer" => 5,
+            _ => 6,
         }
     }
     let mut out: Vec<(BaseItemPerson, String, u8)> = Vec::new();
-    for p in people {
+    for p in people.iter().filter(|p| keep(p)) {
         let label = match p.role.as_deref().map(str::trim) {
-            Some(role) if !role.is_empty() && matches!(p.kind.as_str(), "Actor" | "GuestStar") => {
-                role.to_string()
-            }
+            Some(role) if !role.is_empty() && is_cast(&p.kind) => role.to_string(),
             _ => p.kind_label().to_string(),
         };
         let r = rank(&p.kind);
@@ -112,27 +136,34 @@ fn load_photos(
 // --- Detailseite --------------------------------------------------------------
 
 pub fn clear_detail(state: &Rc<AppState>, ui: &AppWindow) {
-    state.detail.borrow_mut().people.clear();
+    {
+        let mut d = state.detail.borrow_mut();
+        d.people.clear();
+        d.crew.clear();
+    }
     state.people_model.set_vec(Vec::new());
-    ui.global::<DetailState>()
-        .set_people(ModelRc::from(state.people_model.clone()));
+    state.crew_model.set_vec(Vec::new());
+    let d = ui.global::<DetailState>();
+    d.set_people(ModelRc::from(state.people_model.clone()));
+    d.set_crew(ModelRc::from(state.crew_model.clone()));
 }
 
-/// Zeigt Besetzung und Team eines Films, einer Serie oder Folge.
-pub fn show_on_detail(state: &Rc<AppState>, item: &BaseItemDto) {
-    let arranged = arrange(&item.people);
-    let same = {
-        let d = state.detail.borrow();
-        d.people.len() == arranged.len()
-            && d.people
-                .iter()
-                .zip(&arranged)
-                .all(|(a, (b, _))| a.id == b.id)
-    };
+/// Füllt eine Personenreihe, wenn sich die Personen geändert haben.
+fn fill_row(
+    state: &Rc<AppState>,
+    model: &Rc<VecModel<PersonCard>>,
+    current: &[BaseItemPerson],
+    arranged: &[(BaseItemPerson, String)],
+) -> bool {
+    let same = current.len() == arranged.len()
+        && current
+            .iter()
+            .zip(arranged)
+            .all(|(a, (b, _))| a.id == b.id && a.role == b.role);
     if same {
-        return;
+        return false;
     }
-    state.people_model.set_vec(
+    model.set_vec(
         arranged
             .iter()
             .map(|(p, l)| tile(&p.id, &p.name, l))
@@ -146,18 +177,37 @@ pub fn show_on_detail(state: &Rc<AppState>, item: &BaseItemDto) {
             Some((i, p.id.clone(), tag, p.blur_hash().map(str::to_owned)))
         })
         .collect();
-    state.detail.borrow_mut().people = arranged.into_iter().map(|(p, _)| p).collect();
-    let model = state.people_model.clone();
-    load_photos(state, &model, photos);
+    load_photos(state, model, photos);
+    true
 }
 
-pub fn open_from_detail(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
-    let id = state
-        .detail
-        .borrow()
-        .people
-        .get(index.max(0) as usize)
-        .map(|p| p.id.clone());
+/// Zeigt Besetzung und Team eines Films, einer Serie oder Folge.
+pub fn show_on_detail(state: &Rc<AppState>, item: &BaseItemDto) {
+    show_people(state, &item.people);
+}
+
+/// Wie [`show_on_detail`], mit einer eigenen Personenliste (z. B. der
+/// Besetzung einer Staffel).
+pub fn show_people(state: &Rc<AppState>, people: &[BaseItemPerson]) {
+    let (cast, crew) = split(people);
+    let (old_cast, old_crew) = {
+        let d = state.detail.borrow();
+        (d.people.clone(), d.crew.clone())
+    };
+    if fill_row(state, &state.people_model, &old_cast, &cast) {
+        state.detail.borrow_mut().people = cast.into_iter().map(|(p, _)| p).collect();
+    }
+    if fill_row(state, &state.crew_model, &old_crew, &crew) {
+        state.detail.borrow_mut().crew = crew.into_iter().map(|(p, _)| p).collect();
+    }
+}
+
+pub fn open_from_detail(state: &Rc<AppState>, ui: &AppWindow, index: i32, crew: bool) {
+    let id = {
+        let d = state.detail.borrow();
+        let list = if crew { &d.crew } else { &d.people };
+        list.get(index.max(0) as usize).map(|p| p.id.clone())
+    };
     if let Some(id) = id {
         crate::nav::push(state, ui, Route::Person { id });
     }
@@ -416,6 +466,24 @@ mod tests {
             role: role.map(Into::into),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn splits_cast_and_crew() {
+        let people = [
+            p("a", "Actor", Some("Mara")),
+            p("d", "Director", None),
+            p("d", "Actor", Some("Cameo")),
+            p("w", "Writer", None),
+        ];
+        let (cast, crew) = split(&people);
+        let ids = |l: &[(BaseItemPerson, String)]| {
+            l.iter().map(|(p, _)| p.id.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&cast), ["a", "d"]);
+        assert_eq!(ids(&crew), ["d", "w"]);
+        assert_eq!(cast[1].1, "Cameo");
+        assert_eq!(crew[0].1, "Regie");
     }
 
     #[test]

@@ -16,6 +16,9 @@ const LATEST_LIMIT: u32 = 20;
 const HERO_COUNT: usize = 8;
 /// So lange bleibt ein Titel im Titelbild stehen.
 const HERO_SECONDS: u64 = 12;
+/// So lange werden die Zufallstitel weiterverwendet (kein Nachladen beim
+/// Seitenwechsel).
+const HERO_KEEP: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 use crate::cache::Row as RowData;
 
@@ -42,11 +45,22 @@ pub fn load(state: &Rc<AppState>, ui: &AppWindow) {
         .map(|l| (l.id.clone(), l.name.clone(), l.collection_type.clone()))
         .collect();
 
+    let need_featured = {
+        let home = state.home.borrow();
+        home.heroes.len() < 2 || home.heroes_loaded.is_none_or(|t| t.elapsed() > HERO_KEEP)
+    };
     state.rt.spawn(async move {
+        let featured_request = async {
+            if need_featured {
+                client.random_featured(HERO_COUNT as u32).await.ok()
+            } else {
+                None
+            }
+        };
         let (resume, next_up, featured) = tokio::join!(
             client.resume_items(RESUME_LIMIT),
             client.next_up(NEXT_UP_LIMIT),
-            client.random_featured(HERO_COUNT as u32)
+            featured_request
         );
         let featured: Vec<BaseItemDto> = featured
             .map(|r| r.items)
@@ -179,12 +193,17 @@ pub fn hero_meta(item: &BaseItemDto) -> String {
 
 fn apply(state: &Rc<AppState>, ui: &AppWindow, rows: Vec<RowData>, featured: Vec<BaseItemDto>) {
     let h = ui.global::<HomeState>();
-    // Zufällige Titel aus allen Bibliotheken; ohne sie (Start aus dem
+    // Zufällige Titel aus allen Bibliotheken. Schon vorhandene bleiben
+    // stehen (samt gezeigtem Titel); ohne beides (Start aus dem
     // Zwischenspeicher, Fehler) das Erste mit Hintergrundbild.
-    let heroes = if featured.is_empty() {
-        pick_hero(&rows).into_iter().collect()
-    } else {
+    let fresh_heroes = !featured.is_empty();
+    let keep_heroes = !fresh_heroes && state.home.borrow().heroes.len() > 1;
+    let heroes = if fresh_heroes {
         featured
+    } else if keep_heroes {
+        state.home.borrow().heroes.clone()
+    } else {
+        pick_hero(&rows).into_iter().collect()
     };
     let models: Vec<Rc<VecModel<ItemCard>>> = rows
         .iter()
@@ -212,12 +231,38 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, rows: Vec<RowData>, featured: Vec
         let mut home = state.home.borrow_mut();
         home.rows = rows.iter().map(|r| r.items.clone()).collect();
         home.models = models.clone();
+        if fresh_heroes {
+            home.heroes_loaded = Some(std::time::Instant::now());
+        }
+        if !keep_heroes {
+            home.hero_index = 0;
+        }
         home.heroes = heroes;
-        home.hero_index = 0;
     }
-    h.set_hero_count(state.home.borrow().heroes.len() as i32);
-    show_hero(state, ui, 0);
+    let (index, heroes) = {
+        let home = state.home.borrow();
+        (
+            home.hero_index.min(home.heroes.len().saturating_sub(1)),
+            home.heroes.clone(),
+        )
+    };
+    h.set_hero_count(heroes.len() as i32);
+    let unchanged = keep_heroes
+        && h.get_has_hero()
+        && state.home.borrow().hero.as_ref().map(|h| &h.id) == heroes.get(index).map(|h| &h.id);
+    if !unchanged {
+        show_hero(state, ui, index);
+    }
     start_hero_timer(state);
+    // Hintergrundbilder aller Titel vorab laden, damit das Weiterblättern
+    // sofort klappt.
+    for item in heroes.iter() {
+        if let Some(spec) = ImageSpec::backdrop(item)
+            && !images::is_cached(state, &spec)
+        {
+            images::load(state, spec, None, |_, _| {});
+        }
+    }
 
     for (row, model) in rows.iter().zip(&models) {
         let kind = if row.wide {

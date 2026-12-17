@@ -91,6 +91,7 @@ pub fn mark_sidebar(state: &Rc<AppState>, ui: &AppWindow) {
         Some(Route::Library(lv)) => match lv.kind {
             LibKind::Library => (library_index(state, &lv.id), false, -1),
             LibKind::Favorites => (-1, true, -1),
+            LibKind::Studio => (-1, false, -1),
             LibKind::Playlist => (-1, false, crate::lists::index_of(state, &lv.id)),
         },
         _ => (-1, false, -1),

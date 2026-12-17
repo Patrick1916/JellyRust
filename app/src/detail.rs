@@ -7,15 +7,13 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::images::{self, ImageSpec};
 use crate::state::{AppState, run_ui};
-use crate::{AppWindow, DetailState, SeasonTab, cards, util};
+use crate::{AppWindow, DetailState, RatingChip, SeasonTab, cards, util};
 
 fn meta(item: &BaseItemDto) -> String {
     let mut parts = vec![];
     match item.kind {
         BaseItemKind::Episode => {
-            if let Some(s) = &item.series_name {
-                parts.push(s.clone());
-            }
+            // Der Serienname steht davor, als Link (`series-name`).
             let code = cards::episode_code(item);
             if !code.is_empty() {
                 parts.push(code);
@@ -50,6 +48,146 @@ fn meta(item: &BaseItemDto) -> String {
     parts.join("  ·  ")
 }
 
+fn decimal(v: f64) -> String {
+    format!("{v:.1}").replace('.', ",")
+}
+
+fn chip(label: &str, value: String, note: &str, colors: (u32, u32), url: String) -> RatingChip {
+    RatingChip {
+        label: label.into(),
+        value: value.into(),
+        note: note.into(),
+        background: slint::Color::from_argb_encoded(0xff00_0000 | colors.0),
+        foreground: slint::Color::from_argb_encoded(0xff00_0000 | colors.1),
+        url: url.into(),
+    }
+}
+
+/// Bewertungen und Links zu IMDb, Rotten Tomatoes, TMDB und TVDB. Werte
+/// aus Seerr (falls verbunden) ergänzen die des Jellyfin-Servers.
+fn rating_chips(item: &BaseItemDto, seerr: Option<&seerr::Ratings>) -> Vec<RatingChip> {
+    let id = |key: &str| {
+        item.provider_ids
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v.clone())
+            .filter(|v| !v.is_empty())
+    };
+    let mut chips = Vec::new();
+    let imdb_value = seerr.and_then(|r| r.imdb).map(decimal).unwrap_or_default();
+    let imdb_url = seerr
+        .and_then(|r| r.imdb_url.clone())
+        .or_else(|| id("Imdb").map(|i| format!("https://www.imdb.com/title/{i}/")));
+    if let Some(url) = imdb_url {
+        chips.push(chip("IMDb", imdb_value, "", (0xf5c518, 0x000000), url));
+    }
+    let critics = seerr
+        .and_then(|r| r.rt_critics)
+        .or(item.critic_rating.map(|r| r.round() as i32));
+    let audience = seerr.and_then(|r| r.rt_audience);
+    let rt_url = seerr.and_then(|r| r.rt_url.clone()).unwrap_or_default();
+    if let Some(c) = critics {
+        let note = if audience.is_some() { "Kritiker" } else { "" };
+        chips.push(chip(
+            "Rotten Tomatoes",
+            format!("{c} %"),
+            note,
+            (0xfa320a, 0xffffff),
+            rt_url.clone(),
+        ));
+    }
+    if let Some(a) = audience {
+        chips.push(chip(
+            "Rotten Tomatoes",
+            format!("{a} %"),
+            "Publikum",
+            (0xfa320a, 0xffffff),
+            rt_url,
+        ));
+    }
+    let tmdb_kind = match item.kind {
+        BaseItemKind::Movie => Some("movie"),
+        BaseItemKind::Series => Some("tv"),
+        _ => None,
+    };
+    if let (Some(kind), Some(tmdb)) = (tmdb_kind, id("Tmdb")) {
+        let value = item
+            .community_rating
+            .map(|r| decimal(r as f64))
+            .unwrap_or_default();
+        chips.push(chip(
+            "TMDB",
+            value,
+            "",
+            (0x01b4e4, 0x0d253f),
+            format!("https://www.themoviedb.org/{kind}/{tmdb}"),
+        ));
+    }
+    let tvdb_kind = match item.kind {
+        BaseItemKind::Movie => "movie",
+        BaseItemKind::Episode => "episode",
+        _ => "series",
+    };
+    if let Some(tvdb) = id("Tvdb") {
+        chips.push(chip(
+            "TVDB",
+            String::new(),
+            "",
+            (0x6cd491, 0x0b1f12),
+            format!("https://www.thetvdb.com/dereferrer/{tvdb_kind}/{tvdb}"),
+        ));
+    }
+    chips
+}
+
+/// Zeigt die Bewertungen; mit Seerr kommen IMDb- und Rotten-Tomatoes-Werte dazu.
+fn show_ratings(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto, generation: u64) {
+    let chips = rating_chips(item, None);
+    let d = ui.global::<DetailState>();
+    // Steht die TMDB-Wertung schon als Chip da, entfällt der Stern.
+    if chips
+        .iter()
+        .any(|c| c.label == "TMDB" && !c.value.is_empty())
+    {
+        d.set_rating("".into());
+    }
+    d.set_ratings(ModelRc::new(VecModel::from(chips)));
+    let media_type = match item.kind {
+        BaseItemKind::Movie => seerr::MediaType::Movie,
+        BaseItemKind::Series => seerr::MediaType::Tv,
+        _ => return,
+    };
+    let Some(tmdb) = item
+        .provider_ids
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("Tmdb"))
+        .and_then(|(_, v)| v.parse::<i64>().ok())
+    else {
+        return;
+    };
+    let Some(client) = state.seerr.borrow().clone() else {
+        return;
+    };
+    let item = item.clone();
+    state.rt.spawn(async move {
+        let ratings = match client.ratings(media_type, tmdb).await {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::debug!("Keine Bewertungen aus Seerr: {e}");
+                return;
+            }
+        };
+        run_ui(move |s, ui| {
+            if s.detail.borrow().generation != generation {
+                return;
+            }
+            let chips = rating_chips(&item, Some(&ratings));
+            ui.global::<DetailState>()
+                .set_ratings(ModelRc::new(VecModel::from(chips)));
+        });
+    });
+}
+
 fn resume_label(item: &BaseItemDto) -> Option<String> {
     let pos = item.resume_position_seconds();
     let total = cards::runtime_seconds(item)?;
@@ -82,6 +220,11 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, id: &str) {
     d.set_genres("".into());
     d.set_rating("".into());
     d.set_official_rating("".into());
+    d.set_series_name("".into());
+    d.set_studios(ModelRc::new(VecModel::from(
+        Vec::<slint::SharedString>::new(),
+    )));
+    d.set_ratings(ModelRc::new(VecModel::from(Vec::<RatingChip>::new())));
     d.set_has_backdrop(false);
     d.set_backdrop(Default::default());
     d.set_is_series(false);
@@ -163,6 +306,21 @@ fn apply(state: &Rc<AppState>, ui: &AppWindow, item: BaseItemDto, generation: u6
             .into(),
     );
     d.set_official_rating(item.official_rating.clone().unwrap_or_default().into());
+    d.set_series_name(
+        if item.kind == BaseItemKind::Episode {
+            item.series_name.clone().unwrap_or_default()
+        } else {
+            String::new()
+        }
+        .into(),
+    );
+    d.set_studios(ModelRc::new(VecModel::from(
+        item.studios
+            .iter()
+            .map(|s| slint::SharedString::from(s.name.as_str()))
+            .collect::<Vec<_>>(),
+    )));
+    show_ratings(state, ui, &item, generation);
     let is_series = item.kind == BaseItemKind::Series;
     d.set_is_series(is_series);
     let resume = resume_label(&item);
@@ -288,6 +446,7 @@ fn load_seasons(state: &Rc<AppState>, series_id: &str, generation: u64, fresh: b
             load_season_images(s, ui, &seasons, generation);
             s.detail.borrow_mut().seasons = seasons;
             load_episodes(s, ui, selected, !fresh);
+            load_season_people(s, selected);
         });
     });
 }
@@ -407,9 +566,91 @@ fn load_episodes(state: &Rc<AppState>, ui: &AppWindow, season_index: usize, keep
 
 // --- Aktionen ---
 
+/// Folge: zur Serie.
+pub fn open_series(state: &Rc<AppState>, ui: &AppWindow) {
+    let id = state
+        .detail
+        .borrow()
+        .item
+        .as_ref()
+        .and_then(|i| i.series_id.clone());
+    if let Some(id) = id {
+        crate::nav::push(state, ui, crate::state::Route::Detail { id });
+    }
+}
+
+/// Alle Titel eines Studios.
+pub fn open_studio(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    let studio = state
+        .detail
+        .borrow()
+        .item
+        .as_ref()
+        .and_then(|i| i.studios.get(usize::try_from(index).ok()?).cloned());
+    if let Some(studio) = studio {
+        crate::nav::push(
+            state,
+            ui,
+            crate::state::Route::Library(crate::state::LibView::studio(studio.id, studio.name)),
+        );
+    }
+}
+
+/// Öffnet einen Link im Browser. Nur https und keine Zeichen, die die
+/// Kommandozeile (Windows `start`) anders deuten könnte.
+pub fn open_link(url: &str) {
+    let safe = url.starts_with("https://")
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "&|^<>\"%`".contains(c));
+    if !safe {
+        tracing::warn!("Link nicht geöffnet (ungültig): {url}");
+        return;
+    }
+    if let Err(e) = crate::update::open_url(url) {
+        tracing::warn!("Link nicht geöffnet: {e}");
+    }
+}
+
 pub fn select_season(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
     ui.global::<DetailState>().set_selected_season(index);
-    load_episodes(state, ui, index.max(0) as usize, false);
+    // Alte Folgen stehen lassen, bis die neuen da sind: sonst schrumpft die
+    // Seite kurz und springt nach oben.
+    load_episodes(state, ui, index.max(0) as usize, true);
+    load_season_people(state, index.max(0) as usize);
+}
+
+/// Besetzung der gewählten Staffel (z. B. wenn die Hauptrollen wechseln);
+/// ohne eigene Angaben die der Serie.
+fn load_season_people(state: &Rc<AppState>, season_index: usize) {
+    let Some(client) = state.client() else { return };
+    let (season_id, generation) = {
+        let d = state.detail.borrow();
+        let Some(season) = d.seasons.get(season_index) else {
+            return;
+        };
+        (season.id.clone(), d.generation)
+    };
+    state.rt.spawn(async move {
+        let season = client.item(&season_id).await;
+        run_ui(move |s, _ui| {
+            let people = {
+                let d = s.detail.borrow();
+                if d.generation != generation {
+                    return;
+                }
+                match season {
+                    Ok(season) if !season.people.is_empty() => season.people,
+                    _ => d
+                        .item
+                        .as_ref()
+                        .map(|i| i.people.clone())
+                        .unwrap_or_default(),
+                }
+            };
+            crate::people::show_people(s, &people);
+        });
+    });
 }
 
 pub fn play(state: &Rc<AppState>, ui: &AppWindow, from_start: bool) {

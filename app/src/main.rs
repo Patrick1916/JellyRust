@@ -17,6 +17,7 @@ mod lists;
 mod nav;
 mod people;
 mod playback;
+mod prefetch;
 mod scroll;
 mod search;
 mod seerr_ui;
@@ -133,6 +134,13 @@ fn main() -> anyhow::Result<()> {
     if let (Some(p), Some(v)) = (&player, config.volume) {
         let _ = p.set_volume(v);
     }
+    if let Some(p) = &player
+        && config.normalize_audio.unwrap_or(false)
+    {
+        if let Err(e) = p.set_normalize(true) {
+            tracing::warn!("Lautstärke angleichen nicht möglich: {e}");
+        }
+    }
 
     let video_active = Rc::new(Cell::new(false));
     let video_texture = Rc::new(Cell::new(None));
@@ -231,7 +239,19 @@ fn wire_callbacks(ui: &AppWindow) {
         seerr_ui::close_request(&s, &ui)
     });
     on!(DetailState, on_open_person, |s, ui, i| {
-        people::open_from_detail(&s, &ui, i)
+        people::open_from_detail(&s, &ui, i, false)
+    });
+    on!(DetailState, on_open_series, |s, ui| detail::open_series(
+        &s, &ui
+    ));
+    on!(DetailState, on_open_studio, |s, ui, i| detail::open_studio(
+        &s, &ui, i
+    ));
+    on!(DetailState, on_open_link, |_s, _ui, url| detail::open_link(
+        &url
+    ));
+    on!(DetailState, on_open_crew, |s, ui, i| {
+        people::open_from_detail(&s, &ui, i, true)
     });
     on!(SearchState, on_open_person, |s, ui, i| {
         people::open_from_search(&s, &ui, i)
@@ -268,6 +288,22 @@ fn wire_callbacks(ui: &AppWindow) {
     });
     on!(SettingsState, on_update_open_page, |s, _ui| {
         update::open_release_page(&s)
+    });
+    on!(SettingsState, on_normalize_toggled, |s, ui| {
+        let on = ui.global::<SettingsState>().get_normalize_audio();
+        s.config.borrow_mut().normalize_audio = Some(on);
+        s.save_config();
+        if let Some(player) = &s.player
+            && let Err(e) = player.set_normalize(on)
+        {
+            tracing::warn!("Lautstärke angleichen nicht möglich: {e}");
+        }
+    });
+    on!(SettingsState, on_cache_images_toggled, |s, ui| {
+        let on = ui.global::<SettingsState>().get_cache_images();
+        s.config.borrow_mut().cache_all_images = Some(on);
+        s.save_config();
+        prefetch::set_enabled(&s, &ui, on);
     });
     on!(SettingsState, on_discord_toggled, |s, ui| {
         let on = ui.global::<SettingsState>().get_discord_enabled();

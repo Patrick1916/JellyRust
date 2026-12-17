@@ -60,6 +60,19 @@ export struct ServerEntry {
     current: bool,
 }
 
+// Bewertung bzw. Link zu einer Filmdatenbank auf der Detailseite.
+export struct RatingChip {
+    // Kurzname, z. B. „IMDb“
+    label: string,
+    // Wert, z. B. „7,4“ oder „82 %“ (leer = nur Link)
+    value: string,
+    // Zusatz, z. B. „Publikum“
+    note: string,
+    background: color,
+    foreground: color,
+    url: string,
+}
+
 // Kennzahl auf der Verlaufsseite.
 export struct StatTile {
     value: string,
@@ -187,6 +200,8 @@ export global HistoryState {
 
 // Bibliotheksraster
 export global LibraryState {
+    // Beschreibung (Sammlungen, Ordner)
+    in property <string> overview;
     in property <string> title;
     in property <[ItemCard]> items;
     in property <int> total-count;
@@ -207,6 +222,8 @@ export global LibraryState {
     in-out property <int> genre-index: 0;
     in property <[string]> decade-options: ["Alle Jahre"];
     in-out property <int> decade-index: 0;
+    in property <[string]> studio-options: ["Alle Studios"];
+    in-out property <int> studio-index: 0;
     in-out property <int> rating-index: 0;
     callback reset-filters();
     callback play-all();
@@ -240,6 +257,15 @@ export global DetailState {
     in property <bool> episodes-loading;
     in property <[PersonCard]> people;
     callback open-person(int);
+    in property <[PersonCard]> crew;
+    callback open-crew(int);
+    // Folge: Serienname zum Anklicken
+    in property <string> series-name;
+    callback open-series();
+    in property <[string]> studios;
+    callback open-studio(int);
+    in property <[RatingChip]> ratings;
+    callback open-link(string);
     in property <[ItemCard]> similar;
     callback open-similar(int);
     callback play-similar(int);
@@ -314,6 +340,11 @@ export global SettingsState {
     in property <string> log-path;
     in-out property <bool> discord-enabled: true;
     callback discord-toggled();
+    in-out property <bool> normalize-audio;
+    callback normalize-toggled();
+    in-out property <bool> cache-images;
+    callback cache-images-toggled();
+    in property <string> cache-status;
     // Updates
     in property <bool> update-available;
     in property <bool> update-can-install;

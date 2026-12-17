@@ -469,6 +469,23 @@ impl Client {
         self.items(&q).await
     }
 
+    /// Studios einer Bibliothek (`GET /Studios`), nach Name sortiert.
+    pub async fn studios(&self, parent_id: Option<&str>) -> Result<ItemsResult> {
+        let user_id = self.user_id()?;
+        let mut query = vec![
+            ("userId", user_id.to_string()),
+            ("recursive", "true".into()),
+            ("enableImages", "false".into()),
+        ];
+        if let Some(p) = parent_id {
+            query.push(("parentId", p.to_string()));
+        }
+        let req = self
+            .request(Method::GET, self.endpoint(&["Studios"]))
+            .query(&query);
+        Self::json(req).await
+    }
+
     /// Gesehene Filme und Folgen, zuletzt gesehene zuerst. Mit `limit: None`
     /// alle (für die Statistik).
     pub async fn played_items(&self, limit: Option<u32>) -> Result<ItemsResult> {

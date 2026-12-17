@@ -70,7 +70,8 @@ component MediaRow inherits VerticalLayout {
 
 // Großes Titelbild mit Hintergrundbild, Titel und Schaltflächen.
 component Hero inherits Rectangle {
-    height: 440px;
+    // Wächst mit der Fensterbreite (etwa 21:9), in vernünftigen Grenzen.
+    height: clamp(self.width * 0.43, 480px, 760px);
     clip: true;
 
     // Trailer unter dem Hintergrundbild; das Bild blendet aus, sobald der
@@ -98,16 +99,16 @@ component Hero inherits Rectangle {
     }
 
     VerticalLayout {
-        padding-left: 40px;
-        padding-bottom: 40px;
+        padding-left: 48px;
+        padding-bottom: 56px;
         alignment: end;
-        spacing: 12px;
+        spacing: 14px;
         x: 0;
-        width: min(parent.width, 720px);
+        width: min(parent.width, 820px);
 
         Text {
             text: HomeState.hero.title;
-            font-size: 40px;
+            font-size: 48px;
             font-weight: 800;
             color: white;
             wrap: word-wrap;
@@ -115,13 +116,14 @@ component Hero inherits Rectangle {
         Text {
             text: HomeState.hero-meta;
             color: #ffffffc0;
-            font-size: 14px;
+            font-size: 15px;
         }
         Text {
             text: HomeState.hero.overview;
             color: #ffffffb0;
+            font-size: 15px;
             wrap: word-wrap;
-            max-height: 66px;
+            max-height: 72px;
             overflow: elide;
         }
         HorizontalLayout {

@@ -148,6 +148,18 @@ pub struct BaseItemDto {
     pub production_locations: Vec<String>,
     /// Kapitelmarken (nur mit `fields=Chapters`).
     pub chapters: Vec<ChapterInfo>,
+    /// Kritikerwertung (Rotten Tomatoes, 0–100).
+    pub critic_rating: Option<f32>,
+    /// Studios bzw. Sender.
+    pub studios: Vec<NameIdPair>,
+}
+
+/// Name mit Kennung, z. B. ein Studio.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct NameIdPair {
+    pub name: String,
+    pub id: String,
 }
 
 /// Kapitelmarke eines Videos.
