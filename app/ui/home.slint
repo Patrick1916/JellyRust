@@ -68,10 +68,16 @@ component MediaRow inherits VerticalLayout {
     }
 }
 
-// Großes Titelbild mit Hintergrundbild, Titel und Schaltflächen.
-component Hero inherits Rectangle {
-    // Wächst mit der Fensterbreite (etwa 21:9), in vernünftigen Grenzen.
-    height: clamp(self.width * 0.43, 480px, 760px);
+// Höhe des Titelbereichs: wächst mit der Fensterbreite (etwa 21:9).
+global HomeLayout {
+    pure public function hero-height(w: length) -> length {
+        clamp(w * 0.43, 480px, 760px)
+    }
+}
+
+// Hintergrundbild der Startseite: beginnt ganz oben (nichts abgeschnitten),
+// reicht hinter die ersten Reihen und verblasst dann langsam.
+component HomeBackdrop inherits Rectangle {
     clip: true;
 
     // Trailer unter dem Hintergrundbild; das Bild blendet aus, sobald der
@@ -79,24 +85,34 @@ component Hero inherits Rectangle {
     // zwischenspeichern, dann bliebe das erste Videobild stehen.)
     if HomeState.trailer-visible || backdrop.opacity < 1: Image {
         width: parent.width;
-        height: parent.height;
+        height: parent.width * 0.5625;
+        y: 0;
         source: VideoState.frame;
         image-fit: cover;
     }
     backdrop := Image {
         width: parent.width;
         height: parent.height;
+        y: 0;
         source: HomeState.hero-backdrop;
         image-fit: cover;
+        vertical-alignment: top;
         opacity: HomeState.trailer-visible ? 0 : 1;
         animate opacity { duration: 800ms; easing: ease-in-out; }
     }
+    // Links dunkler, damit der Titel lesbar bleibt
     Rectangle {
         background: @linear-gradient(90deg, #0b0c10f0 0%, #0b0c10b0 45%, #0b0c1000 100%);
     }
+    // Nach unten weich in den Hintergrund; hinter den Reihen schon gedämpft
     Rectangle {
-        background: @linear-gradient(0deg, Theme.bg 0%, #0b0c1000 40%);
+        background: @linear-gradient(0deg, Theme.bg 0%, #0b0c10e6 22%, #0b0c10a0 45%, #0b0c1040 62%, #0b0c1000 75%);
     }
+}
+
+// Großes Titelbild: Titel und Schaltflächen über dem Hintergrundbild.
+component Hero inherits Rectangle {
+    height: HomeLayout.hero-height(self.width);
 
     VerticalLayout {
         padding-left: 48px;
@@ -210,8 +226,23 @@ export component HomePage inherits Rectangle {
         }
     }
 
-    if HomeState.status == "": ScrollView {
-        VerticalLayout {
+    if HomeState.status == "": home-scroll := ScrollView {
+      content-height: home-page.height;
+      home-page := Rectangle {
+        x: 0;
+        y: 0;
+        width: home-scroll.visible-width;
+        height: content.preferred-height;
+
+        if HomeState.has-hero: HomeBackdrop {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: min(content.preferred-height, max(parent.width * 0.5625, HomeLayout.hero-height(parent.width) + 520px));
+        }
+
+        content := VerticalLayout {
+            width: parent.width;
             padding-bottom: 40px;
             spacing: 34px;
 
@@ -246,5 +277,6 @@ export component HomePage inherits Rectangle {
                 row-index: r;
             }
         }
+      }
     }
 }

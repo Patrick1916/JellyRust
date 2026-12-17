@@ -138,7 +138,7 @@ modules:
       - install -Dm755 bin/jellyrust ${FLATPAK_DEST}/bin/jellyrust
       - install -Dm644 io.github.patrick1916.JellyRust.desktop ${FLATPAK_DEST}/share/applications/io.github.patrick1916.JellyRust.desktop
       - install -Dm644 io.github.patrick1916.JellyRust.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.patrick1916.JellyRust.metainfo.xml
-      - install -Dm644 jellyrust-512.png ${FLATPAK_DEST}/share/icons/hicolor/512x512/apps/io.github.patrick1916.JellyRust.png
+      - for s in 16 24 32 48 64 128 256 512; do install -Dm644 icons/jellyrust-$s.png ${FLATPAK_DEST}/share/icons/hicolor/${s}x${s}/apps/io.github.patrick1916.JellyRust.png; done
     sources:
       - type: dir
         path: bin
@@ -147,5 +147,6 @@ modules:
         path: ../linux/io.github.patrick1916.JellyRust.desktop
       - type: file
         path: ../linux/io.github.patrick1916.JellyRust.metainfo.xml
-      - type: file
-        path: ../../assets/jellyrust-512.png
+      - type: dir
+        path: ../../assets/icons
+        dest: icons

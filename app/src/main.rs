@@ -1,6 +1,7 @@
 // Unter Windows ohne Konsolenfenster starten (nur im Release-Build).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod autoplay;
 mod cache;
 mod cards;
 mod chapters;
@@ -23,6 +24,7 @@ mod search;
 mod seerr_ui;
 mod session;
 mod similar;
+mod sleep;
 mod state;
 mod syncplay;
 mod track_prefs;
@@ -304,6 +306,21 @@ fn wire_callbacks(ui: &AppWindow) {
         s.save_config();
         prefetch::set_enabled(&s, &ui, on);
     });
+    on!(PlayerState, on_toggle_autoplay, |s, ui| autoplay::toggle(
+        &s, &ui
+    ));
+    on!(SleepState, on_choose, |_s, ui, choice| sleep::choose(
+        &ui, choice
+    ));
+    on!(SleepState, on_cancel, |_s, ui| sleep::cancel(&ui));
+    on!(SleepState, on_shutdown_now, |s, ui| sleep::shutdown_now(
+        &s, &ui
+    ));
+    on!(
+        SettingsState,
+        on_clear_image_cache,
+        |s, ui| prefetch::clear(&s, &ui)
+    );
     on!(SettingsState, on_discord_toggled, |s, ui| {
         let on = ui.global::<SettingsState>().get_discord_enabled();
         s.config.borrow_mut().discord_presence = Some(on);
@@ -420,6 +437,9 @@ fn wire_callbacks(ui: &AppWindow) {
     });
     on!(DetailState, on_play_episode, |s, ui, index| {
         detail::play_episode(&s, &ui, index)
+    });
+    on!(DetailState, on_open_episode, |s, ui, index| {
+        detail::open_episode(&s, &ui, index)
     });
     on!(DetailState, on_toggle_episode_played, |s, ui, index| {
         detail::toggle_episode_played(&s, index)

@@ -124,6 +124,7 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     crate::seerr_ui::restore(state, ui);
     crate::syncplay::start(state);
     nav::load_libraries(state, ui);
+    crate::autoplay::load(state);
     if state.config.borrow().cache_all_images.unwrap_or(false) {
         crate::prefetch::set_enabled(state, ui, true);
     }
@@ -338,6 +339,7 @@ fn leave_session(state: &Rc<AppState>, ui: &AppWindow) {
     crate::trailer::stop(state, ui);
     state.trailer_seen.borrow_mut().clear();
     crate::prefetch::stop();
+    crate::sleep::cancel(ui);
     *state.client.borrow_mut() = None;
     nav::clear(state, ui);
 }

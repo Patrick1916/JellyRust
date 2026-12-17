@@ -229,6 +229,7 @@ pub fn settings_entered(state: &Rc<AppState>, ui: &AppWindow) {
     settings.set_normalize_audio(state.config.borrow().normalize_audio.unwrap_or(false));
     settings.set_cache_images(state.config.borrow().cache_all_images.unwrap_or(false));
     settings.set_log_path(state.paths.log_file().to_string_lossy().into_owned().into());
+    crate::prefetch::update_size(state, ui);
 }
 
 fn card_for(r: &SearchResult) -> ItemCard {

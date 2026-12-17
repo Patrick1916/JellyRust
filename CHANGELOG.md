@@ -11,21 +11,34 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 ## [0.11.0] – 2026-12-17
 
 ### Neu
-- JellyRust für Samsung-Fernseher (Tizen, etwa ab Baujahr 2020) als
-  `jellyrust-<Version>-samsung-tv.wgt`. Gleiche Optik wie am PC, ganz auf
-  die Fernbedienung ausgelegt: Startseite mit großem Titelbild, Bibliotheken
-  mit Sortierung und Filter, Favoriten nach Bibliothek, Detailseiten mit
-  Staffeln und Folgen, Personen, Suche mit Bildschirmtastatur (nur Filme,
-  Serien, Sammlungen und Personen, keine einzelnen Folgen).
-- Anmeldung am Fernseher per Quick Connect (Code am Handy oder PC
-  bestätigen) oder mit Benutzername und Passwort.
-- Player am Fernseher: spielt MKV, HEVC, AC3 und Co. direkt ab, spult mit
-  Links/Rechts (gedrückt halten wird schneller, mit Vorschaubild),
-  Kapitelmarken, Ton- und Untertitelwahl, Intro überspringen, nächste Folge
-  mit Countdown und Autoplay-Schalter (gilt fürs ganze Jellyfin-Konto).
-  Medientasten und Programm hoch/runter (nächste/vorige Folge) gehen auch.
-- Anleitung zum Installieren (Entwicklermodus, Samsung-Konto, Installer) in
-  `tizen/README.md`.
+- Ausschalt-Timer im Player (Mond-Symbol): fährt den Rechner nach 15, 30,
+  60 oder 120 Minuten oder am Ende der Folge herunter. Vorher hält die
+  Wiedergabe an und eine Rückfrage zählt eine Minute herunter
+  („Abbrechen“ oder „Jetzt herunterfahren“). Ein laufender Timer steht in
+  der Seitenleiste und lässt sich dort mit dem Kreuz abbrechen.
+- Autoplay-Schalter im Player: Ist er aus, startet die nächste Folge nicht
+  mehr von selbst. Gespeichert wird das in deinem Jellyfin-Konto und gilt
+  damit auf jedem Gerät.
+- Suche von überall mit Strg+F (zusätzlich Strg+K wie im Browser).
+- Maustasten „Zurück“ und „Vor“ (Daumentasten) blättern wie im Browser.
+- Favoriten nach Bibliothek: jede Bibliothek bekommt einen eigenen
+  Abschnitt (Filme, Serien …).
+- Staffelübersicht: Ein Klick auf eine Folge öffnet ihre Seite, ein Klick
+  auf das Vorschaubild spielt sie direkt ab.
+- Einstellungen → Vorschaubilder: zeigt, wie viel Platz die gespeicherten
+  Bilder belegen, und „Bildspeicher löschen“ leert ihn (mit „vorab
+  speichern“ werden sie danach neu geladen).
+- „Über JellyRust“ verrät jetzt, womit programmiert wurde.
+
+### Verbessert
+- Startseite: Das Hintergrundbild beginnt ganz oben, statt oben
+  abgeschnitten zu werden, reicht hinter die ersten Reihen und blendet
+  dann weich aus.
+- Suche nach einer Serie zeigt die Serie statt jeder einzelnen Folge.
+- Zurück von einer Detailseite auf eine andere zeigt wieder die richtige
+  Seite.
+- KDE Plasma: pacman-Paket und Flatpak bringen das Symbol jetzt in allen
+  Größen mit (16 bis 512 px), damit die Taskleiste es findet.
 
 ## [0.10.0] – 2026-12-17
 

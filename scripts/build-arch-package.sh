@@ -16,8 +16,7 @@ sed "s/^pkgver=.*/pkgver=$version/" "$root/packaging/arch/PKGBUILD" > "$work/PKG
 install -m755 "$bin" "$work/jellyrust"
 cp "$root/LICENSE" "$root/README.md" "$root/CHANGELOG.md" "$work/"
 cp "$root/packaging/linux/$id.desktop" "$root/packaging/linux/$id.metainfo.xml" "$work/"
-cp "$root/assets/jellyrust.png" "$work/jellyrust-256.png"
-cp "$root/assets/jellyrust-512.png" "$work/jellyrust-512.png"
+cp -r "$root/assets/icons" "$work/icons"
 
 (cd "$work" && PKGDEST="$work/out" makepkg --nodeps --force --noconfirm)
 mkdir -p "$out"

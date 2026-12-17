@@ -7,7 +7,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Bewertungen, Studios, Besetzung je Staffel, pacman-Paket** (Version 0.10.0). Getestet gegen Jellyfin 12.4.
+> Status: **Ausschalt-Timer, Autoplay-Schalter, Maustasten Vor/Zurück** (Version 0.11.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 

@@ -294,6 +294,7 @@ jobs:
           pacman -Qi jellyrust
           test -f /usr/share/applications/io.github.patrick1916.JellyRust.desktop
           test -f /usr/share/icons/hicolor/256x256/apps/io.github.patrick1916.JellyRust.png
+          test -f /usr/share/icons/hicolor/32x32/apps/io.github.patrick1916.JellyRust.png
           missing=$(ldd /usr/bin/jellyrust | grep "not found" || true)
           if [ -n "$missing" ]; then echo "Fehlende Bibliotheken: $missing"; exit 1; fi
           pacman -R --noconfirm jellyrust

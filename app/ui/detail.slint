@@ -4,9 +4,11 @@ import { DetailState, NavState, ItemCard } from "state.slint";
 import { IconButton, PillButton, Icon, MediaCard, PeopleRow, CardRow } from "components.slint";
 
 // Zeile einer Folge: Vorschaubild, Titel, Beschreibung, Gesehen-Haken.
+// Klick auf die Zeile öffnet die Folgenseite, Klick aufs Vorschaubild spielt.
 component EpisodeRow inherits Rectangle {
     in property <ItemCard> data;
     callback play();
+    callback open();
     callback toggle-played();
 
     height: 150px;
@@ -15,7 +17,7 @@ component EpisodeRow inherits Rectangle {
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.play(); }
+        clicked => { root.open(); }
     }
 
     HorizontalLayout {
@@ -40,18 +42,22 @@ component EpisodeRow inherits Rectangle {
                 image-fit: cover;
             }
             Rectangle {
-                background: ta.has-hover ? #00000066 : transparent;
+                background: thumb-ta.has-hover ? #00000066 : transparent;
             }
-            if ta.has-hover: Rectangle {
+            if thumb-ta.has-hover || ta.has-hover: Rectangle {
                 width: 46px;
                 height: 46px;
                 border-radius: 23px;
-                background: Theme.accent;
+                background: thumb-ta.has-hover ? Theme.accent : #00000099;
                 Icon {
                     source: Icons.play;
                     size: 26px;
                     color: white;
                 }
+            }
+            thumb-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.play(); }
             }
             if root.data.progress > 0 && !root.data.played: Rectangle {
                 x: 0;
@@ -487,6 +493,7 @@ export component DetailPage inherits Rectangle {
                 for ep[i] in DetailState.episodes: EpisodeRow {
                     data: ep;
                     play => { DetailState.play-episode(i); }
+                    open => { DetailState.open-episode(i); }
                     toggle-played => { DetailState.toggle-episode-played(i); }
                 }
             }

@@ -557,7 +557,11 @@ fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
         Hide,
         Show(i32, Box<BaseItemDto>),
         Advance,
+        /// Ausschalt-Timer „nach dieser Folge“: Abspann erreicht.
+        Sleep,
     }
+    let autoplay = crate::autoplay::enabled(ui);
+    let sleep_after = crate::sleep::after_episode_pending();
     let decision = {
         let mut pb = state.playback.borrow_mut();
         let Some(pb) = pb.as_mut() else { return };
@@ -579,7 +583,9 @@ fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
                 {
                     pb.up_next_from = None;
                 }
-                if in_outro || (outro.is_none() && near_end) {
+                if sleep_after {
+                    if in_outro { Next::Sleep } else { Next::Hide }
+                } else if in_outro || (outro.is_none() && near_end) {
                     let from = *pb.up_next_from.get_or_insert(pos);
                     let left = if in_outro {
                         let by_timer = UP_NEXT_SECONDS - (pos - from);
@@ -587,8 +593,11 @@ fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
                     } else {
                         pb.duration - pos
                     };
-                    if left <= 0.0 {
+                    if left <= 0.0 && autoplay {
                         Next::Advance
+                    } else if !autoplay {
+                        // Ohne Autoplay: Karte zeigen, aber nicht weiterspringen.
+                        Next::Show(0, Box::new(next))
                     } else {
                         Next::Show(left.ceil() as i32, Box::new(next))
                     }
@@ -634,6 +643,12 @@ fn update_up_next(state: &Rc<AppState>, ui: &AppWindow, pos: f64) {
                 }
                 p.set_up_next(true);
             }
+        }
+        Next::Sleep => {
+            if p.get_up_next() {
+                p.set_up_next(false);
+            }
+            crate::sleep::episode_ended(ui);
         }
         Next::Advance => {
             p.set_up_next(false);
@@ -1137,7 +1152,9 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             if let Some(pb) = state.playback.borrow_mut().as_mut() {
                 pb.position = pb.duration.max(pb.position);
             }
-            if !advance(state, ui) {
+            // Ausschalt-Timer „nach dieser Folge“ oder Autoplay aus: hier Schluss.
+            let sleep = crate::sleep::episode_ended(ui);
+            if sleep || !crate::autoplay::enabled(ui) || !advance(state, ui) {
                 stop_session(state);
                 leave_player(state, ui);
             }

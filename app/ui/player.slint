@@ -1,6 +1,6 @@
 import { Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { PlayerState, TrackItem, ItemCard, SeasonTab, SyncPlayState, ChapterItem } from "state.slint";
+import { PlayerState, TrackItem, ItemCard, SeasonTab, SyncPlayState, ChapterItem, SleepState } from "state.slint";
 import { Icon, IconButton } from "components.slint";
 
 // Zeitleiste bzw. Lautstärkeregler. Zeigt beim Ziehen eine Vorschau und
@@ -695,6 +695,75 @@ export component PlayerPage inherits Rectangle {
 
                 Rectangle { horizontal-stretch: 1; }
 
+                // Nächste Folge automatisch: Schalter, gilt fürs ganze Konto
+                if PlayerState.has-episodes || PlayerState.has-next: Rectangle {
+                    y: (parent.height - 36px) / 2;
+                    height: 36px;
+                    width: auto-row.preferred-width + 24px;
+                    border-radius: 18px;
+                    background: auto-ta.has-hover ? Theme.hover : transparent;
+                    auto-row := HorizontalLayout {
+                        x: 12px;
+                        width: self.preferred-width;
+                        spacing: 8px;
+                        Text {
+                            text: "Autoplay";
+                            color: white;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 32px;
+                            height: 18px;
+                            border-radius: 9px;
+                            background: PlayerState.autoplay ? Theme.accent : #ffffff40;
+                            animate background { duration: 150ms; }
+                            Rectangle {
+                                x: PlayerState.autoplay ? parent.width - self.width - 2px : 2px;
+                                width: 14px;
+                                height: 14px;
+                                border-radius: 7px;
+                                background: white;
+                                animate x { duration: 150ms; easing: ease-in-out; }
+                            }
+                        }
+                    }
+                    auto-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { PlayerState.toggle-autoplay(); }
+                    }
+                }
+                // Ausschalt-Timer
+                sleep-btn := Rectangle {
+                    y: (parent.height - 36px) / 2;
+                    height: 36px;
+                    width: sleep-row.preferred-width + 20px;
+                    border-radius: 18px;
+                    background: root.open-menu == 7 ? #ffffff30 : (sleep-ta.has-hover ? Theme.hover : transparent);
+                    sleep-row := HorizontalLayout {
+                        x: 10px;
+                        width: self.preferred-width;
+                        spacing: 6px;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            source: Icons.bedtime;
+                            size: 22px;
+                            color: SleepState.choice != 0 ? Theme.accent : white;
+                        }
+                        if SleepState.short-label != "": Text {
+                            text: SleepState.short-label;
+                            color: Theme.accent;
+                            font-size: 14px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    sleep-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-menu = root.open-menu == 7 ? 0 : 7; }
+                    }
+                }
                 // Tempo: zeigt „1,5×“, sonst ein schlichtes „1×“
                 speed-btn := Rectangle {
                     y: (parent.height - 36px) / 2;
@@ -936,6 +1005,25 @@ export component PlayerPage inherits Rectangle {
         }
     }
 
+    if root.open-menu == 7: TrackMenu {
+        x: clamp(sleep-btn.absolute-position.x - root.absolute-position.x + sleep-btn.width / 2 - self.width / 2, 16px, parent.width - self.width - 16px);
+        y: sleep-btn.absolute-position.y - root.absolute-position.y - self.height - 12px;
+        width: 260px;
+        title: "AUSSCHALT-TIMER";
+        tracks: [
+            { id: 0, label: "Aus", selected: SleepState.choice == 0 },
+            { id: 15, label: "In 15 Minuten", selected: SleepState.choice == 15 },
+            { id: 30, label: "In 30 Minuten", selected: SleepState.choice == 30 },
+            { id: 60, label: "In 60 Minuten", selected: SleepState.choice == 60 },
+            { id: 120, label: "In 120 Minuten", selected: SleepState.choice == 120 },
+            { id: -1, label: PlayerState.has-episodes ? "Nach dieser Folge" : "Am Ende des Titels", selected: SleepState.choice == -1 },
+        ];
+        selected(id) => {
+            SleepState.choose(id);
+            root.open-menu = 0;
+        }
+    }
+
     if root.open-menu == 5: TrackMenu {
         // Direkt über dem Knopf, aber nicht über den Rand hinaus
         x: clamp(speed-btn.absolute-position.x - root.absolute-position.x + speed-btn.width / 2 - self.width / 2, 16px, parent.width - self.width - 16px);
@@ -1080,7 +1168,7 @@ export component PlayerPage inherits Rectangle {
                     source: PlayerState.up-next-image;
                     image-fit: cover;
                 }
-                Rectangle {
+                if PlayerState.autoplay: Rectangle {
                     background: #00000060;
                     Text {
                         text: PlayerState.up-next-seconds;
@@ -1094,7 +1182,9 @@ export component PlayerPage inherits Rectangle {
                 spacing: 4px;
                 alignment: center;
                 Text {
-                    text: (PlayerState.up-next-episode ? "Nächste Folge in " : "Als Nächstes in ") + PlayerState.up-next-seconds + " s";
+                    text: !PlayerState.autoplay
+                        ? (PlayerState.up-next-episode ? "Nächste Folge" : "Als Nächstes")
+                        : (PlayerState.up-next-episode ? "Nächste Folge in " : "Als Nächstes in ") + PlayerState.up-next-seconds + " s";
                     color: Theme.muted;
                     font-size: 12px;
                 }
@@ -1131,7 +1221,7 @@ export component PlayerPage inherits Rectangle {
                         border-radius: 15px;
                         background: cancel-ta.has-hover ? #ffffff30 : #ffffff18;
                         cancel-text := Text {
-                            text: "Abbrechen";
+                            text: PlayerState.autoplay ? "Abbrechen" : "Ausblenden";
                             color: white;
                             font-size: 13px;
                         }

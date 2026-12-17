@@ -3,6 +3,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use jf_api::models::{BaseItemDto, BaseItemKind};
 use slint::{ComponentHandle, ModelRc};
 
 use crate::state::{AppState, run_ui};
@@ -64,7 +65,7 @@ fn run(state: &Rc<AppState>, ui: &AppWindow) {
             s.set_loading(false);
             match result {
                 Ok(r) => {
-                    let items = r.items;
+                    let items = without_series_episodes(r.items, &term);
                     s.set_status(if items.is_empty() {
                         format!("Keine Filme oder Serien gefunden für „{term}“.").into()
                     } else {
@@ -80,6 +81,33 @@ fn run(state: &Rc<AppState>, ui: &AppWindow) {
             }
         });
     });
+}
+
+/// Sucht man eine Serie, sollen nicht alle ihre Folgen auftauchen: Folgen
+/// fallen weg, wenn ihre Serie schon im Ergebnis steht oder der Suchbegriff
+/// im Seriennamen vorkommt. Folgen, deren eigener Titel passt, bleiben.
+fn without_series_episodes(items: Vec<BaseItemDto>, term: &str) -> Vec<BaseItemDto> {
+    let term = term.to_lowercase();
+    let series: std::collections::HashSet<String> = items
+        .iter()
+        .filter(|i| i.kind == BaseItemKind::Series)
+        .map(|i| i.id.clone())
+        .collect();
+    items
+        .into_iter()
+        .filter(|i| {
+            if i.kind != BaseItemKind::Episode {
+                return true;
+            }
+            let in_results = i.series_id.as_ref().is_some_and(|s| series.contains(s));
+            let series_match = i
+                .series_name
+                .as_deref()
+                .is_some_and(|n| n.to_lowercase().contains(&term));
+            let own_match = i.name.to_lowercase().contains(&term);
+            own_match && !in_results && !series_match
+        })
+        .collect()
 }
 
 fn item_at(state: &AppState, index: i32) -> Option<jf_api::models::BaseItemDto> {
@@ -100,5 +128,43 @@ pub fn open_item(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
 pub fn play_item(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
     if let Some(item) = item_at(state, index) {
         crate::nav::play_item(state, ui, &item);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(kind: BaseItemKind, name: &str, series: Option<(&str, &str)>) -> BaseItemDto {
+        let mut v = serde_json::json!({ "Id": name, "Name": name, "Type": kind });
+        if let Some((id, sname)) = series {
+            v["SeriesId"] = id.into();
+            v["SeriesName"] = sname.into();
+        }
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn series_search_hides_its_episodes() {
+        let items = vec![
+            item(BaseItemKind::Series, "The Boys", None),
+            item(
+                BaseItemKind::Episode,
+                "The Boys Pilot",
+                Some(("The Boys", "The Boys")),
+            ),
+            item(BaseItemKind::Episode, "Herogasm", Some(("x", "The Boys"))),
+            item(
+                BaseItemKind::Episode,
+                "Boys Night",
+                Some(("y", "Andere Serie")),
+            ),
+            item(BaseItemKind::Movie, "The Boys Film", None),
+        ];
+        let names: Vec<String> = without_series_episodes(items, "boys")
+            .into_iter()
+            .map(|i| i.name)
+            .collect();
+        assert_eq!(names, ["The Boys", "Boys Night", "The Boys Film"]);
     }
 }

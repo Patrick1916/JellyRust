@@ -240,10 +240,14 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, id: &str) {
 /// ohne sie vorher zu leeren.
 pub fn refresh(state: &Rc<AppState>, ui: &AppWindow) {
     let id = state.detail.borrow().item.as_ref().map(|i| i.id.clone());
+    // Zurück von einer anderen Detailseite: die gemeinte Seite neu zeigen.
+    if let Some(crate::state::Route::Detail { id: wanted }) = state.current_route()
+        && id.as_deref() != Some(wanted.as_str())
+    {
+        show(state, ui, &wanted);
+        return;
+    }
     let Some(id) = id else {
-        if let Some(crate::state::Route::Detail { id }) = state.current_route() {
-            show(state, ui, &id);
-        }
         return;
     };
     let generation = state.next_generation();
@@ -672,6 +676,19 @@ pub fn play_episode(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
         .cloned();
     if let Some(episode) = episode {
         crate::playback::play(state, ui, episode, None, false);
+    }
+}
+
+/// Klick auf eine Folgenzeile: Seite der Folge öffnen.
+pub fn open_episode(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    let episode = state
+        .detail
+        .borrow()
+        .episodes
+        .get(index.max(0) as usize)
+        .cloned();
+    if let Some(episode) = episode {
+        crate::nav::open_item(state, ui, &episode);
     }
 }
 
