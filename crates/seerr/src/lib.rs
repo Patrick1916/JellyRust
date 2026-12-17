@@ -240,6 +240,19 @@ pub struct QuickConnect {
     pub secret: String,
 }
 
+/// Bewertungen aus Seerr (Rotten Tomatoes, IMDb).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Ratings {
+    /// Tomatometer in Prozent.
+    pub rt_critics: Option<i32>,
+    /// Publikumswertung in Prozent.
+    pub rt_audience: Option<i32>,
+    pub rt_url: Option<String>,
+    /// IMDb-Bewertung (0–10).
+    pub imdb: Option<f64>,
+    pub imdb_url: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct Client {
     base: Url,
@@ -482,6 +495,58 @@ impl Client {
             .await?;
         let raw: RawCredits = Self::check(resp).await?.json().await?;
         Ok(merge_credits(raw))
+    }
+
+    /// Bewertungen von Rotten Tomatoes und (bei Filmen) IMDb.
+    pub async fn ratings(&self, media_type: MediaType, tmdb_id: i64) -> Result<Ratings> {
+        #[derive(Deserialize, Default)]
+        #[serde(rename_all = "camelCase", default)]
+        struct Rt {
+            url: Option<String>,
+            critics_score: Option<f64>,
+            audience_score: Option<f64>,
+        }
+        #[derive(Deserialize, Default)]
+        #[serde(rename_all = "camelCase", default)]
+        struct Imdb {
+            url: Option<String>,
+            critics_score: Option<f64>,
+        }
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Combined {
+            rt: Option<Rt>,
+            imdb: Option<Imdb>,
+        }
+        let combined = match media_type {
+            MediaType::Movie => {
+                let resp = self
+                    .request(Method::GET, &format!("movie/{tmdb_id}/ratingscombined"))
+                    .send()
+                    .await?;
+                Self::check(resp).await?.json::<Combined>().await?
+            }
+            MediaType::Tv => {
+                let resp = self
+                    .request(Method::GET, &format!("tv/{tmdb_id}/ratings"))
+                    .send()
+                    .await?;
+                Combined {
+                    rt: Some(Self::check(resp).await?.json::<Rt>().await?),
+                    imdb: None,
+                }
+            }
+        };
+        let rt = combined.rt.unwrap_or_default();
+        let imdb = combined.imdb.unwrap_or_default();
+        let percent = |v: Option<f64>| v.filter(|v| *v > 0.0).map(|v| v.round() as i32);
+        Ok(Ratings {
+            rt_critics: percent(rt.critics_score),
+            rt_audience: percent(rt.audience_score),
+            rt_url: rt.url.filter(|u| !u.is_empty()),
+            imdb: imdb.critics_score.filter(|v| *v > 0.0),
+            imdb_url: imdb.url.filter(|u| !u.is_empty()),
+        })
     }
 
     /// Fragt einen Film bzw. alle (fehlenden) Staffeln einer Serie an.

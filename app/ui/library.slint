@@ -86,6 +86,20 @@ export component LibraryPage inherits Rectangle {
             }
         }
 
+        // Beschreibung einer Sammlung bzw. eines Ordners
+        if LibraryState.overview != "": HorizontalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 16px;
+            Text {
+                text: LibraryState.overview;
+                color: #ffffffc0;
+                wrap: word-wrap;
+                max-width: 1000px;
+                horizontal-alignment: left;
+            }
+        }
+
         // Filter: Genre, Jahrzehnt, Bewertung, nur ungesehene
         if LibraryState.show-filters: VerticalLayout {
           padding-left: 40px;
@@ -114,6 +128,12 @@ export component LibraryPage inherits Rectangle {
                 current-index <=> LibraryState.decade-index;
                 selected => { LibraryState.sort-changed(); }
             }
+            if LibraryState.studio-options.length > 1 && LibraryState.kind != "studio": ComboBox {
+                width: 180px;
+                model: LibraryState.studio-options;
+                current-index <=> LibraryState.studio-index;
+                selected => { LibraryState.sort-changed(); }
+            }
             ComboBox {
                 width: 170px;
                 model: ["Alle Bewertungen", "ab 5 Sternen", "ab 6 Sternen", "ab 7 Sternen", "ab 8 Sternen"];
@@ -133,7 +153,7 @@ export component LibraryPage inherits Rectangle {
                     toggled => { LibraryState.sort-changed(); }
                 }
             }
-            if LibraryState.genre-index > 0 || LibraryState.decade-index > 0 || LibraryState.rating-index > 0 || LibraryState.unplayed-only: PillButton {
+            if LibraryState.genre-index > 0 || LibraryState.decade-index > 0 || LibraryState.studio-index > 0 || LibraryState.rating-index > 0 || LibraryState.unplayed-only: PillButton {
                 y: (parent.height - self.height) / 2;
                 text: "Filter zurücksetzen";
                 icon: Icons.close;

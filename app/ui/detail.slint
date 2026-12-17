@@ -178,6 +178,17 @@ export component DetailPage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: start;
+                            // Folge: Serienname führt zur Serie
+                            if DetailState.series-name != "": Text {
+                                text: DetailState.series-name;
+                                color: series-ta.has-hover ? Theme.accent-hover : white;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                series-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { DetailState.open-series(); }
+                                }
+                            }
                             if DetailState.meta != "": Text {
                                 text: DetailState.meta;
                                 color: #ffffffd0;
@@ -217,6 +228,74 @@ export component DetailPage inherits Rectangle {
                         if DetailState.genres != "": Text {
                             text: DetailState.genres;
                             color: Theme.muted;
+                        }
+
+                        // Bewertungen und Links zu Filmdatenbanken
+                        if DetailState.ratings.length > 0: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for chip in DetailState.ratings: Rectangle {
+                                height: 28px;
+                                border-radius: 6px;
+                                background: chip-ta.has-hover && chip.url != "" ? #ffffff26 : #ffffff14;
+                                HorizontalLayout {
+                                    padding-right: chip.value != "" || chip.note != "" ? 10px : 0px;
+                                    spacing: 8px;
+                                    Rectangle {
+                                        border-radius: 6px;
+                                        background: chip.background;
+                                        HorizontalLayout {
+                                            padding-left: 7px;
+                                            padding-right: 7px;
+                                            Text {
+                                                text: chip.label;
+                                                color: chip.foreground;
+                                                font-size: 12px;
+                                                font-weight: 800;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    if chip.value != "": Text {
+                                        text: chip.value;
+                                        color: white;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    if chip.note != "": Text {
+                                        text: chip.note;
+                                        color: Theme.muted;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                chip-ta := TouchArea {
+                                    mouse-cursor: chip.url != "" ? MouseCursor.pointer : MouseCursor.default;
+                                    clicked => {
+                                        if chip.url != "" {
+                                            DetailState.open-link(chip.url);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Studios: Klick zeigt alle Titel des Studios
+                        if DetailState.studios.length > 0: HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            Text {
+                                text: DetailState.studios.length == 1 ? "Studio:" : "Studios:";
+                                color: Theme.muted;
+                            }
+                            for studio[i] in DetailState.studios: Text {
+                                text: studio + (i < DetailState.studios.length - 1 ? "," : "");
+                                color: studio-ta.has-hover ? Theme.accent-hover : #ffffffd0;
+                                studio-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { DetailState.open-studio(i); }
+                                }
+                            }
                         }
 
                         if DetailState.tagline != "": Text {
@@ -312,9 +391,19 @@ export component DetailPage inherits Rectangle {
                 padding-right: 40px;
                 padding-top: 26px;
                 PeopleRow {
-                    title: "Besetzung & Team";
+                    title: "Besetzung";
                     people: DetailState.people;
                     clicked(i) => { DetailState.open-person(i); }
+                }
+            }
+            if DetailState.crew.length > 0: HorizontalLayout {
+                padding-left: 40px;
+                padding-right: 40px;
+                padding-top: 26px;
+                PeopleRow {
+                    title: "Team";
+                    people: DetailState.crew;
+                    clicked(i) => { DetailState.open-crew(i); }
                 }
             }
 

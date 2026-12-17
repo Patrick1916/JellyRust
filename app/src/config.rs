@@ -78,6 +78,11 @@ pub struct Config {
     pub discord_presence: Option<bool>,
     /// Automatisch nach Updates suchen (Standard: ja).
     pub update_check: Option<bool>,
+    /// Lautstärke angleichen (Standard: aus).
+    pub normalize_audio: Option<bool>,
+    /// Alle Vorschaubilder der Bibliotheken vorab auf die Platte laden
+    /// (Standard: aus).
+    pub cache_all_images: Option<bool>,
     /// Alle Server, bei denen man angemeldet ist (einschließlich des aktiven).
     pub servers: Vec<SavedServer>,
 }

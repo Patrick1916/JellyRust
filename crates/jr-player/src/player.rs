@@ -254,6 +254,19 @@ impl Player {
         Ok(())
     }
 
+    /// Gleicht laute und leise Stellen an (dynamische Normalisierung über
+    /// den ffmpeg-Filter `dynaudnorm`), z. B. gegen laute Effekte und leise
+    /// Dialoge.
+    pub fn set_normalize(&self, enabled: bool) -> Result<()> {
+        let filter = if enabled {
+            "lavfi=[dynaudnorm=f=250:g=31:p=0.9:m=10]"
+        } else {
+            ""
+        };
+        self.mpv.set_property("af", filter)?;
+        Ok(())
+    }
+
     pub fn toggle_mute(&self) -> Result<()> {
         self.mpv.command("cycle", &["mute"])?;
         Ok(())

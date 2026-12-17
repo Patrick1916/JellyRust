@@ -140,6 +140,31 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Section {
+                    title: "Wiedergabe";
+                    description: "Gleicht laute und leise Stellen an, damit Dialoge verständlich bleiben und Explosionen nicht dröhnen.";
+                    Switch {
+                        text: "Lautstärke angleichen";
+                        checked <=> SettingsState.normalize-audio;
+                        toggled => { SettingsState.normalize-toggled(); }
+                    }
+                }
+
+                Section {
+                    title: "Vorschaubilder";
+                    description: "Lädt die Bilder aller Bibliotheken im Hintergrund auf diesen Rechner, damit beim Blättern nichts nachlädt. Braucht etwas Speicherplatz.";
+                    Switch {
+                        text: "Alle Vorschaubilder vorab speichern";
+                        checked <=> SettingsState.cache-images;
+                        toggled => { SettingsState.cache-images-toggled(); }
+                    }
+                    if SettingsState.cache-status != "": Text {
+                        text: SettingsState.cache-status;
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                }
+
+                Section {
                     title: "Discord";
                     description: "Zeigt in Discord, was du gerade schaust (Titel und Folge). Discord muss auf diesem Rechner laufen.";
                     Switch {

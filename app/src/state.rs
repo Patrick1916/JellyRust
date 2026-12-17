@@ -38,9 +38,21 @@ pub enum LibKind {
     Favorites,
     /// Eine eigene Liste (Jellyfin-Wiedergabeliste).
     Playlist,
+    /// Alle Filme und Serien eines Studios.
+    Studio,
 }
 
 impl LibView {
+    pub fn studio(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: name.into(),
+            collection_type: None,
+            folder: false,
+            kind: LibKind::Studio,
+        }
+    }
+
     pub fn favorites() -> Self {
         Self {
             id: "favorites".into(),
@@ -84,6 +96,9 @@ pub struct HomeData {
     /// Wechselnde Titel im großen Titelbild (zufällig aus allen Bibliotheken).
     pub heroes: Vec<BaseItemDto>,
     pub hero_index: usize,
+    /// Wann die Zufallstitel geladen wurden; bis dahin bleiben sie beim
+    /// Zurückkehren zur Startseite stehen.
+    pub heroes_loaded: Option<std::time::Instant>,
 }
 
 #[derive(Default)]
@@ -117,6 +132,8 @@ pub struct DetailData {
     pub episodes_generation: u64,
     /// Besetzung und Team, passend zu `people_model`.
     pub people: Vec<jf_api::models::BaseItemPerson>,
+    /// Team (Regie, Drehbuch …), passend zu `crew_model`.
+    pub crew: Vec<jf_api::models::BaseItemPerson>,
     /// Ähnliche Titel, passend zu `similar_model`.
     pub similar: Vec<BaseItemDto>,
 }
@@ -143,6 +160,8 @@ pub struct FilterData {
     pub decades: Vec<i32>,
     /// Jahre, die es in der Bibliothek gibt.
     pub years: Vec<i32>,
+    /// Studios (Kennung, Name).
+    pub studios: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -224,6 +243,7 @@ pub struct AppState {
     pub search_model: Rc<VecModel<ItemCard>>,
     pub search_people_model: Rc<VecModel<crate::PersonCard>>,
     pub people_model: Rc<VecModel<crate::PersonCard>>,
+    pub crew_model: Rc<VecModel<crate::PersonCard>>,
     pub person: RefCell<PersonData>,
     pub history: RefCell<crate::history::HistoryData>,
     pub person_model: Rc<VecModel<ItemCard>>,
@@ -342,6 +362,7 @@ impl AppState {
             search_model: Rc::new(VecModel::default()),
             search_people_model: Rc::new(VecModel::default()),
             people_model: Rc::new(VecModel::default()),
+            crew_model: Rc::new(VecModel::default()),
             person: Default::default(),
             history: Default::default(),
             person_model: Rc::new(VecModel::default()),

@@ -8,6 +8,39 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.10.0] – 2026-12-17
+
+### Neu
+- Bewertungen: Die Detailseite zeigt IMDb, Rotten Tomatoes (Kritiker und
+  Publikum), TMDB und TVDB mit ihren Farben. Ein Klick öffnet die Seite des
+  Titels beim jeweiligen Anbieter. Mit Seerr kommen die aktuellen Werte von
+  IMDb und Rotten Tomatoes dazu.
+- Studios: Die Detailseite nennt die Studios, ein Klick zeigt alle Titel des
+  Studios. In Filme und Serien gibt es einen Filter „Studio“.
+- Besetzung und Team stehen getrennt in zwei Reihen.
+- Besetzung je Staffel: Hat eine Staffel eine eigene Besetzung (z. B. bei
+  Altered Carbon), zeigt die Serienseite beim Wechsel der Staffel genau
+  diese.
+- Folgenseite: Der Serienname ist anklickbar und öffnet die ganze Serie.
+- Sammlungen und Ordner zeigen ihre Beschreibung, wenn eine hinterlegt ist.
+- Favoriten lassen sich nach Bibliothek sortieren (jetzt Standard).
+- Einstellungen → Wiedergabe: „Lautstärke angleichen“ gleicht laute und
+  leise Stellen aus (z. B. leise Dialoge, laute Explosionen).
+- Einstellungen → Vorschaubilder: „Alle Vorschaubilder vorab speichern“
+  lädt alle Cover und Vorschaubilder der Bibliothek im Hintergrund auf die
+  Platte, damit beim Blättern nichts mehr nachlädt. Standardmäßig aus.
+- Arch, CachyOS und Manjaro: Neues pacman-Paket
+  `jellyrust-…-linux-x86_64.pkg.tar.zst` unter Releases. Installieren mit
+  `sudo pacman -U <Datei>`; es zieht mpv und die übrigen Bibliotheken selbst
+  nach und legt Startmenü-Eintrag und Symbol an. (Das `.tar.gz` ist nur ein
+  Archiv zum Entpacken und kein pacman-Paket.)
+
+### Verbessert
+- Startseite: Das große Titelbild oben ist größer und bleibt beim Wechsel
+  zwischen den Seiten stehen, statt jedes Mal neu zu laden.
+- Schnelles Durchschalten der Staffeln springt nicht mehr nach oben, und
+  „Ähnliche Titel“ blitzt nicht mehr kurz oben auf.
+
 ## [0.9.0] – 2026-12-17
 
 ### Neu
@@ -258,6 +291,12 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.10.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.10.0
+[0.9.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.9.0
+[0.8.1]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.8.1
+[0.8.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.8.0
+[0.7.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.7.0
+[0.6.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.3.0

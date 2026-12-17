@@ -124,6 +124,9 @@ fn enter_main(state: &Rc<AppState>, ui: &AppWindow, client: Client) {
     crate::seerr_ui::restore(state, ui);
     crate::syncplay::start(state);
     nav::load_libraries(state, ui);
+    if state.config.borrow().cache_all_images.unwrap_or(false) {
+        crate::prefetch::set_enabled(state, ui, true);
+    }
 }
 
 /// Nach einer frischen Anmeldung: Profilbild laden.
@@ -334,6 +337,7 @@ fn leave_session(state: &Rc<AppState>, ui: &AppWindow) {
     crate::syncplay::close_dialog(ui);
     crate::trailer::stop(state, ui);
     state.trailer_seen.borrow_mut().clear();
+    crate::prefetch::stop();
     *state.client.borrow_mut() = None;
     nav::clear(state, ui);
 }

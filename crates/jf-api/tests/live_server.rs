@@ -152,20 +152,45 @@ async fn live_login_and_browse() {
             .unwrap()
             .contains(&first_id)
     );
-    client
-        .rename_playlist(&list, "JellyRust-Test 2")
-        .await
-        .unwrap();
-    let lists = client.playlists().await.unwrap();
-    assert!(
-        lists
-            .items
-            .iter()
-            .any(|l| l.id == list && l.name == "JellyRust-Test 2")
-    );
-    client.delete_item(&list).await.unwrap();
-    let lists = client.playlists().await.unwrap();
-    assert!(!lists.items.iter().any(|l| l.id == list));
+    // Jellyfin 12 übernimmt Umbenennen und Löschen verzögert und verliert sie
+    // gelegentlich (Datenbankfehler im Server). Dann noch einmal senden.
+    let mut renamed = false;
+    'rename: for _ in 0..3 {
+        client
+            .rename_playlist(&list, "JellyRust-Test 2")
+            .await
+            .unwrap();
+        for _ in 0..12 {
+            let lists = client.playlists().await.unwrap();
+            if lists
+                .items
+                .iter()
+                .any(|l| l.id == list && l.name == "JellyRust-Test 2")
+            {
+                renamed = true;
+                break 'rename;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+    }
+    assert!(renamed, "Liste wurde nicht umbenannt");
+    let mut gone = false;
+    'delete: for attempt in 0..3 {
+        let deleted = client.delete_item(&list).await;
+        // Ein später Erfolg des ersten Versuchs lässt die Wiederholung scheitern.
+        if attempt == 0 {
+            deleted.unwrap();
+        }
+        for _ in 0..12 {
+            let lists = client.playlists().await.unwrap();
+            if !lists.items.iter().any(|l| l.id == list) {
+                gone = true;
+                break 'delete;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+    }
+    assert!(gone, "Liste wurde nicht gelöscht");
 
     // Verlauf: gerade als gesehen markierter Titel steht vorn, mit Datum
     let watched = any_movie.items[0].id.clone();
