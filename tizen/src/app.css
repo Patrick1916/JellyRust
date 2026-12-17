@@ -102,9 +102,10 @@ h1, h2, p { margin: 0; }
   flex: 1 1 auto;
   min-width: 0;
   padding: 10px 12px;
-  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 72px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 72px), transparent 100%);
 }
+.tabs.more-right { -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 72px), transparent 100%); }
+.tabs.more-left { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 72px, #000 100%); }
+.tabs.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 72px, #000 calc(100% - 72px), transparent 100%); }
 .tab { flex: none; }
 .tab {
   display: flex;
