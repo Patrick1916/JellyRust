@@ -94,7 +94,14 @@ export class FocusManager {
   first(): HTMLElement | null {
     const pref = this.root.querySelector<HTMLElement>('.focusable[data-autofocus]');
     if (pref && visible(pref)) return pref;
-    return this.focusables()[0] || null;
+    const all = this.focusables();
+    // Hauptbereich zuerst; sonst der aktive Reiter statt immer „Start“
+    return (
+      all.find((e) => !e.closest('.topbar')) ||
+      all.find((e) => e.classList.contains('tab') && e.classList.contains('active')) ||
+      all[0] ||
+      null
+    );
   }
 
   focusables(): HTMLElement[] {

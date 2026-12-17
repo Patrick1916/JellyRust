@@ -8,14 +8,14 @@
 import type { Item, MediaSegment, MediaSource, MediaStream, PlaybackReport } from '../api.ts';
 import { app, type Screen } from '../app.ts';
 import { button, clear, h, icon } from '../dom.ts';
-import { clock, endsAt, episodeCode, joinMeta, secondsToTicks, ticksToSeconds, timeOfDay } from '../format.ts';
+import { clock, endsAt, episodeCode, joinMeta, runtime, secondsToTicks, ticksToSeconds, timeOfDay } from '../format.ts';
 import type { Action } from '../keys.ts';
 import { isTizen } from '../platform.ts';
 import { createBackend, type Backend } from '../player/backend.ts';
 import { deviceProfile } from '../player/profile.ts';
 import { activeCues, toCues, type Cue } from '../player/subtitles.ts';
 import { pickTrickplay, trickplayFrame, type TrickplayChoice } from '../player/trickplay.ts';
-import { cardImage } from '../ui/cards.ts';
+import { card, cardImage } from '../ui/cards.ts';
 import { menu } from '../ui/dialog.ts';
 
 export interface PlayOptions {
@@ -61,6 +61,11 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   playBtn.dataset.autofocus = 'true';
   const nextBtn = button('Nächste Folge', () => playNext(), { icon: 'skip-next', cls: 'hidden' });
   const autoplayBtn = button('', toggleAutoplay, { icon: 'playlist' });
+  const episodesBtn = button('Folgen', () => openEpisodes(), { icon: 'tv', cls: 'hidden' });
+  // Folgenauswahl unten in der Leiste: alle Folgen der Serie, aktuelle vorgewählt
+  const epTitle = h('div', { class: 'osd-episodes-title' });
+  const epRow = h('div', { class: 'row-cards hscroll', 'data-nav': 'row', 'data-pad': '96' });
+  const epStrip = h('div', { class: 'osd-episodes hidden' }, epTitle, epRow);
   const buttons = h(
     'div',
     { class: 'osd-buttons', 'data-nav': 'row' },
@@ -68,6 +73,7 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
     playBtn,
     button('', () => seekBy(30, true), { icon: 'forward', cls: 'round' }),
     nextBtn,
+    episodesBtn,
     button('Ton', chooseAudio, { icon: 'audio' }),
     button('Untertitel', chooseSubtitles, { icon: 'subtitles' }),
     autoplayBtn,
@@ -76,7 +82,7 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
     'div',
     { class: 'osd hidden' },
     h('div', { class: 'osd-top' }, h('div', null, titleEl, subtitleEl), clockEl),
-    h('div', { class: 'osd-bottom' }, bar, h('div', { class: 'osd-times' }, posEl, remainEl), buttons),
+    h('div', { class: 'osd-bottom' }, bar, h('div', { class: 'osd-times' }, posEl, remainEl), buttons, epStrip),
   );
   const skipBtn = button('', skipSegment, { icon: 'skip-next', cls: 'skip-btn hidden', primary: true });
   const nextImg = h('div', { class: 'nextup-img' });
@@ -202,6 +208,9 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
     prev = null;
     clear(chapterMarks);
     nextBtn.classList.add('hidden');
+    episodesBtn.classList.add('hidden');
+    closeEpisodes();
+    clear(epRow);
     app.api
       .mediaSegments(it.Id)
       .then((r) => {
@@ -232,9 +241,60 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
           next = r.Items[i + 1] || null;
           prev = i > 0 ? r.Items[i - 1] : null;
           nextBtn.classList.toggle('hidden', !next);
+          buildEpisodes(r.Items, it);
         })
         .catch(() => undefined);
     }
+  }
+
+  // ---- Folgenauswahl ----
+
+  function buildEpisodes(eps: Item[], current: Item): void {
+    clear(epRow);
+    if (eps.length < 2) return;
+    let currentCard: HTMLElement | null = null;
+    for (const ep of eps) {
+      const c = card(ep, 'thumb', (picked) => {
+        if (picked.Id === item.Id) {
+          closeEpisodes();
+          app.focus.focus(playBtn, false);
+          return;
+        }
+        report('stopped');
+        start(picked, { startSeconds: ticksToSeconds(picked.UserData?.PlaybackPositionTicks) }).catch(() => undefined);
+      });
+      c.querySelector('.card-title')!.textContent = joinMeta([episodeCode(ep.ParentIndexNumber, ep.IndexNumber), ep.Name]);
+      const sub = c.querySelector('.card-sub');
+      if (sub) sub.textContent = ep.Id === current.Id ? 'Läuft gerade' : runtime(ep.RunTimeTicks);
+      if (ep.Id === current.Id) {
+        c.classList.add('current');
+        currentCard = c;
+      }
+      epRow.appendChild(c);
+    }
+    (epRow as HTMLElement & { _jrLast?: HTMLElement })._jrLast = currentCard || undefined;
+    epTitle.textContent = 'Folgen  ·  ' + (current.SeriesName || '');
+    episodesBtn.classList.remove('hidden');
+  }
+
+  function episodesOpen(): boolean {
+    return !epStrip.classList.contains('hidden');
+  }
+
+  function openEpisodes(): void {
+    if (!epRow.firstChild) return;
+    epStrip.classList.remove('hidden');
+    osd.classList.add('episodes-open');
+    const cur = epRow.querySelector<HTMLElement>('.card.current') || epRow.querySelector<HTMLElement>('.card');
+    if (cur) {
+      epRow.scrollLeft = Math.max(0, cur.offsetLeft - 96);
+      app.focus.focus(cur, false);
+    }
+  }
+
+  function closeEpisodes(): void {
+    epStrip.classList.add('hidden');
+    osd.classList.remove('episodes-open');
   }
 
   function updateTitles(): void {
@@ -476,7 +536,7 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   function armOsdTimer(): void {
     clearTimeout(osdTimer);
     osdTimer = window.setTimeout(() => {
-      if (backend.paused || app.topLayer() || pendingSeek !== null) {
+      if (backend.paused || app.topLayer() || pendingSeek !== null || episodesOpen()) {
         armOsdTimer();
         return;
       }
@@ -485,6 +545,7 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   }
 
   function hideOsd(): void {
+    closeEpisodes();
     osd.classList.add('hidden');
     el.classList.remove('osd-on');
     thumb.classList.add('hidden');
@@ -493,8 +554,9 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   }
 
   /** Ohne Leiste liegt der Fokus auf „Intro überspringen“ bzw. „Nächste Folge“. */
-  function focusOverlay(): void {
+  function focusOverlay(evenWithOsd = false): void {
     if (app.topLayer() || app.top() !== screen) return;
+    if (osdVisible() && !evenWithOsd) return;
     if (!nextUp.classList.contains('hidden')) app.focus.focus(nextPlay, false);
     else if (!skipBtn.classList.contains('hidden')) app.focus.focus(skipBtn, false);
     else app.focus.clear();
@@ -503,11 +565,18 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   // ---- Segmente (Intro usw.) und nächste Folge ----
 
   let activeSegment: MediaSegment | null = null;
+  let lastSkip: { seg: MediaSegment | null; at: number } = { seg: null, at: 0 };
 
   function checkSegments(t: number): void {
-    const seg = segments.find((s) => SKIP_LABELS[s.Type] && t >= ticksToSeconds(s.StartTicks) && t < ticksToSeconds(s.EndTicks) - 1);
+    // Direkt nach dem Überspringen hinkt die Zeit dem Sprung kurz hinterher:
+    // den Knopf dann nicht gleich wieder zeigen.
+    const justSkipped = (s: MediaSegment) => s === lastSkip.seg && Date.now() - lastSkip.at < 5000;
+    const seg = segments.find(
+      (s) => SKIP_LABELS[s.Type] && !justSkipped(s) && t >= ticksToSeconds(s.StartTicks) && t < ticksToSeconds(s.EndTicks) - 1,
+    );
     if (seg && app.prefs.autoSkipIntro && seg.Type === 'Intro' && !skippedSegments.has(seg)) {
       skippedSegments.add(seg);
+      lastSkip = { seg, at: Date.now() };
       backend.seek(ticksToSeconds(seg.EndTicks));
       app.toast('Intro übersprungen');
       return;
@@ -518,7 +587,8 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
         skipBtn.querySelector('.label')?.remove();
         skipBtn.appendChild(h('span', { class: 'label' }, SKIP_LABELS[seg.Type]));
         skipBtn.classList.remove('hidden', 'icon-only');
-        if (!osdVisible()) focusOverlay();
+        // Ohne Leiste oder solange niemand etwas anderes gewählt hat: Fokus auf den Knopf
+        if (!osdVisible() || app.focus.current === playBtn || !app.focus.current) focusOverlay(true);
       } else {
         skipBtn.classList.add('hidden');
         if (!osdVisible()) focusOverlay();
@@ -538,9 +608,11 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
     if (!activeSegment) return;
     backend.seek(ticksToSeconds(activeSegment.EndTicks));
     skippedSegments.add(activeSegment);
+    lastSkip = { seg: activeSegment, at: Date.now() };
     skipBtn.classList.add('hidden');
     activeSegment = null;
-    focusOverlay();
+    if (osdVisible()) app.focus.focus(playBtn, false);
+    else focusOverlay();
     report('progress', 'TimeUpdate');
   }
 
@@ -686,6 +758,11 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
           else focusOverlay();
           return true;
         }
+        if (visible && episodesOpen()) {
+          closeEpisodes();
+          app.focus.focus(episodesBtn, false);
+          return true;
+        }
         if (visible) {
           hideOsd();
           return true;
@@ -730,9 +807,10 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
         return true;
       }
       if (a === 'enter') {
-        const cur = app.focus.current;
-        if (cur === skipBtn || cur === nextPlay) return false; // klickt den Knopf
-        togglePause();
+        // Eingeblendete Angebote haben Vorrang, egal wo der Fokus gerade ist
+        if (!nextUp.classList.contains('hidden')) playNext();
+        else if (!skipBtn.classList.contains('hidden')) skipSegment();
+        else togglePause();
         return true;
       }
       if (a === 'up' || a === 'down') {
@@ -753,7 +831,25 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
         } else togglePause();
         return true;
       }
-      if (a === 'up') return true;
+      if (a === 'up') {
+        // Von der Zeitleiste nach oben zu „Intro überspringen“ bzw. „Nächste Folge“
+        if (!nextUp.classList.contains('hidden')) app.focus.focus(nextPlay);
+        else if (!skipBtn.classList.contains('hidden')) app.focus.focus(skipBtn);
+        return true;
+      }
+    }
+    if (a === 'down' && (app.focus.current === skipBtn || app.focus.current === nextPlay) && visible) {
+      app.focus.focus(bar);
+      return true;
+    }
+    if (a === 'down' && buttons.contains(app.focus.current) && epRow.firstChild) {
+      openEpisodes();
+      return true;
+    }
+    if (a === 'up' && episodesOpen() && epStrip.contains(app.focus.current)) {
+      closeEpisodes();
+      app.focus.focus(episodesBtn, false);
+      return true;
     }
     if (a === 'up' && buttons.contains(app.focus.current)) {
       app.focus.focus(bar);

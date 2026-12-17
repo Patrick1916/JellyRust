@@ -72,6 +72,7 @@ export function libraryScreen(opts: LibraryOptions): Screen {
   let loading = false;
   let generation = 0;
   let started = false;
+  let everLoaded = false;
 
   function query(start: number) {
     const q: Record<string, string | number | boolean | undefined> = {
@@ -130,11 +131,13 @@ export function libraryScreen(opts: LibraryOptions): Screen {
       grid.appendChild(h('div', { class: 'loading' }, h('div', { class: 'spinner' })));
     } else if (loadedCount >= total) return;
     const gen = generation;
+    const initial = reset && !everLoaded;
     loading = true;
     try {
       const r = await app.api.items(query(loadedCount));
       if (gen !== generation) return;
       if (reset) clear(grid);
+      everLoaded = true;
       total = r.TotalRecordCount;
       loadedCount += r.Items.length;
       countEl.textContent = total === 1 ? '1 Titel' : `${total} Titel`;
@@ -142,7 +145,8 @@ export function libraryScreen(opts: LibraryOptions): Screen {
       if (!total) grid.appendChild(h('div', { class: 'empty' }, 'Hier gibt es nichts mit dieser Auswahl.'));
       if (reset && app.top() === screen && !app.topLayer()) {
         const first = grid.querySelector<HTMLElement>('.focusable');
-        if (first && !(app.focus.current && el.contains(app.focus.current) && toolbar.contains(app.focus.current))) {
+        // Beim Öffnen auf die erste Karte; nach Sortieren/Filtern bleibt der Fokus am Knopf
+        if (first && (initial || !(app.focus.current && toolbar.contains(app.focus.current)))) {
           app.focus.focus(first, false);
         }
       }

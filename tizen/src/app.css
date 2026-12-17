@@ -93,9 +93,20 @@ h1, h2, p { margin: 0; }
   z-index: 5;
   background: linear-gradient(to bottom, rgba(11, 12, 16, 0.92), rgba(11, 12, 16, 0));
 }
-.brand { display: flex; align-items: center; font-size: 30px; font-weight: 700; margin-right: 48px; }
+.brand { display: flex; flex: none; align-items: center; font-size: 30px; font-weight: 700; margin-right: 24px; }
 .brand img { width: 48px; height: 48px; margin-right: 14px; border-radius: 12px; }
-.tabs { display: flex; flex: 1; overflow: hidden; }
+/* Viele Bibliotheken: die Reiter scrollen waagerecht mit dem Fokus und
+   laufen rechts weich aus, statt unter Uhr und Profilbild zu verschwinden. */
+.tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+}
+.tabs.more-right { -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 72px), transparent 100%); }
+.tabs.more-left { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 72px, #000 100%); }
+.tabs.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 72px, #000 calc(100% - 72px), transparent 100%); }
+.tab { flex: none; }
 .tab {
   display: flex;
   align-items: center;
@@ -114,7 +125,7 @@ h1, h2, p { margin: 0; }
 .tab.active::after { content: ""; }
 .tab.active { box-shadow: inset 0 -4px 0 var(--accent); border-radius: 30px 30px 6px 6px; }
 .tab.focused { background: #fff; color: #111; box-shadow: none; border-radius: 30px; transform: scale(1.05); }
-.topbar-user { display: flex; align-items: center; color: var(--muted); font-size: 28px; }
+.topbar-user { display: flex; flex: none; align-items: center; margin-left: 24px; color: var(--muted); font-size: 28px; }
 .topbar-user .clock { margin-right: 24px; font-variant-numeric: tabular-nums; }
 .avatar {
   width: 56px;
@@ -304,9 +315,16 @@ h1, h2, p { margin: 0; }
 .lib-toolbar { display: flex; padding: 12px 0; }
 .lib-toolbar .btn { height: 60px; font-size: 24px; padding: 0 26px; }
 .lib-toolbar .btn .icon { width: 30px; height: 30px; }
-.grid { padding: 20px var(--edge) 120px; display: flex; flex-wrap: wrap; }
-.grid > .card { margin: 0 32px 40px 0; }
-.grid > .card.poster:nth-child(7n) { margin-right: 0; }
+/* Festes Raster: 7 Poster je Reihe bei 1920 px, immer gleiche Abstände. */
+.grid {
+  padding: 20px var(--edge) 120px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 220px);
+  grid-column-gap: 31px;
+  grid-row-gap: 40px;
+}
+.grid > .card.thumb { grid-column: span 2; }
+.grid > .loading, .grid > .empty { grid-column: 1 / -1; }
 .page-title { font-size: 52px; font-weight: 800; padding: 20px var(--edge) 24px; }
 
 .settings-list { padding: 0 var(--edge) 80px; width: 1300px; }
@@ -555,6 +573,14 @@ body:not(.transparent) .player { background: #000; }
 .osd-buttons { display: flex; align-items: center; margin-top: 18px; }
 .osd-buttons .btn { background: rgba(255,255,255,.14); }
 .osd-buttons .btn.focused { background: #fff; }
+.osd-bottom { transition: height .2s ease; }
+.osd.episodes-open .osd-bottom { height: 760px; padding-top: 150px; background: linear-gradient(to top, rgba(0,0,0,.95) 55%, rgba(0,0,0,0)); }
+.osd-episodes { margin: 26px calc(-1 * var(--edge)) 0; }
+.osd-episodes-title { font-size: 28px; font-weight: 700; padding: 0 var(--edge); }
+.osd-episodes .row-cards { padding: 16px var(--edge) 10px; }
+.osd-episodes .card.current .card-sub { color: var(--accent-hover); font-weight: 600; }
+.osd-episodes .card.current .card-img { box-shadow: inset 0 0 0 3px var(--accent); }
+.osd-episodes .card.current.focused .card-img { box-shadow: 0 0 0 5px #fff, 0 18px 40px rgba(0,0,0,.6); }
 .skip-btn { position: absolute; right: var(--edge); bottom: 120px; z-index: 6; margin: 0; }
 .player.osd-on .skip-btn { bottom: 410px; }
 .nextup {

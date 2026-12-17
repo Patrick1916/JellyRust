@@ -8,6 +8,30 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.11.2] – 2026-12-17
+
+Korrekturen an der Fernseher-App nach dem ersten Test am echten Gerät.
+
+### Neu
+- Fernseher: Folgenauswahl unten im Player. In der eingeblendeten Leiste
+  „Folgen“ wählen oder einfach Pfeil runter drücken: Alle Folgen der Serie
+  erscheinen als Reihe, die laufende ist vorgewählt, OK spielt die gewählte.
+
+### Behoben
+- Fernseher: Bei vielen Bibliotheken verschwanden die Reiter oben hinter
+  Uhrzeit und Profilbild, und die Auswahl lief ins Leere. Die Reiter
+  scrollen jetzt mit der Auswahl mit.
+- Fernseher: Nach dem Wechsel des Reiters stand die Auswahl auf „Start“
+  statt im Inhalt bzw. auf dem gewählten Reiter.
+- Fernseher: „Intro überspringen“ ließ sich oft nicht auswählen, vor allem
+  solange die Leiste eingeblendet war. Der Knopf bekommt jetzt den Fokus,
+  OK überspringt immer, sobald er zu sehen ist, und Pfeil hoch von der
+  Zeitleiste erreicht ihn auch. Der Sprung selbst ist auf Samsung-Geräten
+  robuster, und der Knopf taucht direkt danach nicht wieder auf.
+- Fernseher: Im Filmraster fehlte bei manchen Postern der Abstand (z. B.
+  zwischen „Taken 2“ und „Taken 3“). Das Raster hat jetzt feste, gleiche
+  Abstände.
+
 ## [0.11.1] – 2026-12-17
 
 Gleicher Stand wie 0.11.0, jetzt mit der Fernseher-App im Release. (Die
@@ -347,6 +371,7 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.11.2]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.2
 [0.11.1]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.1
 [0.11.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.0
 [0.10.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.10.0
