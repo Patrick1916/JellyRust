@@ -16,6 +16,16 @@ pub fn install_desktop_entry() {
     if std::env::var_os("FLATPAK_ID").is_some() {
         return;
     }
+    // Aus einem Paket (pacman usw.) installiert: Starter und Symbol bringt
+    // das Paket mit. Einen früher vom Tarball angelegten Starter entfernen,
+    // sonst überdeckt er den des Pakets (mit altem Pfad).
+    if matches!(
+        crate::update::detect_install(),
+        crate::update::InstallKind::Managed
+    ) {
+        remove_user_entry();
+        return;
+    }
     if let Err(e) = write_entry() {
         tracing::debug!("Desktop-Eintrag nicht angelegt: {e}");
     }
@@ -23,6 +33,24 @@ pub fn install_desktop_entry() {
 
 #[cfg(not(target_os = "linux"))]
 pub fn install_desktop_entry() {}
+
+#[cfg(target_os = "linux")]
+fn remove_user_entry() {
+    use std::path::PathBuf;
+    let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    else {
+        return;
+    };
+    let entry = data.join(format!("applications/{APP_ID}.desktop"));
+    if entry.exists() && std::fs::remove_file(&entry).is_ok() {
+        tracing::info!("Alten Desktop-Eintrag entfernt: {}", entry.display());
+        if let Some(apps) = entry.parent() {
+            refresh_desktop_caches(apps);
+        }
+    }
+}
 
 #[cfg(target_os = "linux")]
 fn write_entry() -> std::io::Result<()> {
