@@ -8,6 +8,38 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.11.0] – 2026-12-17
+
+### Neu
+- Ausschalt-Timer im Player (Mond-Symbol): fährt den Rechner nach 15, 30,
+  60 oder 120 Minuten oder am Ende der Folge herunter. Vorher hält die
+  Wiedergabe an und eine Rückfrage zählt eine Minute herunter
+  („Abbrechen“ oder „Jetzt herunterfahren“). Ein laufender Timer steht in
+  der Seitenleiste und lässt sich dort mit dem Kreuz abbrechen.
+- Autoplay-Schalter im Player: Ist er aus, startet die nächste Folge nicht
+  mehr von selbst. Gespeichert wird das in deinem Jellyfin-Konto und gilt
+  damit auf jedem Gerät.
+- Suche von überall mit Strg+F (zusätzlich Strg+K wie im Browser).
+- Maustasten „Zurück“ und „Vor“ (Daumentasten) blättern wie im Browser.
+- Favoriten nach Bibliothek: jede Bibliothek bekommt einen eigenen
+  Abschnitt (Filme, Serien …).
+- Staffelübersicht: Ein Klick auf eine Folge öffnet ihre Seite, ein Klick
+  auf das Vorschaubild spielt sie direkt ab.
+- Einstellungen → Vorschaubilder: zeigt, wie viel Platz die gespeicherten
+  Bilder belegen, und „Bildspeicher löschen“ leert ihn (mit „vorab
+  speichern“ werden sie danach neu geladen).
+- „Über JellyRust“ verrät jetzt, womit programmiert wurde.
+
+### Verbessert
+- Startseite: Das Hintergrundbild beginnt ganz oben, statt oben
+  abgeschnitten zu werden, reicht hinter die ersten Reihen und blendet
+  dann weich aus.
+- Suche nach einer Serie zeigt die Serie statt jeder einzelnen Folge.
+- Zurück von einer Detailseite auf eine andere zeigt wieder die richtige
+  Seite.
+- KDE Plasma: pacman-Paket und Flatpak bringen das Symbol jetzt in allen
+  Größen mit (16 bis 512 px), damit die Taskleiste es findet.
+
 ## [0.10.0] – 2026-12-17
 
 ### Neu
@@ -291,6 +323,7 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.11.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.0
 [0.10.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.10.0
 [0.9.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.9.0
 [0.8.1]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.8.1

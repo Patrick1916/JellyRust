@@ -1,4 +1,7 @@
-//! Mausrad und mittlere Maustaste.
+//! Mausrad, Maustasten und Tastenkürzel, die überall gelten.
+//!
+//! - Maustasten „Zurück“ und „Vor“ (Daumentasten) blättern wie im Browser.
+//! - Strg+F (und Strg+K wie im Browser) öffnet die Suche von überall.
 //!
 //! - Ein Rad-Schritt scrollt weiter als Slints Vorgabe (60 px), damit lange
 //!   Seiten nicht zäh wirken.
@@ -15,6 +18,7 @@ use slint::platform::WindowEvent;
 use slint::winit_030::winit::event::{
     ElementState, MouseButton, MouseScrollDelta, WindowEvent as WinitEvent,
 };
+use slint::winit_030::winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
 use slint::winit_030::winit::window::CursorIcon;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, LogicalPosition, Timer, TimerMode};
@@ -40,6 +44,7 @@ struct Auto {
 #[derive(Default)]
 struct ScrollState {
     cursor: LogicalPosition,
+    modifiers: ModifiersState,
     auto: Auto,
 }
 
@@ -50,6 +55,43 @@ pub fn install(ui: &AppWindow) {
 
     ui.window()
         .on_winit_window_event(move |window, event| match event {
+            WinitEvent::ModifiersChanged(m) => {
+                state.borrow_mut().modifiers = m.state();
+                EventResult::Propagate
+            }
+            WinitEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && state.borrow().modifiers == ModifiersState::CONTROL
+                    && (matches!(
+                        event.logical_key.as_ref(),
+                        Key::Character("f" | "F" | "k" | "K")
+                    ) || matches!(
+                        event.physical_key,
+                        PhysicalKey::Code(KeyCode::KeyF | KeyCode::KeyK)
+                    )) =>
+            {
+                if later(&weak, crate::nav::focus_search) {
+                    EventResult::PreventDefault
+                } else {
+                    EventResult::Propagate
+                }
+            }
+            WinitEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: button @ (MouseButton::Back | MouseButton::Forward),
+                ..
+            } => {
+                let back = *button == MouseButton::Back;
+                later(&weak, move |s, ui| {
+                    if back {
+                        crate::nav::go_back(s, ui);
+                    } else {
+                        crate::nav::go_forward(s, ui);
+                    }
+                });
+                EventResult::PreventDefault
+            }
             WinitEvent::CursorMoved { position, .. } => {
                 let logical = position.to_logical::<f32>(window.scale_factor() as f64);
                 state.borrow_mut().cursor = LogicalPosition::new(logical.x, logical.y);
@@ -115,6 +157,27 @@ pub fn install(ui: &AppWindow) {
             }
             _ => EventResult::Propagate,
         });
+}
+
+/// Führt `f` nach dem Ereignis aus, nur auf der Hauptseite (nicht im
+/// Player oder bei der Anmeldung). `false`, wenn nichts passiert.
+fn later(
+    weak: &slint::Weak<AppWindow>,
+    f: impl FnOnce(&Rc<crate::state::AppState>, &AppWindow) + 'static,
+) -> bool {
+    let Some(ui) = weak.upgrade() else {
+        return false;
+    };
+    if ui.get_page() != crate::Page::Main {
+        return false;
+    }
+    let weak = weak.clone();
+    Timer::single_shot(Duration::ZERO, move || {
+        if let Some(ui) = weak.upgrade() {
+            f(&crate::state::state(), &ui);
+        }
+    });
+    true
 }
 
 fn set_cursor(weak: &slint::Weak<AppWindow>, icon: CursorIcon) {

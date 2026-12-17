@@ -273,6 +273,7 @@ pub fn invalidate(state: &AppState, kind: LibKind, id: Option<&str>) {
 pub fn show(state: &Rc<AppState>, ui: &AppWindow, view: LibView, fresh: bool) {
     let l = ui.global::<LibraryState>();
     l.set_items(ModelRc::from(state.library_model.clone()));
+    l.set_groups(ModelRc::from(state.library.borrow().groups.clone()));
     let already = state.library.borrow().view.as_ref() == Some(&view);
     if already && !fresh {
         l.set_title(view.title.clone().into());
@@ -315,6 +316,7 @@ fn load(state: &Rc<AppState>, ui: &AppWindow, view: LibView) {
         lib.first = 0;
         lib.last = 0;
         lib.wide = false;
+        lib.groups.set_vec(Vec::new());
     }
     *state.visible.lock().unwrap() = VisibleWindow {
         generation,
@@ -357,26 +359,28 @@ fn load(state: &Rc<AppState>, ui: &AppWindow, view: LibView) {
         || sel.studio.is_some();
     let query = query_for(&view, &sel);
     // Favoriten „Nach Bibliothek“: je Bibliothek eine Abfrage, nacheinander.
-    let queries: Vec<ItemsQuery> = if view.kind == LibKind::Favorites && sel.sort_index == 0 {
-        state
-            .libraries
-            .borrow()
-            .iter()
-            .map(|lib| {
-                let mut q = query.clone();
-                q.parent_id = Some(lib.id.clone());
-                q.sort_by = vec!["SortName".into()];
-                q.sort_order = SortOrder::Ascending;
-                q
-            })
-            .collect()
-    } else {
-        vec![query]
-    };
+    // Jede Bibliothek bekommt einen eigenen Abschnitt mit Überschrift.
+    let queries: Vec<(ItemsQuery, Option<String>)> =
+        if view.kind == LibKind::Favorites && sel.sort_index == 0 {
+            state
+                .libraries
+                .borrow()
+                .iter()
+                .map(|lib| {
+                    let mut q = query.clone();
+                    q.parent_id = Some(lib.id.clone());
+                    q.sort_by = vec!["SortName".into()];
+                    q.sort_order = SortOrder::Ascending;
+                    (q, Some(lib.name.clone()))
+                })
+                .collect()
+        } else {
+            vec![(query, None)]
+        };
 
     state.rt.spawn(async move {
-        for query in queries {
-            if !load_all(&client, &query, generation, filtered).await {
+        for (query, group) in queries {
+            if !load_all(&client, &query, generation, filtered, group).await {
                 return;
             }
         }
@@ -394,6 +398,7 @@ async fn load_all(
     query: &ItemsQuery,
     generation: u64,
     filtered: bool,
+    group: Option<String>,
 ) -> bool {
     let mut start = 0u32;
     let mut page = FIRST_PAGE;
@@ -403,7 +408,8 @@ async fn load_all(
                 let n = r.items.len() as u32;
                 let total = r.total_record_count;
                 let done = n == 0 || start + n >= total;
-                run_ui(move |s, ui| append(s, ui, generation, r.items, total, filtered));
+                let group = group.clone();
+                run_ui(move |s, ui| append(s, ui, generation, r.items, total, filtered, group));
                 if done {
                     break;
                 }
@@ -433,11 +439,15 @@ fn append(
     items: Vec<BaseItemDto>,
     total: u32,
     filtered: bool,
+    group: Option<String>,
 ) {
     if state.library.borrow().generation != generation {
         return;
     }
     let first_page = state.library_model.row_count() == 0;
+    if let Some(title) = group.filter(|_| !items.is_empty()) {
+        add_to_group(state, title, items.len());
+    }
     for item in &items {
         state.library_model.push(cards::card_for(item));
     }
@@ -464,11 +474,35 @@ fn append(
         });
     }
     // Erste Seite: die ersten Bilder sofort laden, ohne auf das Scrollen zu warten.
-    if first_page {
+    // Abschnitte (nur Favoriten, wenige Titel): alle Bilder laden.
+    let grouped = state.library.borrow().groups.row_count() > 0;
+    if grouped {
+        visible_range(state, 0, state.library_model.row_count());
+    } else if first_page {
         visible_range(state, 0, 40);
     } else {
         refresh_images(state);
     }
+}
+
+/// Zählt neue Einträge zum Abschnitt `title` (neuer Abschnitt, wenn er
+/// noch nicht der letzte ist).
+fn add_to_group(state: &AppState, title: String, added: usize) {
+    let groups = state.library.borrow().groups.clone();
+    let n = groups.row_count();
+    if let Some(mut last) = n.checked_sub(1).and_then(|i| groups.row_data(i))
+        && last.title.as_str() == title
+    {
+        last.count += added as i32;
+        groups.set_row_data(n - 1, last);
+        return;
+    }
+    let start = state.library_model.row_count() as i32;
+    groups.push(crate::LibGroup {
+        title: title.into(),
+        start,
+        count: added as i32,
+    });
 }
 
 /// Die Oberfläche meldet, welche Einträge gerade sichtbar sind.

@@ -115,6 +115,109 @@ pub fn set_enabled(state: &Rc<AppState>, ui: &AppWindow, on: bool) {
         }
         if still() {
             set_status(format!("Alle {total} Vorschaubilder sind gespeichert."));
+            run_ui(update_size);
         }
     });
+}
+
+/// Berechnet den belegten Platz des Bildspeichers und zeigt ihn an.
+pub fn update_size(state: &Rc<AppState>, ui: &AppWindow) {
+    ui.global::<SettingsState>().set_cache_size("".into());
+    let dir = state.paths.image_cache_dir();
+    state.rt.spawn_blocking(move || {
+        let (bytes, files) = dir_size(&dir);
+        let text = format!("{} ({} Bilder)", human_size(bytes), group_digits(files));
+        run_ui(move |_, ui| ui.global::<SettingsState>().set_cache_size(text.into()));
+    });
+}
+
+/// Löscht alle gespeicherten Bilder; bei „vorab speichern“ danach neu laden.
+pub fn clear(state: &Rc<AppState>, ui: &AppWindow) {
+    stop();
+    let s = ui.global::<SettingsState>();
+    s.set_cache_clearing(true);
+    s.set_cache_status("".into());
+    let dir = state.paths.image_cache_dir();
+    state.rt.spawn_blocking(move || {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for e in entries.flatten() {
+                let path = e.path();
+                let _ = if path.is_dir() {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path)
+                };
+            }
+        }
+        let _ = std::fs::create_dir_all(&dir);
+        run_ui(|s, ui| {
+            s.images.borrow_mut().clear();
+            ui.global::<SettingsState>().set_cache_clearing(false);
+            update_size(s, ui);
+            if s.config.borrow().cache_all_images.unwrap_or(false) {
+                set_enabled(s, ui, true);
+            } else {
+                ui.global::<SettingsState>()
+                    .set_cache_status("Bildspeicher gelöscht.".into());
+            }
+        });
+    });
+}
+
+fn dir_size(dir: &std::path::Path) -> (u64, u64) {
+    let mut bytes = 0;
+    let mut files = 0;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let Ok(meta) = e.metadata() else { continue };
+            if meta.is_dir() {
+                let (b, f) = dir_size(&e.path());
+                bytes += b;
+                files += f;
+            } else {
+                bytes += meta.len();
+                files += 1;
+            }
+        }
+    }
+    (bytes, files)
+}
+
+fn human_size(bytes: u64) -> String {
+    const MB: f64 = 1024.0 * 1024.0;
+    let b = bytes as f64;
+    if b >= 1024.0 * MB {
+        format!("{:.1} GB", b / (1024.0 * MB)).replace('.', ",")
+    } else if b >= MB {
+        format!("{:.0} MB", b / MB)
+    } else {
+        format!("{:.0} KB", b / 1024.0)
+    }
+}
+
+fn group_digits(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_read_nicely() {
+        assert_eq!(human_size(512 * 1024), "512 KB");
+        assert_eq!(human_size(300 * 1024 * 1024), "300 MB");
+        assert_eq!(human_size(3 * 1024 * 1024 * 1024 / 2), "1,5 GB");
+        assert_eq!(group_digits(4210), "4.210");
+        assert_eq!(group_digits(999), "999");
+        assert_eq!(group_digits(1234567), "1.234.567");
+    }
 }
