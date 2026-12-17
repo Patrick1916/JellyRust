@@ -98,7 +98,22 @@ class AvPlayBackend implements Backend {
   }
 
   seek(seconds: number): void {
-    this.av.seekTo(Math.max(0, Math.floor(seconds * 1000)));
+    const target = Math.max(0, Math.floor(seconds * 1000));
+    const fallback = () => {
+      // Manche Modelle lehnen seekTo in bestimmten Zuständen ab; relativ springen geht dann meist.
+      try {
+        const delta = target - this.av.getCurrentTime();
+        if (delta > 0) this.av.jumpForward?.(delta);
+        else if (delta < 0) this.av.jumpBackward?.(-delta);
+      } catch {
+        // nichts mehr zu machen
+      }
+    };
+    try {
+      this.av.seekTo(target, () => undefined, fallback);
+    } catch {
+      fallback();
+    }
   }
 
   time(): number {

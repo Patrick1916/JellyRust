@@ -554,8 +554,9 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   }
 
   /** Ohne Leiste liegt der Fokus auf „Intro überspringen“ bzw. „Nächste Folge“. */
-  function focusOverlay(): void {
+  function focusOverlay(evenWithOsd = false): void {
     if (app.topLayer() || app.top() !== screen) return;
+    if (osdVisible() && !evenWithOsd) return;
     if (!nextUp.classList.contains('hidden')) app.focus.focus(nextPlay, false);
     else if (!skipBtn.classList.contains('hidden')) app.focus.focus(skipBtn, false);
     else app.focus.clear();
@@ -564,11 +565,18 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
   // ---- Segmente (Intro usw.) und nächste Folge ----
 
   let activeSegment: MediaSegment | null = null;
+  let lastSkip: { seg: MediaSegment | null; at: number } = { seg: null, at: 0 };
 
   function checkSegments(t: number): void {
-    const seg = segments.find((s) => SKIP_LABELS[s.Type] && t >= ticksToSeconds(s.StartTicks) && t < ticksToSeconds(s.EndTicks) - 1);
+    // Direkt nach dem Überspringen hinkt die Zeit dem Sprung kurz hinterher:
+    // den Knopf dann nicht gleich wieder zeigen.
+    const justSkipped = (s: MediaSegment) => s === lastSkip.seg && Date.now() - lastSkip.at < 5000;
+    const seg = segments.find(
+      (s) => SKIP_LABELS[s.Type] && !justSkipped(s) && t >= ticksToSeconds(s.StartTicks) && t < ticksToSeconds(s.EndTicks) - 1,
+    );
     if (seg && app.prefs.autoSkipIntro && seg.Type === 'Intro' && !skippedSegments.has(seg)) {
       skippedSegments.add(seg);
+      lastSkip = { seg, at: Date.now() };
       backend.seek(ticksToSeconds(seg.EndTicks));
       app.toast('Intro übersprungen');
       return;
@@ -579,7 +587,8 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
         skipBtn.querySelector('.label')?.remove();
         skipBtn.appendChild(h('span', { class: 'label' }, SKIP_LABELS[seg.Type]));
         skipBtn.classList.remove('hidden', 'icon-only');
-        if (!osdVisible()) focusOverlay();
+        // Ohne Leiste oder solange niemand etwas anderes gewählt hat: Fokus auf den Knopf
+        if (!osdVisible() || app.focus.current === playBtn || !app.focus.current) focusOverlay(true);
       } else {
         skipBtn.classList.add('hidden');
         if (!osdVisible()) focusOverlay();
@@ -599,9 +608,11 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
     if (!activeSegment) return;
     backend.seek(ticksToSeconds(activeSegment.EndTicks));
     skippedSegments.add(activeSegment);
+    lastSkip = { seg: activeSegment, at: Date.now() };
     skipBtn.classList.add('hidden');
     activeSegment = null;
-    focusOverlay();
+    if (osdVisible()) app.focus.focus(playBtn, false);
+    else focusOverlay();
     report('progress', 'TimeUpdate');
   }
 
@@ -796,9 +807,10 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
         return true;
       }
       if (a === 'enter') {
-        const cur = app.focus.current;
-        if (cur === skipBtn || cur === nextPlay) return false; // klickt den Knopf
-        togglePause();
+        // Eingeblendete Angebote haben Vorrang, egal wo der Fokus gerade ist
+        if (!nextUp.classList.contains('hidden')) playNext();
+        else if (!skipBtn.classList.contains('hidden')) skipSegment();
+        else togglePause();
         return true;
       }
       if (a === 'up' || a === 'down') {
@@ -819,7 +831,16 @@ export function playerScreen(startItem: Item, startOpts: PlayOptions = {}): Scre
         } else togglePause();
         return true;
       }
-      if (a === 'up') return true;
+      if (a === 'up') {
+        // Von der Zeitleiste nach oben zu „Intro überspringen“ bzw. „Nächste Folge“
+        if (!nextUp.classList.contains('hidden')) app.focus.focus(nextPlay);
+        else if (!skipBtn.classList.contains('hidden')) app.focus.focus(skipBtn);
+        return true;
+      }
+    }
+    if (a === 'down' && (app.focus.current === skipBtn || app.focus.current === nextPlay) && visible) {
+      app.focus.focus(bar);
+      return true;
     }
     if (a === 'down' && buttons.contains(app.focus.current) && epRow.firstChild) {
       openEpisodes();

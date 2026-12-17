@@ -23,6 +23,11 @@ Korrekturen an der Fernseher-App nach dem ersten Test am echten Gerät.
   scrollen jetzt mit der Auswahl mit.
 - Fernseher: Nach dem Wechsel des Reiters stand die Auswahl auf „Start“
   statt im Inhalt bzw. auf dem gewählten Reiter.
+- Fernseher: „Intro überspringen“ ließ sich oft nicht auswählen, vor allem
+  solange die Leiste eingeblendet war. Der Knopf bekommt jetzt den Fokus,
+  OK überspringt immer, sobald er zu sehen ist, und Pfeil hoch von der
+  Zeitleiste erreicht ihn auch. Der Sprung selbst ist auf Samsung-Geräten
+  robuster, und der Knopf taucht direkt danach nicht wieder auf.
 - Fernseher: Im Filmraster fehlte bei manchen Postern der Abstand (z. B.
   zwischen „Taken 2“ und „Taken 3“). Das Raster hat jetzt feste, gleiche
   Abstände.

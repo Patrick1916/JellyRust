@@ -26,6 +26,8 @@ export interface AvPlay {
   pause(): void;
   stop(): void;
   seekTo(ms: number, ok?: () => void, err?: (e: unknown) => void): void;
+  jumpForward?(ms: number, ok?: () => void, err?: (e: unknown) => void): void;
+  jumpBackward?(ms: number, ok?: () => void, err?: (e: unknown) => void): void;
   getCurrentTime(): number;
   getDuration(): number;
   getState(): string;

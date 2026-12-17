@@ -159,6 +159,26 @@ try {
   await page.waitForTimeout(1500);
   await shot('nach-dem-abspielen');
 
+  // Intro überspringen (Segmente vom Server nachgestellt): der Knopf bekommt
+  // den Fokus, und OK überspringt auch bei ausgeblendeter Leiste.
+  await page.route('**/MediaSegments/**', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ Items: [{ Type: 'Intro', StartTicks: 0, EndTicks: 17e7 }], TotalRecordCount: 1 }) }),
+  );
+  await page.waitForSelector('.detail .detail-actions .btn.focused');
+  await key('Enter');
+  await page.waitForSelector('.player .skip-btn:not(.hidden)', { timeout: 20000 });
+  await page.waitForTimeout(500);
+  await shot('intro-ueberspringen');
+  check((await focusedText()).includes('Intro überspringen'), '„Intro überspringen“ hat den Fokus, auch mit Leiste');
+  await key('Escape'); // Leiste weg
+  await key('Enter');
+  await page.waitForFunction(() => (document.querySelector('video')?.currentTime || 0) >= 16.5, null, { timeout: 5000 });
+  check(true, 'OK überspringt das Intro');
+  await page.waitForTimeout(600);
+  check(!!(await page.$('.player .skip-btn.hidden')), 'Knopf verschwindet nach dem Überspringen');
+  await page.unroute('**/MediaSegments/**');
+  await page.waitForSelector('.detail:not(.hidden)', { timeout: 15000 });
+
   // Zurück zur Bibliothek, Zurück zur Leiste, Zurück zur Startseite
   await key('Escape');
   await page.waitForSelector('.library:not(.hidden)');
