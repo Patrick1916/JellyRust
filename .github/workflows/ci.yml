@@ -429,12 +429,34 @@ jobs:
           path: artifacts
 
       - uses: actions/download-artifact@v4
-        if: steps.version.outputs.exists == 'false'
-        # Fehlt, solange keine Android-Signatur hinterlegt ist.
+        # Auch bei schon vorhandenem Release: fehlende APKs werden unten
+        # nachgereicht. Fehlt, solange keine Android-Signatur hinterlegt ist.
         continue-on-error: true
         with:
           name: jellyrust-android
           path: artifacts/android
+
+      - name: Android-APKs nachreichen
+        if: steps.version.outputs.exists == 'true'
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          [ -d artifacts/android ] || { echo "Keine signierten APKs vorhanden."; exit 0; }
+          have=$(gh release view "v$v" --json assets --jq '.assets[].name')
+          mkdir -p extra
+          for f in artifacts/android/jellyrust-android*.apk; do
+            b=$(basename "$f")
+            name="${b/jellyrust-android/jellyrust-$v-android}"
+            grep -qxF "$name" <<< "$have" || cp "$f" "extra/$name"
+          done
+          if [ -z "$(ls -A extra)" ]; then
+            echo "Release v$v hat schon alle APKs."
+            exit 0
+          fi
+          # Prüfsummen ergänzen, damit SHA256SUMS.txt weiter alle Dateien abdeckt.
+          gh release download "v$v" --pattern SHA256SUMS.txt --dir extra-sums
+          (cd extra && sha256sum *.apk) >> extra-sums/SHA256SUMS.txt
+          gh release upload "v$v" extra/*.apk
+          gh release upload "v$v" extra-sums/SHA256SUMS.txt --clobber
 
       - name: Release anlegen
         if: steps.version.outputs.exists == 'false'
