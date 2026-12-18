@@ -104,3 +104,11 @@ class LanguageTest {
         assertEquals(null, io.github.patrick1916.jellyrust.ui.languageName("und"))
     }
 }
+
+class DefaultPortTest {
+    @org.junit.Test
+    fun addsPortOnlyWhenMissing() {
+        org.junit.Assert.assertEquals("http://192.168.1.5:8096", io.github.patrick1916.jellyrust.api.Jellyfin.withDefaultPort("http://192.168.1.5"))
+        org.junit.Assert.assertNull(io.github.patrick1916.jellyrust.api.Jellyfin.withDefaultPort("http://192.168.1.5:8920"))
+    }
+}

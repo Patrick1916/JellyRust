@@ -35,6 +35,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.patrick1916.jellyrust.data.LocalNetwork
 import io.github.patrick1916.jellyrust.data.Session
 import io.github.patrick1916.jellyrust.ui.DetailRoute
 import io.github.patrick1916.jellyrust.ui.FavoritesRoute
@@ -63,6 +64,10 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        // Bereits angemeldet (z. B. nach einem Update): Heimnetz-Zugriff gleich erfragen.
+        if (Session.api != null && !LocalNetwork.granted(this)) {
+            requestPermissions(arrayOf(LocalNetwork.PERMISSION), 1)
+        }
         setContent { JellyRustRoot() }
     }
 }
