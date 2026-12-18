@@ -1,7 +1,7 @@
 import { ScrollView, Spinner } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { DetailState, NavState, ItemCard } from "state.slint";
-import { IconButton, PillButton, Icon, MediaCard, PeopleRow, CardRow } from "components.slint";
+import { IconButton, PillButton, Icon, MediaCard, PeopleRow, CardRow, ImdbBadge } from "components.slint";
 
 // Zeile einer Folge: Vorschaubild, Titel, Beschreibung, Gesehen-Haken.
 // Klick auf die Zeile öffnet die Folgenseite, Klick aufs Vorschaubild spielt.
@@ -84,10 +84,19 @@ component EpisodeRow inherits Rectangle {
                 font-weight: 700;
                 overflow: elide;
             }
-            Text {
-                text: root.data.subtitle;
-                color: Theme.muted;
-                font-size: 13px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text {
+                    text: root.data.subtitle;
+                    color: Theme.muted;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                ImdbBadge {
+                    visible: root.data.imdb != "";
+                    value: root.data.imdb;
+                }
             }
             Text {
                 text: root.data.overview;

@@ -6,11 +6,13 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use seerr::{Availability, MediaType, SearchResult};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use seerr::{
+    Availability, MediaType, RequestOptions, SearchResult, SeasonInfo, Server, ServerDetails,
+};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::state::{AppState, run_ui};
-use crate::{AppWindow, ItemCard, SearchState, SettingsState, cards, images};
+use crate::{AppWindow, ItemCard, RequestChoice, SearchState, SettingsState, cards, images};
 
 /// Sprache der Titel und Beschreibungen.
 const LANGUAGE: &str = "de";
@@ -416,13 +418,460 @@ pub fn open_person_missing(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
     }
 }
 
+/// Auswahl im Anfrage-Dialog.
+#[derive(Default)]
+pub struct RequestForm {
+    /// Zählt hoch bei jedem Öffnen bzw. Serverwechsel; späte Antworten
+    /// für einen anderen Stand werden verworfen.
+    generation: u64,
+    user: Option<seerr::User>,
+    /// Alle Radarr- bzw. Sonarr-Server.
+    servers: Vec<Server>,
+    /// Davon die zur gewählten Qualität (normal / 4K) passenden.
+    shown_servers: Vec<Server>,
+    details: Option<ServerDetails>,
+    seasons: Vec<SeasonInfo>,
+    season_on: Vec<bool>,
+    tag_on: Vec<bool>,
+}
+
+impl RequestForm {
+    fn advanced(&self) -> bool {
+        self.user.as_ref().is_some_and(|u| u.can_choose_options())
+    }
+}
+
 fn open_dialog(state: &Rc<AppState>, ui: &AppWindow, item: SearchResult, card: ItemCard) {
     let s = ui.global::<SearchState>();
     s.set_request_card(card);
     s.set_request_busy(false);
     show_availability(ui, &item);
-    state.search.borrow_mut().request_item = Some(item);
+    let possible = item.availability.requestable();
+    state.search.borrow_mut().request_item = Some(item.clone());
+    reset_options(state, ui);
     s.set_request_open(true);
+    if possible {
+        load_options(state, ui, item);
+    }
+}
+
+fn reset_options(state: &Rc<AppState>, ui: &AppWindow) {
+    let generation = {
+        let mut search = state.search.borrow_mut();
+        let generation = search.request.generation + 1;
+        search.request = RequestForm {
+            generation,
+            ..Default::default()
+        };
+        generation
+    };
+    let _ = generation;
+    let s = ui.global::<SearchState>();
+    s.set_request_options_loading(false);
+    s.set_request_seasons(ModelRc::new(VecModel::from(Vec::<RequestChoice>::new())));
+    s.set_request_can_4k(false);
+    s.set_request_4k(false);
+    s.set_request_advanced(false);
+    let empty = || ModelRc::new(VecModel::from(Vec::<SharedString>::new()));
+    s.set_request_servers(empty());
+    s.set_request_profiles(empty());
+    s.set_request_folders(empty());
+    s.set_request_languages(empty());
+    s.set_request_tags(ModelRc::new(VecModel::from(Vec::<RequestChoice>::new())));
+}
+
+/// Lädt, was der Benutzer bei der Anfrage wählen kann: Staffeln (Serien),
+/// 4K und, mit der Berechtigung dazu, Server, Profil, Zielordner und Tags.
+fn load_options(state: &Rc<AppState>, ui: &AppWindow, item: SearchResult) {
+    let Some(client) = state.seerr.borrow().clone() else {
+        return;
+    };
+    let generation = state.search.borrow().request.generation;
+    ui.global::<SearchState>().set_request_options_loading(true);
+    state.rt.spawn(async move {
+        let user = client.me().await.ok();
+        let servers = client.servers(item.media_type).await.unwrap_or_else(|e| {
+            tracing::info!("Seerr-Server nicht abrufbar: {e}");
+            Vec::new()
+        });
+        let seasons = match item.media_type {
+            MediaType::Tv => client
+                .tv_seasons(item.tmdb_id, LANGUAGE)
+                .await
+                .unwrap_or_else(|e| {
+                    tracing::info!("Staffeln aus Seerr nicht geladen: {e}");
+                    Vec::new()
+                }),
+            MediaType::Movie => Vec::new(),
+        };
+        run_ui(move |st, ui| {
+            if st.search.borrow().request.generation != generation {
+                return;
+            }
+            let s = ui.global::<SearchState>();
+            s.set_request_options_loading(false);
+            let can_4k = user
+                .as_ref()
+                .is_some_and(|u| u.can_request_4k(item.media_type))
+                && servers.iter().any(|sv| sv.is4k);
+            {
+                let mut search = st.search.borrow_mut();
+                let form = &mut search.request;
+                form.user = user;
+                form.servers = servers;
+                form.season_on = seasons
+                    .iter()
+                    .map(|x| x.number > 0 && x.requestable(false))
+                    .collect();
+                form.seasons = seasons;
+            }
+            s.set_request_can_4k(can_4k);
+            s.set_request_advanced(st.search.borrow().request.advanced());
+            show_seasons(st, ui);
+            choose_quality(st, ui, item.media_type);
+        });
+    });
+}
+
+/// Staffel-Chips nach dem Stand in der gewählten Qualität.
+fn show_seasons(state: &Rc<AppState>, ui: &AppWindow) {
+    let is4k = ui.global::<SearchState>().get_request_4k();
+    let search = state.search.borrow();
+    let form = &search.request;
+    let chips: Vec<RequestChoice> = form
+        .seasons
+        .iter()
+        .zip(&form.season_on)
+        .map(|(x, on)| {
+            let (status, requested) = if is4k {
+                (x.status_4k, x.requested_4k)
+            } else {
+                (x.status, x.requested)
+            };
+            let enabled = x.requestable(is4k);
+            let note = if requested && enabled {
+                ""
+            } else if requested {
+                "angefragt"
+            } else {
+                match status {
+                    Availability::Available => "da",
+                    Availability::PartiallyAvailable => "teils da",
+                    Availability::Pending => "angefragt",
+                    Availability::Processing => "wird geladen",
+                    _ => "",
+                }
+            };
+            // Kurz halten, damit viele Staffeln in eine Zeile passen.
+            let label = if x.number == 0 {
+                "Specials".to_string()
+            } else {
+                x.number.to_string()
+            };
+            RequestChoice {
+                label: label.into(),
+                on: *on && enabled,
+                enabled,
+                note: note.into(),
+            }
+        })
+        .collect();
+    ui.global::<SearchState>()
+        .set_request_seasons(ModelRc::new(VecModel::from(chips)));
+}
+
+/// Server zur gewählten Qualität (normal / 4K) anbieten, Standard vorwählen.
+fn choose_quality(state: &Rc<AppState>, ui: &AppWindow, media_type: MediaType) {
+    let s = ui.global::<SearchState>();
+    let is4k = s.get_request_4k();
+    let (names, selected, advanced) = {
+        let mut search = state.search.borrow_mut();
+        let form = &mut search.request;
+        form.shown_servers = form
+            .servers
+            .iter()
+            .filter(|sv| sv.is4k == is4k)
+            .cloned()
+            .collect();
+        let selected = form
+            .shown_servers
+            .iter()
+            .position(|sv| sv.is_default)
+            .unwrap_or(0);
+        let names: Vec<SharedString> = form
+            .shown_servers
+            .iter()
+            .map(|sv| {
+                if sv.is_default {
+                    format!("{} (Standard)", sv.name)
+                } else {
+                    sv.name.clone()
+                }
+                .into()
+            })
+            .collect();
+        (names, selected, form.advanced())
+    };
+    s.set_request_servers(ModelRc::new(VecModel::from(names)));
+    s.set_request_server(selected as i32);
+    if advanced {
+        load_server(state, ui, media_type);
+    }
+}
+
+/// Profile, Zielordner, Sprachprofile und Tags des gewählten Servers.
+fn load_server(state: &Rc<AppState>, ui: &AppWindow, media_type: MediaType) {
+    let s = ui.global::<SearchState>();
+    let index = s.get_request_server().max(0) as usize;
+    let (server, generation) = {
+        let mut search = state.search.borrow_mut();
+        let form = &mut search.request;
+        form.generation += 1;
+        form.details = None;
+        (form.shown_servers.get(index).cloned(), form.generation)
+    };
+    let empty = || ModelRc::new(VecModel::from(Vec::<SharedString>::new()));
+    s.set_request_profiles(empty());
+    s.set_request_folders(empty());
+    s.set_request_languages(empty());
+    s.set_request_tags(ModelRc::new(VecModel::from(Vec::<RequestChoice>::new())));
+    let Some(server) = server else { return };
+    let Some(client) = state.seerr.borrow().clone() else {
+        return;
+    };
+    s.set_request_options_loading(true);
+    state.rt.spawn(async move {
+        let result = client.server_details(media_type, server.id).await;
+        run_ui(move |st, ui| {
+            if st.search.borrow().request.generation != generation {
+                return;
+            }
+            let s = ui.global::<SearchState>();
+            s.set_request_options_loading(false);
+            let details = match result {
+                Ok(d) => d,
+                Err(e) => {
+                    tracing::info!("Seerr-Serverdetails nicht geladen: {e}");
+                    return;
+                }
+            };
+            show_server(st, ui, details);
+        });
+    });
+}
+
+fn show_server(state: &Rc<AppState>, ui: &AppWindow, details: ServerDetails) {
+    let s = ui.global::<SearchState>();
+    let sv = &details.server;
+    let profiles: Vec<SharedString> = details
+        .profiles
+        .iter()
+        .map(|p| SharedString::from(p.name.as_str()))
+        .collect();
+    let profile = sv
+        .active_profile_id
+        .and_then(|id| details.profiles.iter().position(|p| p.id == id))
+        .unwrap_or(0);
+    let folders: Vec<SharedString> = details
+        .root_folders
+        .iter()
+        .map(|f| match f.free_space {
+            Some(b) if b > 0 => format!("{} ({} frei)", f.path, format_bytes(b)).into(),
+            _ => f.path.clone().into(),
+        })
+        .collect();
+    let folder = sv
+        .active_directory
+        .as_ref()
+        .and_then(|dir| details.root_folders.iter().position(|f| &f.path == dir))
+        .unwrap_or(0);
+    let languages: Vec<SharedString> = details
+        .language_profiles
+        .iter()
+        .flatten()
+        .map(|p| SharedString::from(p.name.as_str()))
+        .collect();
+    let language = sv
+        .active_language_profile_id
+        .and_then(|id| {
+            details
+                .language_profiles
+                .iter()
+                .flatten()
+                .position(|p| p.id == id)
+        })
+        .unwrap_or(0);
+    let tag_on: Vec<bool> = details
+        .tags
+        .iter()
+        .map(|t| sv.active_tags.contains(&t.id))
+        .collect();
+    s.set_request_profiles(ModelRc::new(VecModel::from(profiles)));
+    s.set_request_profile(profile as i32);
+    s.set_request_folders(ModelRc::new(VecModel::from(folders)));
+    s.set_request_folder(folder as i32);
+    s.set_request_languages(ModelRc::new(VecModel::from(languages)));
+    s.set_request_language(language as i32);
+    let mut search = state.search.borrow_mut();
+    search.request.tag_on = tag_on;
+    search.request.details = Some(details);
+    drop(search);
+    show_tags(state, ui);
+}
+
+fn show_tags(state: &Rc<AppState>, ui: &AppWindow) {
+    let search = state.search.borrow();
+    let form = &search.request;
+    let chips: Vec<RequestChoice> = form
+        .details
+        .iter()
+        .flat_map(|d| d.tags.iter())
+        .zip(&form.tag_on)
+        .map(|(t, on)| RequestChoice {
+            label: t.label.clone().into(),
+            on: *on,
+            enabled: true,
+            note: "".into(),
+        })
+        .collect();
+    ui.global::<SearchState>()
+        .set_request_tags(ModelRc::new(VecModel::from(chips)));
+}
+
+fn format_bytes(bytes: i64) -> String {
+    let gb = bytes as f64 / 1e9;
+    if gb >= 1000.0 {
+        format!("{:.1} TB", gb / 1000.0).replace('.', ",")
+    } else {
+        format!("{gb:.0} GB")
+    }
+}
+
+pub fn toggle_season(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    if let Some(on) = state
+        .search
+        .borrow_mut()
+        .request
+        .season_on
+        .get_mut(index.max(0) as usize)
+    {
+        *on = !*on;
+    }
+    show_seasons(state, ui);
+}
+
+pub fn toggle_tag(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
+    if let Some(on) = state
+        .search
+        .borrow_mut()
+        .request
+        .tag_on
+        .get_mut(index.max(0) as usize)
+    {
+        *on = !*on;
+    }
+    show_tags(state, ui);
+}
+
+/// 4K an/aus: andere Server, anderer Stand der Staffeln.
+pub fn quality_changed(state: &Rc<AppState>, ui: &AppWindow) {
+    let Some(media_type) = state
+        .search
+        .borrow()
+        .request_item
+        .as_ref()
+        .map(|i| i.media_type)
+    else {
+        return;
+    };
+    {
+        let is4k = ui.global::<SearchState>().get_request_4k();
+        let mut search = state.search.borrow_mut();
+        let form = &mut search.request;
+        form.season_on = form
+            .seasons
+            .iter()
+            .map(|x| x.number > 0 && x.requestable(is4k))
+            .collect();
+    }
+    show_seasons(state, ui);
+    choose_quality(state, ui, media_type);
+}
+
+pub fn server_changed(state: &Rc<AppState>, ui: &AppWindow) {
+    let media_type = state
+        .search
+        .borrow()
+        .request_item
+        .as_ref()
+        .map(|i| i.media_type);
+    if let Some(media_type) = media_type {
+        load_server(state, ui, media_type);
+    }
+}
+
+/// Was der Dialog gerade ausgewählt hat; `Err` mit Hinweis, wenn so nicht
+/// angefragt werden kann.
+fn chosen_options(state: &AppState, ui: &AppWindow) -> Result<RequestOptions, &'static str> {
+    let s = ui.global::<SearchState>();
+    let search = state.search.borrow();
+    let form = &search.request;
+    let is4k = s.get_request_4k();
+    let mut options = RequestOptions {
+        is4k,
+        ..Default::default()
+    };
+    if !form.seasons.is_empty() {
+        let selectable: Vec<&SeasonInfo> = form
+            .seasons
+            .iter()
+            .filter(|x| x.requestable(is4k))
+            .collect();
+        let chosen: Vec<i32> = form
+            .seasons
+            .iter()
+            .zip(&form.season_on)
+            .filter(|(x, on)| **on && x.requestable(is4k))
+            .map(|(x, _)| x.number)
+            .collect();
+        if chosen.is_empty() {
+            return Err(if selectable.is_empty() {
+                "Alle Staffeln sind schon da oder angefragt."
+            } else {
+                "Bitte mindestens eine Staffel auswählen."
+            });
+        }
+        options.seasons = Some(chosen);
+    }
+    if form.advanced()
+        && let Some(d) = &form.details
+    {
+        let at = |i: i32| usize::try_from(i).ok();
+        options.server_id = Some(d.server.id);
+        options.profile_id = at(s.get_request_profile())
+            .and_then(|i| d.profiles.get(i))
+            .map(|p| p.id);
+        options.root_folder = at(s.get_request_folder())
+            .and_then(|i| d.root_folders.get(i))
+            .map(|f| f.path.clone());
+        options.language_profile_id = at(s.get_request_language()).and_then(|i| {
+            d.language_profiles
+                .as_ref()
+                .and_then(|l| l.get(i))
+                .map(|p| p.id)
+        });
+        options.tags = d
+            .tags
+            .iter()
+            .zip(&form.tag_on)
+            .filter(|(_, on)| **on)
+            .map(|(t, _)| t.id)
+            .collect();
+    } else if is4k {
+        // Ohne erweiterte Rechte wählt Seerr den 4K-Standardserver selbst.
+        options.server_id = None;
+    }
+    Ok(options)
 }
 
 fn show_availability(ui: &AppWindow, item: &SearchResult) {
@@ -433,11 +882,10 @@ fn show_availability(ui: &AppWindow, item: &SearchResult) {
     s.set_request_info(
         match a {
             Availability::PartiallyAvailable => {
-                "Einige Staffeln sind schon da. Angefragt werden die fehlenden."
+                "Einige Staffeln sind schon da. Angefragt werden die ausgewählten."
             }
             Availability::Pending => "Schon angefragt, wartet auf Freigabe.",
             Availability::Processing => "Freigegeben, wird gerade geladen.",
-            _ if item.media_type == MediaType::Tv => "Angefragt werden alle Staffeln.",
             _ => "",
         }
         .into(),
@@ -452,16 +900,25 @@ pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
         return;
     };
     let s = ui.global::<SearchState>();
+    let options = match chosen_options(state, ui) {
+        Ok(o) => o,
+        Err(text) => {
+            s.set_request_info(text.into());
+            return;
+        }
+    };
     s.set_request_busy(true);
     let id = card_id(&item);
     state.rt.spawn(async move {
-        let result = client.request_media(item.media_type, item.tmdb_id).await;
+        let result = client
+            .request_with(item.media_type, item.tmdb_id, &options)
+            .await;
         run_ui(move |st, ui| {
             let s = ui.global::<SearchState>();
             s.set_request_busy(false);
             match result {
                 Ok(()) => {
-                    tracing::info!("Bei Seerr angefragt: {}", item.title);
+                    tracing::info!("Bei Seerr angefragt: {} ({options:?})", item.title);
                     let mut updated = item.clone();
                     updated.availability = Availability::Pending;
                     let mark = |entry: &mut SearchResult| {
@@ -480,6 +937,7 @@ pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
                     });
                     if s.get_request_card().id.as_str() == id {
                         show_availability(ui, &updated);
+                        reset_options(st, ui);
                         s.set_request_state("Angefragt".into());
                         s.set_request_info(
                             "Erledigt. Sobald der Titel da ist, erscheint er in deiner Bibliothek."
@@ -490,7 +948,8 @@ pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
                 Err(e) => {
                     let text = match e {
                         seerr::Error::Forbidden => {
-                            "Dein Benutzer darf bei Seerr nichts anfragen.".to_string()
+                            "Dein Benutzer darf bei Seerr nichts anfragen (oder nicht in 4K)."
+                                .to_string()
                         }
                         seerr::Error::Status { status: 409, .. } => {
                             "Dieser Titel ist schon angefragt.".to_string()
@@ -506,6 +965,7 @@ pub fn send_request(state: &Rc<AppState>, ui: &AppWindow) {
 
 pub fn close_request(state: &Rc<AppState>, ui: &AppWindow) {
     state.search.borrow_mut().request_item = None;
+    reset_options(state, ui);
     ui.global::<SearchState>().set_request_open(false);
 }
 
