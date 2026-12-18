@@ -1,0 +1,133 @@
+package io.github.patrick1916.jellyrust.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import io.github.patrick1916.jellyrust.R
+import io.github.patrick1916.jellyrust.api.Item
+import io.github.patrick1916.jellyrust.data.Session
+import io.github.patrick1916.jellyrust.ui.JrColors
+import io.github.patrick1916.jellyrust.ui.LibraryRoute
+import io.github.patrick1916.jellyrust.ui.Navigator
+import io.github.patrick1916.jellyrust.ui.components.EmptyHint
+import io.github.patrick1916.jellyrust.ui.components.JrIcon
+import io.github.patrick1916.jellyrust.ui.components.LoadingBox
+import io.github.patrick1916.jellyrust.ui.components.PersonCard
+import io.github.patrick1916.jellyrust.ui.components.PosterCard
+import io.github.patrick1916.jellyrust.ui.components.SectionTitle
+import io.github.patrick1916.jellyrust.ui.components.userMessage
+import io.github.patrick1916.jellyrust.api.Person
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+
+private data class SearchResult(val items: List<Item>, val people: List<Item>)
+
+@Composable
+fun SearchScreen(nav: Navigator) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var result by remember { mutableStateOf<SearchResult?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2) {
+            result = null
+            return@LaunchedEffect
+        }
+        delay(350) // erst suchen, wenn kurz nicht getippt wurde
+        busy = true
+        try {
+            val api = Session.requireApi()
+            result = coroutineScope {
+                val items = async { api.search(q).items }
+                val people = async { runCatching { api.searchPeople(q, 16).items }.getOrDefault(emptyList()) }
+                SearchResult(items.await(), people.await())
+            }
+            error = null
+        } catch (e: Exception) {
+            error = e.userMessage()
+        } finally {
+            busy = false
+        }
+    }
+    LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Filme, Serien, Folgen, Personen") },
+            leadingIcon = { JrIcon(R.drawable.ic_search, null, tint = JrColors.muted) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { JrIcon(R.drawable.ic_close, "Leeren", tint = JrColors.muted) }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus),
+        )
+        val r = result
+        when {
+            error != null -> EmptyHint(error!!)
+            busy && r == null -> LoadingBox()
+            r == null -> EmptyHint("Mindestens zwei Buchstaben eingeben.")
+            r.items.isEmpty() && r.people.isEmpty() -> EmptyHint("Nichts gefunden für „${query.trim()}“.")
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(112.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (r.people.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column {
+                            SectionTitle("Personen", Modifier.padding(start = 0.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(r.people, key = { it.id }) { p ->
+                                    PersonCard(
+                                        Person(id = p.id, name = p.name, primaryImageTag = p.imageTags["Primary"]),
+                                        onClick = { nav.openLibrary(LibraryRoute(title = p.name, personId = p.id)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (r.items.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Titel", Modifier.padding(start = 0.dp)) }
+                }
+                items(r.items, key = { it.id }) { PosterCard(it, onClick = { nav.open(it) }, width = null) }
+            }
+        }
+    }
+}

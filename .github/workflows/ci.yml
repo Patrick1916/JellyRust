@@ -150,6 +150,93 @@ jobs:
           name: jellyrust-tizen
           path: tizen/JellyRust-*.wgt
 
+  android:
+    name: Android (Build, Tests, APK)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: android
+    env:
+      # Signaturschlüssel für Releases (Repository-Secrets). Ohne sie wird
+      # nur gebaut und getestet, aber keine APK veröffentlicht.
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      JELLYRUST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Android-SDK (Plattform 37.2)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Jellyfin-Testserver starten
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ./scripts/ci-jellyfin.sh
+
+      - name: Tests (inkl. echter Jellyfin-Server)
+        env:
+          JELLYFIN_TEST_URL: http://localhost:8096
+        run: ./gradlew --no-configuration-cache testDebugUnitTest
+
+      - name: Bildschirmfotos der Oberfläche
+        continue-on-error: true
+        env:
+          JELLYFIN_TEST_URL: http://localhost:8096
+          JELLYRUST_SCREENSHOTS: "1"
+        run: |
+          for t in phone tv player; do
+            ./gradlew --no-configuration-cache testDebugUnitTest --tests "*ScreenshotTest.$t" --rerun
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jellyrust-android-screenshots
+          path: android/app/build/screenshots
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Signaturschlüssel
+        id: signing
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$JELLYRUST_KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "JELLYRUST_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Keine Android-Signatur hinterlegt; die APK wird nicht veröffentlicht."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Release-APKs bauen
+        run: ./gradlew --no-configuration-cache assembleRelease
+
+      - name: APKs umbenennen
+        run: |
+          out=app/build/outputs/apk/release
+          mkdir -p dist
+          cp "$out/app-universal-release.apk" dist/jellyrust-android.apk
+          cp "$out/app-arm64-v8a-release.apk" dist/jellyrust-android-arm64.apk
+          cp "$out/app-armeabi-v7a-release.apk" dist/jellyrust-android-armv7.apk
+          cp "$out/app-x86_64-release.apk" dist/jellyrust-android-x86_64.apk
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.signed == 'true'
+        with:
+          name: jellyrust-android
+          path: android/dist/*.apk
+
   flatpak:
     name: Linux (Flatpak)
     needs: linux
@@ -306,7 +393,7 @@ jobs:
 
   release:
     name: Release veröffentlichen
-    needs: [linux, windows, flatpak, arch, tizen]
+    needs: [linux, windows, flatpak, arch, tizen, android]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -341,6 +428,14 @@ jobs:
           name: jellyrust-tizen
           path: artifacts
 
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.exists == 'false'
+        # Fehlt, solange keine Android-Signatur hinterlegt ist.
+        continue-on-error: true
+        with:
+          name: jellyrust-android
+          path: artifacts/android
+
       - name: Release anlegen
         if: steps.version.outputs.exists == 'false'
         run: |
@@ -353,6 +448,12 @@ jobs:
           cp artifacts/jellyrust-windows-x86_64.zip "release/jellyrust-$v-windows-x86_64.zip"
           cp artifacts/jellyrust-windows-x86_64.msi "release/jellyrust-$v-windows-x86_64.msi"
           cp "artifacts/JellyRust-$v.wgt" "release/jellyrust-$v-samsung-tv.wgt"
+          if [ -d artifacts/android ]; then
+            for f in artifacts/android/jellyrust-android*.apk; do
+              b=$(basename "$f")
+              cp "$f" "release/${b/jellyrust-android/jellyrust-$v-android}"
+            done
+          fi
           (cd release && sha256sum * > SHA256SUMS.txt)
           ./scripts/release-notes.sh "$v" > notes.md
           gh release create "v$v" release/* \
