@@ -1,0 +1,280 @@
+package io.github.patrick1916.jellyrust.ui.screens
+
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
+import io.github.patrick1916.jellyrust.BuildConfig
+import io.github.patrick1916.jellyrust.R
+import io.github.patrick1916.jellyrust.api.User
+import io.github.patrick1916.jellyrust.data.Session
+import io.github.patrick1916.jellyrust.data.SubtitleMode
+import io.github.patrick1916.jellyrust.data.Updater
+import io.github.patrick1916.jellyrust.ui.JrColors
+import io.github.patrick1916.jellyrust.ui.components.JrIcon
+import io.github.patrick1916.jellyrust.ui.components.focusRing
+import io.github.patrick1916.jellyrust.ui.components.userMessage
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen() {
+    val settings = Session.settings
+    val login = Session.login ?: return
+    val api = Session.api ?: return
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var user by remember { mutableStateOf<User?>(null) }
+    var autoplay by remember { mutableStateOf<Boolean?>(null) }
+    var hwdec by remember { mutableStateOf(settings.hardwareDecoding) }
+    var autoSkip by remember { mutableStateOf(settings.autoSkipIntro) }
+    var subMode by remember { mutableStateOf(settings.subtitleMode) }
+    var alang by remember { mutableStateOf(settings.audioLanguages) }
+    var slang by remember { mutableStateOf(settings.subtitleLanguages) }
+    var subScale by remember { mutableFloatStateOf(settings.subtitleScale.toFloat()) }
+    var checkUpdates by remember { mutableStateOf(settings.checkUpdates) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var confirmLogout by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { user = api.currentUser() }
+        runCatching { autoplay = api.nextEpisodeAutoPlay() }
+    }
+
+    Column(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Einstellungen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(JrColors.accentSoft), contentAlignment = Alignment.Center) {
+                    Text(login.userName.take(1).uppercase(), fontWeight = FontWeight.Bold, color = JrColors.accentHover)
+                    user?.let { u -> api.userImageUrl(u)?.let { AsyncImage(it, null, Modifier.size(52.dp), contentScale = ContentScale.Crop) } }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(login.userName, fontWeight = FontWeight.SemiBold)
+                    Text(login.serverName.ifBlank { login.server }, color = JrColors.muted, style = MaterialTheme.typography.bodySmall)
+                    Text(login.server, color = JrColors.faint, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(onClick = { confirmLogout = true }) {
+                    JrIcon(R.drawable.ic_logout, null, size = 18.dp)
+                    Text("Abmelden", Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+
+        Header("Wiedergabe")
+        Card {
+            Toggle(
+                "Hardware-Dekodierung",
+                "Schont den Akku. Bei Bildfehlern ausschalten; dann dekodiert mpv in Software.",
+                hwdec,
+            ) { hwdec = it; settings.hardwareDecoding = it }
+            autoplay?.let { ap ->
+                Toggle(
+                    "Nächste Folge automatisch abspielen",
+                    "Gilt für dein Jellyfin-Konto, also auch am PC und Fernseher.",
+                    ap,
+                ) { v ->
+                    autoplay = v
+                    scope.launch {
+                        try {
+                            api.setNextEpisodeAutoPlay(v)
+                        } catch (e: Exception) {
+                            autoplay = !v
+                            error = e.userMessage()
+                        }
+                    }
+                }
+            }
+            Toggle("Intro automatisch überspringen", "Braucht Mediensegmente auf dem Server (z. B. Intro Skipper).", autoSkip) {
+                autoSkip = it; settings.autoSkipIntro = it
+            }
+        }
+
+        Header("Sprache")
+        Card {
+            OutlinedTextField(
+                value = alang,
+                onValueChange = { alang = it; settings.audioLanguages = it },
+                label = { Text("Bevorzugte Tonspur (Sprachcodes)") },
+                supportingText = { Text("z. B. deu,ger,de oder eng,en") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = slang,
+                onValueChange = { slang = it; settings.subtitleLanguages = it },
+                label = { Text("Bevorzugte Untertitel (Sprachcodes)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Untertitel beim Start", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
+            SubtitleMode.entries.forEach { m ->
+                Row(
+                    Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                        .clickable { subMode = m; settings.subtitleMode = m },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = subMode == m, onClick = { subMode = m; settings.subtitleMode = m })
+                    Text(m.label)
+                }
+            }
+            Text("Untertitelgröße: ${subScale.toInt()} %", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
+            Slider(
+                value = subScale,
+                onValueChange = { subScale = it },
+                onValueChangeFinished = { settings.subtitleScale = subScale.toInt() },
+                valueRange = 50f..200f,
+                steps = 14,
+            )
+        }
+
+        Header("Über")
+        Card {
+            Text("JellyRust ${BuildConfig.VERSION_NAME} für Android", fontWeight = FontWeight.Medium)
+            Text("Wiedergabe mit mpv (FFmpeg): spielt nahezu alle Video- und Tonformate direkt ab.", color = JrColors.muted, style = MaterialTheme.typography.bodySmall)
+            Toggle("Nach Updates suchen", "Beim Start auf GitHub nach einer neuen Version schauen.", checkUpdates) {
+                checkUpdates = it; settings.checkUpdates = it
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {
+                    updateStatus = "Suche …"
+                    scope.launch {
+                        updateStatus = try {
+                            val u = Updater.check()
+                            if (u == null) "Du hast die neueste Version." else "Version ${u.version} ist verfügbar."
+                        } catch (e: Exception) {
+                            "Prüfen fehlgeschlagen: ${e.userMessage()}"
+                        }
+                    }
+                }) { Text("Jetzt prüfen") }
+                updateStatus?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall) }
+            }
+            Updater.available?.let { u ->
+                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, u.apkUrl.toUri())) }) {
+                    JrIcon(R.drawable.ic_download, null, size = 18.dp)
+                    Text("Version ${u.version} herunterladen", Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+        error?.let { Text(it, color = JrColors.error) }
+    }
+
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Abmelden?") },
+            text = { Text("Du kannst dich jederzeit wieder anmelden.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLogout = false
+                    scope.launch {
+                        runCatching { api.logout() }
+                        Session.signOut()
+                    }
+                }) { Text("Abmelden") }
+            },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@Composable
+private fun Header(text: String) {
+    Text(text, Modifier.padding(top = 12.dp, start = 4.dp), color = JrColors.accentHover, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(JrColors.surface).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { content() }
+}
+
+@Composable
+private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title)
+            subtitle?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall) }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = JrColors.accent, checkedThumbColor = Color.White),
+        )
+    }
+}
+
+/** Hinweis oben, wenn eine neue Version auf GitHub liegt. */
+@Composable
+fun UpdateBanner() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        if (Session.settings.checkUpdates && Updater.available == null) runCatching { Updater.check() }
+    }
+    val u = Updater.available
+    AnimatedVisibility(visible = u != null && !Updater.dismissed) {
+        if (u == null) return@AnimatedVisibility
+        Row(
+            Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(12.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp)).background(JrColors.surface2).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("JellyRust ${u.version} ist verfügbar.", Modifier.weight(1f))
+            TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, u.apkUrl.toUri())) }) { Text("Laden") }
+            TextButton(onClick = { Updater.dismissed = true }) { Text("Später") }
+        }
+    }
+}

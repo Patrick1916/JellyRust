@@ -1,13 +1,14 @@
 # JellyRust
 
 Ein schneller, nativer Jellyfin-Player für **Windows und Linux**, geschrieben in Rust.
+Dazu gibt es eine **Android-App** (Kotlin, ebenfalls mit mpv) und eine **Samsung-TV-App**.
 Oberfläche mit [Slint](https://slint.dev), Wiedergabe mit [libmpv](https://mpv.io) –
 kein eingebetteter Browser, kein Electron.
 
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Samsung-TV-App, Ausschalt-Timer, Autoplay-Schalter** (Version 0.11.1). Getestet gegen Jellyfin 12.4.
+> Status: **Android-App** (Version 0.13.0). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 
@@ -113,6 +114,7 @@ Alle Pakete gibt es unter [Releases](../../releases). Was sich geändert hat, st
 | Linux | `…-linux-x86_64.flatpak` | `flatpak install --user jellyrust-…-linux-x86_64.flatpak` |
 | Arch, CachyOS, Manjaro | `…-linux-x86_64.pkg.tar.zst` | `sudo pacman -U jellyrust-…-linux-x86_64.pkg.tar.zst`. Holt mpv und Co. selbst, legt den Startmenü-Eintrag an |
 | Linux | `…-linux-x86_64.tar.gz` | Nur das Programm zum Entpacken (kein pacman-Paket), braucht libmpv vom System (siehe unten) |
+| Android (Handy, Tablet) | `…-android-arm64.apk` | Native App mit mpv, spielt praktisch jedes Format direkt ab. Auf dem Handy öffnen und Installation erlauben; Details in [android/README.md](android/README.md). Ältere 32-Bit-Geräte: `…-android-armv7.apk`; wer unsicher ist, nimmt `…-android.apk` (passt überall, ist aber größer) |
 | Samsung-Fernseher | `…-samsung-tv.wgt` | Tizen-App für die Fernbedienung. Installation im Entwicklermodus, Schritt für Schritt in [tizen/README.md](tizen/README.md) |
 
 **Updates:** JellyRust sucht beim Start und danach alle sechs Stunden nach einer neuen
@@ -195,6 +197,8 @@ crates/jf-api     schlanker Jellyfin-API-Client (reqwest + serde), Jellyfin 12.x
 crates/seerr      Seerr-Client: Anmeldung mit Jellyfin-Benutzer, Suche, Anfragen
 crates/jr-player  libmpv-Anbindung: Steuerung, Ereignisse, OpenGL-Render-API
 app/              die App: Slint-Oberfläche (app/ui) und Logik (app/src)
+android/          Android-App: Kotlin, Jetpack Compose, libmpv (siehe android/README.md)
+tizen/            Samsung-TV-App (TypeScript)
 scripts/          CI-Hilfen: Jellyfin-Testserver, libmpv für Windows, Smoke-Test, Release-Notizen
 ```
 

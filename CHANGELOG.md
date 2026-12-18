@@ -8,6 +8,34 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.13.0] – 2026-12-18
+
+JellyRust gibt es jetzt auch für Android.
+
+### Neu
+- **Android-App** (Handy und Tablet, ab Android 8): eine echte, native App in
+  Kotlin mit Jetpack Compose, kein eingebetteter Browser. Wiedergabe mit mpv
+  wie am PC: Hardware-Dekodierung über MediaCodec, alles andere dekodiert
+  FFmpeg in Software. Damit laufen HEVC/H.265, AV1, VP9, 10-Bit und HDR,
+  DTS, Dolby TrueHD, E-AC-3, FLAC sowie ASS/SSA- und PGS-Untertitel direkt,
+  ohne dass der Server umwandeln muss.
+- Anmeldung mit Benutzername und Passwort oder per Quick Connect.
+- Startseite mit Titelbild, „Weiterschauen“, „Als Nächstes“ und „Neu in …“;
+  Bibliotheken als Posterraster mit Sortierung und „Nur ungesehene“;
+  Detailseiten mit Staffeln, Folgenliste, Besetzung, ähnlichen Titeln,
+  Genres und Dateiinfo; Suche nach Titeln und Personen; Favoriten.
+- Player: Ton- und Untertitelspur wählen, Tempo, Doppeltippen zum Spulen,
+  Vorschaubilder beim Spulen (Trickplay), „Intro überspringen“ und
+  „Abspann überspringen“ (Mediensegmente), nächste Folge mit Countdown
+  (Jellyfin-Kontoeinstellung „Nächste Folge automatisch“), Endzeit,
+  Bild-in-Bild, Pause bei Anruf oder abgezogenem Kopfhörer. Der Stand wird
+  laufend an Jellyfin gemeldet.
+- Einstellungen: Hardware-Dekodierung, bevorzugte Ton- und
+  Untertitelsprachen, Untertitelgröße, Intro automatisch überspringen.
+- Meldet neue Versionen und lädt auf Wunsch die passende APK.
+- Bedienbar mit Fernbedienung und Tastatur (Grundlage für Fire TV und
+  Android TV).
+
 ## [0.12.0] – 2026-12-18
 
 IMDb-Wertungen bis hinunter zur einzelnen Folge und mehr Auswahl beim
