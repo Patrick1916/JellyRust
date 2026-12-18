@@ -112,6 +112,34 @@ export component Chip inherits Rectangle {
 }
 
 // Bildkarte für Poster (2:3) und Vorschaubilder (16:9).
+// Gelbes IMDb-Schild mit Wertung.
+export component ImdbBadge inherits Rectangle {
+    in property <string> value;
+    height: 20px;
+    width: badge-row.preferred-width;
+    border-radius: 4px;
+    background: #f5c518;
+    badge-row := HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 5px;
+        Text {
+            text: "IMDb";
+            color: #000000;
+            font-size: 11px;
+            font-weight: 900;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            color: #000000;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component MediaCard inherits Rectangle {
     in property <ItemCard> data;
     in property <length> card-width: 170px;
@@ -214,6 +242,12 @@ export component MediaCard inherits Rectangle {
                     font-size: 11px;
                     font-weight: 700;
                 }
+            }
+
+            if root.data.imdb != "": ImdbBadge {
+                x: 8px;
+                y: parent.height - self.height - (root.data.progress > 0 && !root.data.played ? 20px : 8px);
+                value: root.data.imdb;
             }
 
             if root.data.played: Rectangle {

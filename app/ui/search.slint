@@ -1,6 +1,6 @@
-import { ScrollView, Spinner } from "std-widgets.slint";
+import { ScrollView, Spinner, ComboBox, Switch } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { SearchState, ItemCard } from "state.slint";
+import { SearchState, ItemCard, RequestChoice } from "state.slint";
 import { MediaCard, SearchField, PillButton, Icon, IconButton, PeopleRow } from "components.slint";
 
 // Raster aus Posterkarten.
@@ -53,6 +53,57 @@ export component SectionTitle inherits HorizontalLayout {
     }
 }
 
+// Umschaltbarer Chip (Staffel, Tag) im Anfrage-Dialog.
+component ChoiceChip inherits Rectangle {
+    in property <RequestChoice> data;
+    callback toggled();
+    height: 30px;
+    width: max(40px, chip-row.preferred-width);
+    border-radius: 15px;
+    background: !root.data.enabled ? Theme.surface-2 : (root.data.on ? Theme.accent : (chip-ta.has-hover ? Theme.surface-2 : transparent));
+    border-width: 1px;
+    border-color: root.data.on && root.data.enabled ? Theme.accent : Theme.border;
+    chip-row := HorizontalLayout {
+        alignment: center;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        Text {
+            text: root.data.label;
+            color: root.data.enabled ? Theme.text : Theme.faint;
+            font-size: 13px;
+            font-weight: root.data.on ? 700 : 400;
+            vertical-alignment: center;
+        }
+        if root.data.note != "": Text {
+            text: root.data.note;
+            color: Theme.faint;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+    chip-ta := TouchArea {
+        enabled: root.data.enabled;
+        mouse-cursor: root.data.enabled ? pointer : default;
+        clicked => { root.toggled(); }
+    }
+}
+
+// Beschriftete Zeile im Anfrage-Dialog.
+component OptionRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+    vertical-stretch: 0;
+    Text {
+        width: 120px;
+        text: root.label;
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    @children
+}
+
 // Dialog zum Anfragen eines fehlenden Titels bei Seerr.
 export component RequestDialog inherits Rectangle {
     background: #000000b0;
@@ -62,9 +113,12 @@ export component RequestDialog inherits Rectangle {
         clicked => { SearchState.close-request(); }
     }
 
-    Rectangle {
-        width: min(680px, root.width - 80px);
-        height: min(352px, root.height - 80px);
+    dialog := Rectangle {
+        property <bool> has-options: SearchState.request-possible
+            && (SearchState.request-options-loading || SearchState.request-seasons.length > 0
+                || SearchState.request-can-4k || SearchState.request-advanced);
+        width: min(self.has-options ? 820px : 680px, root.width - 80px);
+        height: min(self.has-options ? 640px : 352px, root.height - 80px);
         background: Theme.surface;
         border-radius: 16px;
         border-width: 1px;
@@ -121,11 +175,109 @@ export component RequestDialog inherits Rectangle {
                     preferred-height: 0px;
                     content-height: max(self.height, overview-text.preferred-height);
                     overview-text := Text {
+                        y: 0;
                         width: overview-flick.width;
+                        height: self.preferred-height;
                         text: SearchState.request-card.overview;
                         color: Theme.text;
                         wrap: word-wrap;
                         vertical-alignment: top;
+                    }
+                }
+                if dialog.has-options: VerticalLayout {
+                    spacing: 10px;
+                    vertical-stretch: 0;
+                    Rectangle {
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                    if SearchState.request-options-loading: HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Spinner {
+                            indeterminate: true;
+                            width: 18px;
+                            height: 18px;
+                        }
+                        Text {
+                            text: "Lade Auswahl von Seerr …";
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if SearchState.request-seasons.length > 0: OptionRow {
+                        label: "Staffeln";
+                        // Viele Staffeln: mit dem Mausrad seitlich blättern.
+                        season-flick := Flickable {
+                            height: 30px;
+                            horizontal-stretch: 1;
+                            content-width: max(self.width, season-chips.preferred-width);
+                            season-chips := HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                for c[i] in SearchState.request-seasons: ChoiceChip {
+                                    data: c;
+                                    toggled => { SearchState.toggle-request-season(i); }
+                                }
+                            }
+                        }
+                    }
+                    if SearchState.request-can-4k: OptionRow {
+                        label: "Qualität";
+                        Switch {
+                            text: "In 4K anfragen";
+                            checked <=> SearchState.request-4k;
+                            toggled => { SearchState.request-4k-changed(); }
+                        }
+                    }
+                    if SearchState.request-advanced && SearchState.request-servers.length > 1: OptionRow {
+                        label: "Server";
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: SearchState.request-servers;
+                            current-index <=> SearchState.request-server;
+                            selected => { SearchState.request-server-changed(); }
+                        }
+                    }
+                    if SearchState.request-advanced && SearchState.request-profiles.length > 0: OptionRow {
+                        label: "Qualitätsprofil";
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: SearchState.request-profiles;
+                            current-index <=> SearchState.request-profile;
+                        }
+                    }
+                    if SearchState.request-advanced && SearchState.request-folders.length > 0: OptionRow {
+                        label: "Zielordner";
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: SearchState.request-folders;
+                            current-index <=> SearchState.request-folder;
+                        }
+                    }
+                    if SearchState.request-advanced && SearchState.request-languages.length > 0: OptionRow {
+                        label: "Sprachprofil";
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: SearchState.request-languages;
+                            current-index <=> SearchState.request-language;
+                        }
+                    }
+                    if SearchState.request-advanced && SearchState.request-tags.length > 0: OptionRow {
+                        label: "Tags";
+                        tag-flick := Flickable {
+                            height: 30px;
+                            horizontal-stretch: 1;
+                            content-width: max(self.width, tag-chips.preferred-width);
+                            tag-chips := HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                for c[i] in SearchState.request-tags: ChoiceChip {
+                                    data: c;
+                                    toggled => { SearchState.toggle-request-tag(i); }
+                                }
+                            }
+                        }
                     }
                 }
                 if SearchState.request-info != "": Text {

@@ -90,6 +90,7 @@ pub fn card_for(item: &BaseItemDto) -> ItemCard {
         favorite: data.is_some_and(|d| d.is_favorite),
         progress: progress(item),
         badge: Default::default(),
+        imdb: Default::default(),
     }
 }
 

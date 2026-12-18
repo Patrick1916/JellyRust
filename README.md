@@ -31,6 +31,8 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
   Bibliothek; mit Seerr zusätzlich die Titel, die dir von der Person noch fehlen, zum Anfragen
 - **Serien** mit Staffelübersicht (alle Staffeln als Kacheln mit Stand) und Folgenliste; „Abspielen“ startet die nächste ungesehene
   Folge, danach geht es automatisch weiter
+- **IMDb-Wertungen** direkt von IMDb für Filme, Serien und jede einzelne Folge; Staffelkacheln
+  zeigen den Durchschnitt ihrer Folgen
 - **Ähnliche Titel** auf Film- und Serienseiten
 - **Mittlere Maustaste** zum automatischen Scrollen (klicken, Maus bewegen)
 - **Favoriten** als eigene Seite in der Seitenleiste
@@ -43,7 +45,9 @@ Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 - **Discord-Status** (abschaltbar): zeigt Titel bzw. Serie und Folge, ohne Programmnamen
 - **Seerr-Anbindung** (optional, unter *Einstellungen*): Die Suche zeigt auch Filme und
   Serien, die noch fehlen, gekennzeichnet („Fehlt“, „Angefragt“ …), und fragt sie mit
-  einem Klick bei Seerr an. Angemeldet wird mit dem Jellyfin-Benutzer (Quick Connect
+  einem Klick bei Seerr an. Bei Serien lassen sich einzelne Staffeln wählen, dazu 4K und
+  (mit der Seerr-Berechtigung „Erweiterte Anfragen“) Server, Qualitätsprofil, Zielordner,
+  Sprachprofil und Tags. Angemeldet wird mit dem Jellyfin-Benutzer (Quick Connect
   oder Passwort)
 - **Player** mit libmpv direkt im Fenster (Direct Play, Transcoding nur als Rückfall)
   - Seekbar mit Zeitvorschau, 10 s zurück / 30 s vor, nächste Folge

@@ -8,6 +8,29 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.12.0] – 2026-12-18
+
+IMDb-Wertungen bis hinunter zur einzelnen Folge und mehr Auswahl beim
+Anfragen über Seerr.
+
+### Neu
+- IMDb-Wertungen je Staffel und je Folge: Auf der Serienseite trägt jede
+  Folge in der Liste ihr IMDb-Schild mit Wertung, jede Staffelkachel den
+  Durchschnitt ihrer Folgen („Ø 8,4“; IMDb selbst führt keine Wertung je
+  Staffel). Auch die Folgenseite zeigt die Wertung der Folge.
+- IMDb-Wertungen kommen jetzt direkt von IMDb, ohne Schlüssel und auch
+  ohne Seerr, für Filme, Serien und Folgen. Geladen wird einmal je Serie,
+  danach bleibt alles einige Stunden im Speicher.
+- Seerr: Beim Anfragen lässt sich jetzt auswählen, was angefragt wird.
+  Bei Serien die einzelnen Staffeln (vorhandene und schon angefragte sind
+  gekennzeichnet), „In 4K anfragen“ (wenn Seerr einen 4K-Server hat und du
+  4K anfragen darfst) und mit der Seerr-Berechtigung „Erweiterte Anfragen“
+  auch Server, Qualitätsprofil, Zielordner (mit freiem Platz),
+  Sprachprofil und Tags. Vorgewählt sind die Voreinstellungen aus Seerr.
+
+### Behoben
+- Seerr-Anfrage: Kurze Beschreibungen standen mitten im Dialog statt oben.
+
 ## [0.11.2] – 2026-12-17
 
 Korrekturen an der Fernseher-App nach dem ersten Test am echten Gerät.
@@ -371,6 +394,7 @@ Meilenstein 4, Teile 1 und 2: Player und Seerr.
   Fortschritt wird an den Server gemeldet, Folgen laufen automatisch weiter.
 - Builds für Windows und Linux.
 
+[0.12.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.12.0
 [0.11.2]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.2
 [0.11.1]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.1
 [0.11.0]: https://github.com/Patrick1916/JellyRust/releases/tag/v0.11.0

@@ -197,6 +197,124 @@ impl RawResult {
     }
 }
 
+fn service_name(media_type: MediaType) -> &'static str {
+    match media_type {
+        MediaType::Movie => "radarr",
+        MediaType::Tv => "sonarr",
+    }
+}
+
+fn request_body(media_type: MediaType, tmdb_id: i64, o: &RequestOptions) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "mediaType": media_type.as_str(),
+        "mediaId": tmdb_id,
+    });
+    let map = body.as_object_mut().expect("Objekt");
+    if media_type == MediaType::Tv {
+        map.insert(
+            "seasons".into(),
+            match &o.seasons {
+                Some(list) => serde_json::json!(list),
+                None => serde_json::json!("all"),
+            },
+        );
+    }
+    if o.is4k {
+        map.insert("is4k".into(), true.into());
+    }
+    if let Some(id) = o.server_id {
+        map.insert("serverId".into(), id.into());
+    }
+    if let Some(id) = o.profile_id {
+        map.insert("profileId".into(), id.into());
+    }
+    if let Some(folder) = &o.root_folder {
+        map.insert("rootFolder".into(), folder.clone().into());
+    }
+    if let Some(id) = o.language_profile_id {
+        map.insert("languageProfileId".into(), id.into());
+    }
+    if !o.tags.is_empty() {
+        map.insert("tags".into(), serde_json::json!(o.tags));
+    }
+    body
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawTv {
+    #[serde(default)]
+    seasons: Vec<RawTvSeason>,
+    #[serde(default)]
+    media_info: Option<RawTvMedia>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawTvSeason {
+    season_number: i32,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    episode_count: Option<i32>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct RawTvMedia {
+    seasons: Vec<RawSeasonStatus>,
+    requests: Vec<RawRequest>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct RawSeasonStatus {
+    season_number: i32,
+    status: i64,
+    status4k: i64,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct RawRequest {
+    /// 1 wartet, 2 freigegeben, 3 abgelehnt, 4 fehlgeschlagen, 5 erledigt.
+    status: i64,
+    is4k: bool,
+    seasons: Vec<RawSeasonStatus>,
+}
+
+impl RawTv {
+    fn into_seasons(self) -> Vec<SeasonInfo> {
+        let media = self.media_info.unwrap_or_default();
+        self.seasons
+            .into_iter()
+            .map(|s| {
+                let n = s.season_number;
+                let st = media.seasons.iter().find(|m| m.season_number == n);
+                let requested = |four_k: bool| {
+                    media.requests.iter().any(|r| {
+                        r.is4k == four_k
+                            && matches!(r.status, 1 | 2)
+                            && r.seasons.iter().any(|x| x.season_number == n)
+                    })
+                };
+                SeasonInfo {
+                    number: n,
+                    name: s
+                        .name
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| format!("Staffel {n}")),
+                    episode_count: s.episode_count.unwrap_or(0),
+                    status: Availability::from_code(st.map_or(0, |m| m.status)),
+                    status_4k: Availability::from_code(st.map_or(0, |m| m.status4k)),
+                    requested: requested(false),
+                    requested_4k: requested(true),
+                }
+            })
+            .collect()
+    }
+}
+
 /// Besetzung und Team zusammenführen: doppelte Titel weg, neueste zuerst.
 fn merge_credits(raw: RawCredits) -> Vec<SearchResult> {
     let mut seen = std::collections::HashSet::new();
@@ -222,9 +340,41 @@ pub struct User {
     pub jellyfin_username: Option<String>,
     #[serde(default)]
     pub username: Option<String>,
+    /// Berechtigungen als Bitfeld (siehe [`permission`]).
+    #[serde(default)]
+    pub permissions: i64,
+}
+
+/// Berechtigungen in Seerr (Bitwerte von `permissions`).
+pub mod permission {
+    pub const ADMIN: i64 = 2;
+    pub const MANAGE_REQUESTS: i64 = 16;
+    pub const REQUEST_4K: i64 = 1024;
+    pub const REQUEST_4K_MOVIE: i64 = 2048;
+    pub const REQUEST_4K_TV: i64 = 4096;
+    pub const REQUEST_ADVANCED: i64 = 8192;
 }
 
 impl User {
+    fn has(&self, bits: i64) -> bool {
+        self.permissions & permission::ADMIN != 0 || self.permissions & bits != 0
+    }
+
+    /// Darf Server, Qualitätsprofil, Zielordner usw. selbst wählen
+    /// (sonst nimmt Seerr die Voreinstellungen).
+    pub fn can_choose_options(&self) -> bool {
+        self.has(permission::MANAGE_REQUESTS | permission::REQUEST_ADVANCED)
+    }
+
+    /// Darf in 4K anfragen.
+    pub fn can_request_4k(&self, media_type: MediaType) -> bool {
+        let specific = match media_type {
+            MediaType::Movie => permission::REQUEST_4K_MOVIE,
+            MediaType::Tv => permission::REQUEST_4K_TV,
+        };
+        self.has(permission::REQUEST_4K | specific)
+    }
+
     pub fn name(&self) -> String {
         self.display_name
             .clone()
@@ -251,6 +401,105 @@ pub struct Ratings {
     /// IMDb-Bewertung (0–10).
     pub imdb: Option<f64>,
     pub imdb_url: Option<String>,
+}
+
+/// Ein Radarr- bzw. Sonarr-Server, den Seerr für Anfragen nutzt.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Server {
+    pub id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub is4k: bool,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub active_profile_id: Option<i64>,
+    #[serde(default)]
+    pub active_directory: Option<String>,
+    #[serde(default)]
+    pub active_language_profile_id: Option<i64>,
+    #[serde(default)]
+    pub active_tags: Vec<i64>,
+}
+
+/// Qualitäts- oder Sprachprofil.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Profile {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RootFolder {
+    #[serde(default)]
+    pub id: Option<i64>,
+    pub path: String,
+    /// Freier Platz in Byte.
+    #[serde(default)]
+    pub free_space: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Tag {
+    pub id: i64,
+    pub label: String,
+}
+
+/// Auswahl eines Servers: Profile, Zielordner, Sprachprofile, Tags.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerDetails {
+    pub server: Server,
+    #[serde(default)]
+    pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub root_folders: Vec<RootFolder>,
+    #[serde(default)]
+    pub language_profiles: Option<Vec<Profile>>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+}
+
+/// Eine Staffel einer Serie und ob sie schon da oder angefragt ist.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeasonInfo {
+    pub number: i32,
+    pub name: String,
+    pub episode_count: i32,
+    /// Stand in normaler Qualität bzw. in 4K.
+    pub status: Availability,
+    pub status_4k: Availability,
+    /// Offene oder freigegebene Anfrage (normal / 4K).
+    pub requested: bool,
+    pub requested_4k: bool,
+}
+
+impl SeasonInfo {
+    /// Kann diese Staffel (in der gewählten Qualität) angefragt werden?
+    pub fn requestable(&self, is4k: bool) -> bool {
+        let (status, requested) = if is4k {
+            (self.status_4k, self.requested_4k)
+        } else {
+            (self.status, self.requested)
+        };
+        !requested && matches!(status, Availability::Unknown | Availability::Deleted)
+    }
+}
+
+/// Was bei einer Anfrage mitgeschickt wird. Leere Felder überlassen die
+/// Wahl Seerr (Voreinstellungen des Servers).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequestOptions {
+    /// Serien: diese Staffeln; `None` = alle fehlenden.
+    pub seasons: Option<Vec<i32>>,
+    pub is4k: bool,
+    pub server_id: Option<i64>,
+    pub profile_id: Option<i64>,
+    pub root_folder: Option<String>,
+    pub language_profile_id: Option<i64>,
+    pub tags: Vec<i64>,
 }
 
 #[derive(Clone)]
@@ -551,19 +800,59 @@ impl Client {
 
     /// Fragt einen Film bzw. alle (fehlenden) Staffeln einer Serie an.
     pub async fn request_media(&self, media_type: MediaType, tmdb_id: i64) -> Result<()> {
-        let body = match media_type {
-            MediaType::Movie => serde_json::json!({ "mediaType": "movie", "mediaId": tmdb_id }),
-            MediaType::Tv => {
-                serde_json::json!({ "mediaType": "tv", "mediaId": tmdb_id, "seasons": "all" })
-            }
-        };
+        self.request_with(media_type, tmdb_id, &RequestOptions::default())
+            .await
+    }
+
+    /// Anfrage mit Auswahl (Staffeln, 4K, Server, Profil, Zielordner …).
+    pub async fn request_with(
+        &self,
+        media_type: MediaType,
+        tmdb_id: i64,
+        options: &RequestOptions,
+    ) -> Result<()> {
         let resp = self
             .request(Method::POST, "request")
-            .json(&body)
+            .json(&request_body(media_type, tmdb_id, options))
             .send()
             .await?;
         Self::check(resp).await?;
         Ok(())
+    }
+
+    /// Radarr- (Filme) bzw. Sonarr-Server (Serien), die Seerr kennt.
+    pub async fn servers(&self, media_type: MediaType) -> Result<Vec<Server>> {
+        let resp = self
+            .request(
+                Method::GET,
+                &format!("service/{}", service_name(media_type)),
+            )
+            .send()
+            .await?;
+        Ok(Self::check(resp).await?.json().await?)
+    }
+
+    /// Profile, Zielordner, Sprachprofile und Tags eines Servers.
+    pub async fn server_details(&self, media_type: MediaType, id: i64) -> Result<ServerDetails> {
+        let resp = self
+            .request(
+                Method::GET,
+                &format!("service/{}/{id}", service_name(media_type)),
+            )
+            .send()
+            .await?;
+        Ok(Self::check(resp).await?.json().await?)
+    }
+
+    /// Staffeln einer Serie mit ihrem Stand bei Seerr.
+    pub async fn tv_seasons(&self, tmdb_id: i64, language: &str) -> Result<Vec<SeasonInfo>> {
+        let resp = self
+            .request(Method::GET, &format!("tv/{tmdb_id}"))
+            .query(&[("language", language)])
+            .send()
+            .await?;
+        let raw: RawTv = Self::check(resp).await?.json().await?;
+        Ok(raw.into_seasons())
     }
 
     /// Lädt ein Poster von TMDB (ohne Seerr-Sitzung).
@@ -702,6 +991,114 @@ mod tests {
         assert!(results[1].availability.requestable());
 
         c.request_media(MediaType::Tv, 1399).await.unwrap();
+    }
+
+    #[test]
+    fn request_bodies() {
+        assert_eq!(
+            request_body(MediaType::Movie, 5, &RequestOptions::default()),
+            serde_json::json!({"mediaType": "movie", "mediaId": 5})
+        );
+        let o = RequestOptions {
+            seasons: Some(vec![1, 3]),
+            is4k: true,
+            server_id: Some(2),
+            profile_id: Some(7),
+            root_folder: Some("/tv".into()),
+            language_profile_id: Some(1),
+            tags: vec![4, 5],
+        };
+        assert_eq!(
+            request_body(MediaType::Tv, 9, &o),
+            serde_json::json!({"mediaType": "tv", "mediaId": 9, "seasons": [1, 3],
+                "is4k": true, "serverId": 2, "profileId": 7, "rootFolder": "/tv",
+                "languageProfileId": 1, "tags": [4, 5]})
+        );
+    }
+
+    #[test]
+    fn permissions() {
+        let user = |p| User {
+            id: 1,
+            display_name: None,
+            jellyfin_username: None,
+            username: None,
+            permissions: p,
+        };
+        assert!(!user(32).can_choose_options());
+        assert!(user(8192).can_choose_options());
+        assert!(user(16).can_choose_options());
+        assert!(user(2).can_choose_options());
+        assert!(user(2).can_request_4k(MediaType::Tv));
+        assert!(user(2048).can_request_4k(MediaType::Movie));
+        assert!(!user(2048).can_request_4k(MediaType::Tv));
+    }
+
+    #[tokio::test]
+    async fn services_and_seasons() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/service/sonarr"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                {"id": 0, "name": "Sonarr", "is4k": false, "isDefault": true,
+                 "activeProfileId": 4, "activeDirectory": "/tv", "activeTags": []},
+                {"id": 1, "name": "Sonarr 4K", "is4k": true, "isDefault": true,
+                 "activeProfileId": 8, "activeDirectory": "/tv4k"}
+            ])))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/service/sonarr/0"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "server": {"id": 0, "name": "Sonarr", "is4k": false, "isDefault": true,
+                           "activeProfileId": 4, "activeDirectory": "/tv",
+                           "activeLanguageProfileId": 1, "activeTags": [2]},
+                "profiles": [{"id": 4, "name": "HD-1080p"}, {"id": 5, "name": "Ultra-HD"}],
+                "rootFolders": [{"id": 1, "path": "/tv", "freeSpace": 1000, "totalSpace": 2000}],
+                "languageProfiles": [{"id": 1, "name": "Deutsch"}],
+                "tags": [{"id": 2, "label": "kinder"}]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/tv/1399"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 1399,
+                "seasons": [
+                    {"seasonNumber": 0, "name": "Specials", "episodeCount": 3},
+                    {"seasonNumber": 1, "name": "Staffel 1", "episodeCount": 10},
+                    {"seasonNumber": 2, "name": "", "episodeCount": 10},
+                    {"seasonNumber": 3, "name": "Staffel 3", "episodeCount": 8}
+                ],
+                "mediaInfo": {
+                    "status": 4,
+                    "seasons": [{"seasonNumber": 1, "status": 5, "status4k": 1}],
+                    "requests": [
+                        {"status": 1, "is4k": false, "seasons": [{"seasonNumber": 2}]},
+                        {"status": 3, "is4k": false, "seasons": [{"seasonNumber": 3}]}
+                    ]
+                }
+            })))
+            .mount(&server)
+            .await;
+        let c = Client::new(&server.uri()).unwrap().with_session("s");
+        let servers = c.servers(MediaType::Tv).await.unwrap();
+        assert_eq!(servers.len(), 2);
+        assert!(servers[1].is4k);
+        let d = c.server_details(MediaType::Tv, 0).await.unwrap();
+        assert_eq!(d.profiles[1].name, "Ultra-HD");
+        assert_eq!(d.root_folders[0].free_space, Some(1000));
+        assert_eq!(d.language_profiles.as_ref().unwrap()[0].name, "Deutsch");
+        assert_eq!(d.server.active_tags, vec![2]);
+        let seasons = c.tv_seasons(1399, "de").await.unwrap();
+        assert_eq!(seasons.len(), 4);
+        assert!(seasons[0].requestable(false));
+        assert!(!seasons[1].requestable(false));
+        assert!(seasons[1].requestable(true));
+        assert_eq!(seasons[2].name, "Staffel 2");
+        assert!(!seasons[2].requestable(false));
+        // Abgelehnte Anfrage hindert nicht.
+        assert!(seasons[3].requestable(false));
     }
 
     #[tokio::test]

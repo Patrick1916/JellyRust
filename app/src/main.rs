@@ -13,6 +13,7 @@ mod episode_panel;
 mod history;
 mod home;
 mod images;
+mod imdb_ratings;
 mod library;
 mod lists;
 mod nav;
@@ -236,6 +237,18 @@ fn wire_callbacks(ui: &AppWindow) {
         on_send_request,
         |s, ui| seerr_ui::send_request(&s, &ui)
     );
+    on!(SearchState, on_toggle_request_season, |s, ui, i| {
+        seerr_ui::toggle_season(&s, &ui, i)
+    });
+    on!(SearchState, on_toggle_request_tag, |s, ui, i| {
+        seerr_ui::toggle_tag(&s, &ui, i)
+    });
+    on!(SearchState, on_request_4k_changed, |s, ui| {
+        seerr_ui::quality_changed(&s, &ui)
+    });
+    on!(SearchState, on_request_server_changed, |s, ui| {
+        seerr_ui::server_changed(&s, &ui)
+    });
     on!(SearchState, on_close_request, |s, ui| {
         seerr_ui::close_request(&s, &ui)
     });

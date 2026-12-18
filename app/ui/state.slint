@@ -14,6 +14,8 @@ export struct ItemCard {
     progress: float,
     // Hinweis oben links auf dem Bild, z. B. "Angefragt"
     badge: string,
+    // IMDb-Wertung, z. B. „8,7“ bzw. „Ø 8,4“ bei Staffeln
+    imdb: string,
 }
 
 // Person in Besetzung und Team bzw. in der Suche.
@@ -58,6 +60,15 @@ export struct SeasonTab {
     name: string,
     // Kachel für die Staffelübersicht (Poster, Folgenzahl, gesehen)
     card: ItemCard,
+}
+
+// Wählbarer Eintrag im Anfrage-Dialog (Staffel, Tag).
+export struct RequestChoice {
+    label: string,
+    on: bool,
+    enabled: bool,
+    // z. B. „vorhanden“ oder „angefragt“
+    note: string,
 }
 
 // Gespeicherter Server (Serverwechsel).
@@ -309,6 +320,26 @@ export global SearchState {
     in property <string> request-state;
     in property <bool> request-possible;
     in property <bool> request-busy;
+    // Auswahl für die Anfrage: Staffeln, 4K, Server, Profile, Zielordner, Tags
+    in property <bool> request-options-loading;
+    in property <[RequestChoice]> request-seasons;
+    in property <bool> request-can-4k;
+    in-out property <bool> request-4k;
+    // Server, Profil usw. selbst wählen (Seerr-Berechtigung „Erweiterte Anfragen“)
+    in property <bool> request-advanced;
+    in property <[string]> request-servers;
+    in-out property <int> request-server;
+    in property <[string]> request-profiles;
+    in-out property <int> request-profile;
+    in property <[string]> request-folders;
+    in-out property <int> request-folder;
+    in property <[string]> request-languages;
+    in-out property <int> request-language;
+    in property <[RequestChoice]> request-tags;
+    callback toggle-request-season(int);
+    callback toggle-request-tag(int);
+    callback request-4k-changed();
+    callback request-server-changed();
     in property <[PersonCard]> people;
     callback open-person(int);
     callback query-changed();

@@ -138,6 +138,10 @@ pub struct DetailData {
     pub crew: Vec<jf_api::models::BaseItemPerson>,
     /// Ähnliche Titel, passend zu `similar_model`.
     pub similar: Vec<BaseItemDto>,
+    /// Bewertungen aus Seerr für die angezeigte Seite.
+    pub seerr_ratings: Option<seerr::Ratings>,
+    /// IMDb-Wertung der angezeigten Seite (und Kennung der Folge für den Link).
+    pub imdb_rating: Option<(f64, Option<String>)>,
 }
 
 /// Eigene Listen und der Dialog dazu.
@@ -186,6 +190,8 @@ pub struct SearchData {
     pub people: Vec<BaseItemDto>,
     /// Eintrag im offenen Anfrage-Dialog.
     pub request_item: Option<seerr::SearchResult>,
+    /// Auswahl im Anfrage-Dialog (Staffeln, Server, Profile …).
+    pub request: crate::seerr_ui::RequestForm,
 }
 
 /// Laufende Wiedergabe.
@@ -295,6 +301,8 @@ pub struct AppState {
     pub prefetched: RefCell<Option<crate::playback::Prepared>>,
     pub prefetch_timer: slint::Timer,
 
+    /// IMDb-Wertungen (Film, Serie, Staffel, Folge) mit Zwischenspeicher.
+    pub imdb: crate::imdb_ratings::ImdbState,
     /// Angemeldeter Seerr-Client, falls eingerichtet.
     pub seerr: RefCell<Option<seerr::Client>>,
     pub seerr_tokens: TokenStore,
@@ -339,6 +347,7 @@ impl AppState {
             tokens: TokenStore::new(&paths),
             seerr_tokens: TokenStore::seerr(&paths),
             seerr: RefCell::new(None),
+            imdb: Default::default(),
             prefetched: RefCell::new(None),
             syncplay: Default::default(),
             update: Default::default(),

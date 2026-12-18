@@ -7,7 +7,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::images::{self, ImageSpec};
 use crate::state::{AppState, run_ui};
-use crate::{AppWindow, DetailState, RatingChip, SeasonTab, cards, util};
+use crate::{AppWindow, DetailState, RatingChip, SeasonTab, cards, imdb_ratings, util};
 
 fn meta(item: &BaseItemDto) -> String {
     let mut parts = vec![];
@@ -63,9 +63,14 @@ fn chip(label: &str, value: String, note: &str, colors: (u32, u32), url: String)
     }
 }
 
-/// Bewertungen und Links zu IMDb, Rotten Tomatoes, TMDB und TVDB. Werte
-/// aus Seerr (falls verbunden) ergänzen die des Jellyfin-Servers.
-fn rating_chips(item: &BaseItemDto, seerr: Option<&seerr::Ratings>) -> Vec<RatingChip> {
+/// Bewertungen und Links zu IMDb, Rotten Tomatoes, TMDB und TVDB. Die
+/// IMDb-Wertung kommt direkt von IMDb, sonst aus Seerr; Rotten Tomatoes aus
+/// Seerr (falls verbunden) ergänzt die Werte des Jellyfin-Servers.
+fn rating_chips(
+    item: &BaseItemDto,
+    seerr: Option<&seerr::Ratings>,
+    imdb: Option<&(f64, Option<String>)>,
+) -> Vec<RatingChip> {
     let id = |key: &str| {
         item.provider_ids
             .iter()
@@ -74,10 +79,15 @@ fn rating_chips(item: &BaseItemDto, seerr: Option<&seerr::Ratings>) -> Vec<Ratin
             .filter(|v| !v.is_empty())
     };
     let mut chips = Vec::new();
-    let imdb_value = seerr.and_then(|r| r.imdb).map(decimal).unwrap_or_default();
-    let imdb_url = seerr
-        .and_then(|r| r.imdb_url.clone())
-        .or_else(|| id("Imdb").map(|i| format!("https://www.imdb.com/title/{i}/")));
+    let imdb_value = imdb
+        .map(|(v, _)| *v)
+        .or(seerr.and_then(|r| r.imdb))
+        .map(decimal)
+        .unwrap_or_default();
+    let imdb_url = id("Imdb")
+        .or_else(|| imdb.and_then(|(_, id)| id.clone()))
+        .map(|i| format!("https://www.imdb.com/title/{i}/"))
+        .or_else(|| seerr.and_then(|r| r.imdb_url.clone()));
     if let Some(url) = imdb_url {
         chips.push(chip("IMDb", imdb_value, "", (0xf5c518, 0x000000), url));
     }
@@ -140,9 +150,30 @@ fn rating_chips(item: &BaseItemDto, seerr: Option<&seerr::Ratings>) -> Vec<Ratin
     chips
 }
 
-/// Zeigt die Bewertungen; mit Seerr kommen IMDb- und Rotten-Tomatoes-Werte dazu.
+/// Baut die Bewertungs-Chips aus allem, was bisher geladen ist.
+fn update_chips(state: &AppState, ui: &AppWindow) {
+    let detail = state.detail.borrow();
+    let Some(item) = detail.item.as_ref() else {
+        return;
+    };
+    let chips = rating_chips(
+        item,
+        detail.seerr_ratings.as_ref(),
+        detail.imdb_rating.as_ref(),
+    );
+    ui.global::<DetailState>()
+        .set_ratings(ModelRc::new(VecModel::from(chips)));
+}
+
+/// Zeigt die Bewertungen; IMDb-Werte kommen direkt von IMDb (bei Folgen über
+/// die Serie), Rotten Tomatoes aus Seerr.
 fn show_ratings(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto, generation: u64) {
-    let chips = rating_chips(item, None);
+    {
+        let mut detail = state.detail.borrow_mut();
+        detail.seerr_ratings = None;
+        detail.imdb_rating = None;
+    }
+    let chips = rating_chips(item, None, None);
     let d = ui.global::<DetailState>();
     // Steht die TMDB-Wertung schon als Chip da, entfällt der Stern.
     if chips
@@ -152,6 +183,7 @@ fn show_ratings(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto, genera
         d.set_rating("".into());
     }
     d.set_ratings(ModelRc::new(VecModel::from(chips)));
+    load_imdb(state, item, generation);
     let media_type = match item.kind {
         BaseItemKind::Movie => seerr::MediaType::Movie,
         BaseItemKind::Series => seerr::MediaType::Tv,
@@ -168,7 +200,6 @@ fn show_ratings(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto, genera
     let Some(client) = state.seerr.borrow().clone() else {
         return;
     };
-    let item = item.clone();
     state.rt.spawn(async move {
         let ratings = match client.ratings(media_type, tmdb).await {
             Ok(r) => r,
@@ -181,10 +212,110 @@ fn show_ratings(state: &Rc<AppState>, ui: &AppWindow, item: &BaseItemDto, genera
             if s.detail.borrow().generation != generation {
                 return;
             }
-            let chips = rating_chips(&item, Some(&ratings));
-            ui.global::<DetailState>()
-                .set_ratings(ModelRc::new(VecModel::from(chips)));
+            s.detail.borrow_mut().seerr_ratings = Some(ratings);
+            update_chips(s, ui);
         });
+    });
+}
+
+/// IMDb-Wertung der Seite: Filme und Serien direkt, Folgen aus den Wertungen
+/// ihrer Serie (die Folge selbst hat in Jellyfin oft keine IMDb-Kennung).
+fn load_imdb(state: &Rc<AppState>, item: &BaseItemDto, generation: u64) {
+    let set = move |s: &Rc<AppState>, ui: &AppWindow, value: Option<(f64, Option<String>)>| {
+        if s.detail.borrow().generation != generation || value.is_none() {
+            return;
+        }
+        s.detail.borrow_mut().imdb_rating = value;
+        update_chips(s, ui);
+    };
+    match item.kind {
+        BaseItemKind::Movie | BaseItemKind::Series => {
+            if let Some(id) = imdb_ratings::imdb_id(item) {
+                imdb_ratings::title(state, &id, move |s, ui, rating| {
+                    set(s, ui, rating.map(|r| (r.value, None)));
+                });
+            }
+        }
+        BaseItemKind::Episode => {
+            let Some(series_id) = item.series_id.clone() else {
+                return;
+            };
+            let Some(client) = state.client() else { return };
+            let episode = item.clone();
+            state.rt.spawn(async move {
+                let series = client.item(&series_id).await;
+                run_ui(move |s, _ui| {
+                    if s.detail.borrow().generation != generation {
+                        return;
+                    }
+                    let series_imdb = series.ok().as_ref().and_then(imdb_ratings::imdb_id);
+                    match series_imdb {
+                        Some(sid) => imdb_ratings::series(s, &sid, move |s, ui, ratings| {
+                            let found = ratings.as_ref().and_then(|r| {
+                                r.episode(
+                                    imdb_ratings::imdb_id(&episode).as_deref(),
+                                    episode.parent_index_number,
+                                    episode.index_number,
+                                )
+                                .and_then(|e| Some((e.rating?.value, Some(e.imdb_id.clone()))))
+                            });
+                            set(s, ui, found);
+                        }),
+                        // Ohne Serienkennung: Folge direkt, falls sie eine hat.
+                        None => {
+                            if let Some(id) = imdb_ratings::imdb_id(&episode) {
+                                imdb_ratings::title(s, &id, move |s, ui, rating| {
+                                    set(s, ui, rating.map(|r| (r.value, None)));
+                                });
+                            }
+                        }
+                    }
+                });
+            });
+        }
+        _ => {}
+    }
+}
+
+/// Staffelkacheln (Durchschnitt) und Folgenliste mit IMDb-Wertungen versehen.
+fn show_series_imdb(state: &Rc<AppState>, generation: u64) {
+    let id = state
+        .detail
+        .borrow()
+        .item
+        .as_ref()
+        .filter(|i| i.kind == BaseItemKind::Series)
+        .and_then(imdb_ratings::imdb_id);
+    let Some(id) = id else { return };
+    imdb_ratings::series(state, &id, move |s, ui, ratings| {
+        if s.detail.borrow().generation != generation {
+            return;
+        }
+        let Some(ratings) = ratings else { return };
+        let detail = s.detail.borrow();
+        let tabs = ui.global::<DetailState>().get_seasons();
+        for (i, season) in detail.seasons.iter().enumerate() {
+            let label = imdb_ratings::season_label(&ratings, season);
+            if let Some(mut tab) = tabs.row_data(i)
+                && tab.id.as_str() == season.id
+                && tab.card.imdb.as_str() != label
+            {
+                tab.card.imdb = label.into();
+                tabs.set_row_data(i, tab);
+            }
+        }
+        for (i, episode) in detail.episodes.iter().enumerate() {
+            let value = imdb_ratings::episode_value(&ratings, episode)
+                .map(imdb_ratings::format)
+                .unwrap_or_default();
+            if let Some(mut card) = s.episodes_model.row_data(i)
+                && card.id.as_str() == episode.id
+                && card.imdb.as_str() != value
+            {
+                card.imdb = value.into();
+                s.episodes_model.set_row_data(i, card);
+            }
+        }
     });
 }
 
@@ -449,6 +580,7 @@ fn load_seasons(state: &Rc<AppState>, series_id: &str, generation: u64, fresh: b
             d.set_selected_season(selected as i32);
             load_season_images(s, ui, &seasons, generation);
             s.detail.borrow_mut().seasons = seasons;
+            show_series_imdb(s, generation);
             load_episodes(s, ui, selected, !fresh);
             load_season_people(s, selected);
         });
@@ -562,6 +694,8 @@ fn load_episodes(state: &Rc<AppState>, ui: &AppWindow, season_index: usize, keep
             s.episodes_model.set_vec(cards);
             let list = episodes.clone();
             s.detail.borrow_mut().episodes = episodes;
+            let detail_generation = s.detail.borrow().generation;
+            show_series_imdb(s, detail_generation);
             let model = s.episodes_model.clone();
             cards::load_all_images(s, &model, &list, cards::CardImage::Wide, None);
         });
