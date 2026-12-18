@@ -41,6 +41,9 @@ const appUrl = `http://127.0.0.1:${server.address().port}/`;
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+// Eingebaute Server-Adressen ersetzen: hier antwortet keine, also bleibt es bei der Eingabe
+const DEAD = 'http://127.0.0.1:9';
+await page.addInitScript((list) => { window.__JELLYRUST_SERVERS__ = list; }, [DEAD]);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => {
@@ -278,6 +281,17 @@ try {
   await key('ArrowDown');
   await key('ArrowDown');
   await shot('einstellungen');
+
+  // Frisch installiert: eine der eingebauten Adressen antwortet -> direkt Quick Connect
+  const fresh = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  fresh.on('pageerror', (e) => errors.push(String(e)));
+  await fresh.addInitScript((list) => { window.__JELLYRUST_SERVERS__ = list; }, [DEAD, JF]);
+  await fresh.goto(appUrl.replace('127.0.0.1', 'localhost')); // eigener, leerer Speicher
+  await fresh.waitForSelector('.qc-code', { timeout: 15000 });
+  check((await fresh.$('.login .input[placeholder^="z. B."]')) === null, 'eingebaute Adresse gefunden, ohne Tippen direkt bei Quick Connect');
+  await fresh.waitForTimeout(700);
+  await fresh.screenshot({ path: join(out, `${String(++step).padStart(2, '0')}-server-gefunden.png`) });
+  await fresh.close();
 
   check(errors.length === 0, 'keine Fehler in der Konsole' + (errors.length ? ': ' + errors.join(' / ') : ''));
   console.log('\nAlles gut. Bilder in', out);

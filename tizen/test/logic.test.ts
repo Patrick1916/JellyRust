@@ -98,3 +98,18 @@ test('Geräteprofil: Fernseher spielt MKV/HEVC direkt, Bildschirm-Untertitel wer
   assert.equal(p.SubtitleProfiles.find((s) => s.Format === 'srt')?.Method, 'External');
   assert.equal((deviceProfile({ maxBitrate: 4_000_000, tv: true }) as { MaxStreamingBitrate: number }).MaxStreamingBitrate, 4_000_000);
 });
+
+test('Eingebaute Server: Reihenfolge, Doppelte, erste Antwort gewinnt', async () => {
+  const { candidateServers, firstReachable, KNOWN_SERVERS } = await import('../src/servers.ts');
+  assert.ok(KNOWN_SERVERS.indexOf('https://jellyfin.home.arpa') >= 0);
+  assert.deepEqual(
+    candidateServers('https://jellyfin.home.arpa/web/', ['https://jellyfin.home.arpa/', '10.0.0.5:8096', ''], normalizeServerUrl),
+    ['https://jellyfin.home.arpa', 'http://10.0.0.5:8096'],
+  );
+  assert.deepEqual(candidateServers('', ['http://a'], normalizeServerUrl), ['http://a']);
+  const later = (ms: number, ok: boolean) => new Promise<string>((res, rej) => setTimeout(() => (ok ? res('x') : rej(new Error())), ms));
+  const delays: Record<string, [number, boolean]> = { a: [5, false], b: [30, true], c: [10, true] };
+  assert.deepEqual(await firstReachable(['a', 'b', 'c'], (u) => later(...delays[u])), { url: 'c', info: 'x' });
+  assert.equal(await firstReachable(['a'], (u) => later(...delays[u])), null);
+  assert.equal(await firstReachable([], () => later(1, true)), null);
+});

@@ -240,8 +240,8 @@ export class Jellyfin {
 
   // ---- Anmeldung ----
 
-  publicInfo(): Promise<{ ServerName: string; Version: string; Id: string }> {
-    return this.request('GET', '/System/Info/Public', {}, undefined, 8000);
+  publicInfo(timeoutMs = 8000): Promise<{ ServerName: string; Version: string; Id: string }> {
+    return this.request('GET', '/System/Info/Public', {}, undefined, timeoutMs);
   }
 
   async authenticate(username: string, password: string): Promise<{ AccessToken: string; User: User }> {
