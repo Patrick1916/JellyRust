@@ -100,10 +100,12 @@ android {
             listOf("JELLYFIN_TEST_URL", "JELLYFIN_TEST_USER", "JELLYFIN_TEST_PASSWORD", "JELLYRUST_SCREENSHOTS").forEach { k ->
                 System.getenv(k)?.let { v -> it.systemProperty(k, v) }
             }
-            // Jede Testklasse in eigener JVM: die App hält Zustand in Objekten.
-            it.forkEvery = 1
+            // Im CI-Protokoll sehen, welcher Test lief, falls die JVM abbricht.
+            it.testLogging { events("started", "passed", "skipped", "failed") }
             if (System.getenv("JELLYRUST_SCREENSHOTS") != null) {
                 it.systemProperty("roborazzi.test.record", "true")
+                // Jede Testklasse in eigener JVM: die App hält Zustand in Objekten.
+                it.forkEvery = 1
             }
         }
     }

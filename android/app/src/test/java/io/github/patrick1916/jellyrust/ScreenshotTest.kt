@@ -59,11 +59,12 @@ class ScreenshotTest {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         Session.init(ctx)
         Session.signOut()
-        // Robolectric kennt keine Hardware-Bitmaps.
+        // Robolectric kennt keine Hardware-Bitmaps; dekodiert wird im Test-Thread (siehe RemoteControlTest).
         coil3.SingletonImageLoader.setUnsafe(
             coil3.ImageLoader.Builder(ctx)
                 .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { Jellyfin.defaultHttp })) }
                 .allowHardware(false)
+                .decoderCoroutineContext(kotlinx.coroutines.Dispatchers.Main)
                 .build(),
         )
     }
@@ -198,17 +199,25 @@ class RemoteControlTest {
     @Before
     fun setUp() {
         assumeTrue(!url.isNullOrBlank())
-        // Grafik-Bibliothek von Robolectric im Test-Thread laden. Lädt sie zuerst ein
-        // Hintergrund-Thread (Coil dekodiert ein Bild), bricht die JVM ab
-        // („JniConstants: Class not found: java/nio/FloatBuffer“).
-        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).recycle()
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         coil3.SingletonImageLoader.setUnsafe(
             coil3.ImageLoader.Builder(ctx)
                 .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { Jellyfin.defaultHttp })) }
                 .allowHardware(false)
+                // Bilder im Test-Thread dekodieren: Dekodiert Robolectrics Grafik-Bibliothek
+                // parallel in einem Hintergrund-Thread, bricht die JVM gelegentlich ab
+                // („JniConstants: Class not found: java/nio/FloatBuffer“).
+                .decoderCoroutineContext(kotlinx.coroutines.Dispatchers.Main)
                 .build(),
         )
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        // Laufende Bild-Downloads beenden, bevor Robolectric die Umgebung abbaut.
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        coil3.SingletonImageLoader.get(ctx).shutdown()
+        compose.waitForIdle()
     }
 
     private fun key(code: Int) {
@@ -289,9 +298,11 @@ class RemoteControlTest {
         val fake = FakeMpv()
         val player = MpvPlayer(compose.activity, Session.settings) { fake }
         val ui = PlayerUiState()
+        var controller: PlayerController? = null
         compose.setContent {
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             val c = androidx.compose.runtime.remember { PlayerController(api, player, Session.settings, scope) {} }
+            controller = c
             androidx.compose.runtime.LaunchedEffect(Unit) { c.start(episode.id, 0L) }
             JellyRustTheme { PlayerScreen(c, ui, inPip = false, onBack = {}) }
         }
@@ -328,6 +339,13 @@ class RemoteControlTest {
         key(android.view.KeyEvent.KEYCODE_DPAD_UP)
         org.junit.Assert.assertFalse("Fokus hängt in der Zeitleiste", focusedIsSlider())
         org.junit.Assert.assertTrue(fake.commands.none { it.firstOrNull() == "seek" })
+
+        compose.runOnUiThread {
+            controller?.close()
+            player.stop()
+            player.destroy()
+        }
+        compose.waitForIdle()
     }
 }
 
