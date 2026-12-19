@@ -136,6 +136,8 @@ dependencies {
     implementation(libs.libmpv)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.tls)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.compose.bom))

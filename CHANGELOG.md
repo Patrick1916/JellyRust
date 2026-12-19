@@ -8,6 +8,16 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.14.2] – 2026-12-19
+
+### Neu
+- **Android/Fire TV: Eigene Zertifikate.** Nutzt der Server ein selbst
+  ausgestelltes Zertifikat (z. B. `https://jellyfin.home.arpa`), zeigt die App
+  beim Verbinden Name und Fingerabdruck und fragt, ob sie ihm vertrauen soll.
+  Danach merkt sie es sich, ein Nutzerzertifikat in Android ist nicht mehr
+  nötig (auf Fire TV geht das ohnehin kaum). Unter Einstellungen lassen sich
+  gespeicherte Zertifikate wieder vergessen.
+
 ## [0.14.1] – 2026-12-19
 
 ### Neu

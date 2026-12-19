@@ -25,6 +25,7 @@ object Session {
 
     fun init(context: Context) {
         if (::settings.isInitialized) return
+        io.github.patrick1916.jellyrust.api.TrustedCerts.init(context)
         settings = Settings(context.applicationContext)
         settings.login?.let { activate(it) }
     }

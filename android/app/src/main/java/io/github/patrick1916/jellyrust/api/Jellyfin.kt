@@ -48,7 +48,7 @@ val JellyfinJson = Json {
     namingStrategy = PascalCase
 }
 
-class ApiException(val status: Int, message: String) : IOException(message)
+class ApiException(val status: Int, message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /** Verständliche Meldung samt Ursache, damit Verbindungsprobleme eingrenzbar sind. */
 fun connectionMessage(e: IOException): String {
@@ -56,9 +56,8 @@ fun connectionMessage(e: IOException): String {
     while (root.cause != null && root.cause !== root) root = root.cause!!
     val detail = "${root.javaClass.simpleName}: ${root.message ?: ""}".trim().trimEnd(':')
     return when {
-        e is javax.net.ssl.SSLException || root is java.security.cert.CertificateException ->
-            "Dem Zertifikat des Servers wird nicht vertraut. Bei einem eigenen Zertifikat muss es " +
-                "unter Android als Nutzerzertifikat installiert sein. ($detail)"
+        e is javax.net.ssl.SSLException || TrustedCerts.isCertificateProblem(e) ->
+            "Dem Zertifikat des Servers wird nicht vertraut. ($detail)"
         e is java.net.UnknownHostException ->
             "Servername nicht gefunden. Adresse prüfen. ($detail)"
         e is java.net.SocketTimeoutException || e is java.net.ConnectException ->
@@ -88,6 +87,8 @@ class Jellyfin(
 ) {
     companion object {
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
+            .sslSocketFactory(TrustedCerts.sslContext().socketFactory, TrustedCerts.trustManager)
+            .hostnameVerifier(TrustedCerts.hostnameVerifier)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
@@ -149,7 +150,7 @@ class Jellyfin(
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(ApiException(0, connectionMessage(e)))
+                if (cont.isActive) cont.resumeWithException(ApiException(0, connectionMessage(e), e))
             }
 
             override fun onResponse(call: Call, response: Response) {
