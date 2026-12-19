@@ -8,6 +8,15 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.13.2] – 2026-12-19
+
+### Behoben
+- **Windows: App-Symbol fehlte.** Startmenü- und Desktop-Verknüpfung zeigten
+  nach der Installation per MSI ein leeres Symbol, weil der Installer das
+  Symbol ohne Dateiendung ablegte. Die Verknüpfungen nehmen jetzt das in die
+  exe eingebettete Symbol. Außerdem zeigen Taskleiste und Alt+Tab das
+  JellyRust-Symbol statt des Windows-Standardsymbols.
+
 ## [0.13.0] – 2026-12-18
 
 JellyRust gibt es jetzt auch für Android.
