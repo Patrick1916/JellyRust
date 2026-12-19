@@ -99,6 +99,29 @@ object TrustedCerts {
         return false
     }
 
+    /**
+     * Zertifikat zur eingegebenen Adresse. Ist sie http:// (z. B. nur
+     * „jellyfin.home.arpa“ eingetippt) und leitet der Server auf https:// um,
+     * zählt das Ziel der Umleitung; sonst wird https:// auf demselben Namen versucht.
+     */
+    suspend fun fetchFor(serverUrl: String): X509Certificate? {
+        for (c in candidates(serverUrl)) fetch(c)?.let { return it }
+        return null
+    }
+
+    private suspend fun candidates(serverUrl: String): List<String> = withContext(Dispatchers.IO) {
+        val u = serverUrl.toHttpUrl()
+        if (u.isHttps) return@withContext listOf(serverUrl)
+        val redirect = runCatching {
+            val client = Jellyfin.defaultHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
+            val req = okhttp3.Request.Builder().url(u.newBuilder().addPathSegments("System/Info/Public").build()).build()
+            client.newCall(req).execute().use { r ->
+                r.header("Location")?.takeIf { r.isRedirect }?.let { u.resolve(it) }?.takeIf { it.isHttps }?.toString()
+            }
+        }.getOrNull()
+        listOfNotNull(redirect, u.newBuilder().scheme("https").port(443).build().toString()).distinct()
+    }
+
     /** Holt das Zertifikat des Servers, ohne ihm zu vertrauen (nur zum Anzeigen). */
     suspend fun fetch(serverUrl: String): X509Certificate? = withContext(Dispatchers.IO) {
         val u = serverUrl.toHttpUrl()

@@ -8,6 +8,14 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.14.3] – 2026-12-19
+
+### Behoben
+- Android/Fire TV: Die Rückfrage zum eigenen Zertifikat erschien nicht, wenn
+  die Adresse ohne `https://` eingegeben wurde und der Server auf https
+  umleitet. Die App folgt jetzt der Umleitung (oder probiert https:// auf
+  demselben Namen) und zeigt das Zertifikat zum Bestätigen an.
+
 ## [0.14.2] – 2026-12-19
 
 ### Neu

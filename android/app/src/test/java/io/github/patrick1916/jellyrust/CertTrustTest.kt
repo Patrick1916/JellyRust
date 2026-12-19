@@ -70,4 +70,25 @@ class CertTrustTest {
         TrustedCerts.forgetAll()
         assertRejected()
     }
+
+    /** Eingabe ohne https://: Der Server leitet von http auf https um (wie jellyfin.home.arpa). */
+    @Test
+    fun certificateFoundBehindHttpRedirect() {
+        MockWebServer().use { plain ->
+            plain.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+            val target = url("/System/Info/Public").toString()
+            repeat(3) { plain.enqueue(MockResponse(code = 301, headers = okhttp3.Headers.headersOf("Location", target))) }
+            val httpUrl = plain.url("/").newBuilder().host("127.0.0.1").build().toString().trimEnd('/')
+
+            val cert = runBlocking { TrustedCerts.fetchFor(httpUrl) }!!
+            assertEquals(TrustedCerts.fingerprint(held.certificate), TrustedCerts.fingerprint(cert))
+
+            // Nach dem Vertrauen klappt der Aufruf über die http-Adresse samt Umleitung.
+            TrustedCerts.trust(cert)
+            Jellyfin.defaultHttp.connectionPool.evictAll()
+            server.enqueue(MockResponse(body = "ok"))
+            val code = Jellyfin.defaultHttp.newCall(Request.Builder().url("$httpUrl/System/Info/Public").build()).execute().use { it.code }
+            assertEquals(200, code)
+        }
+    }
 }

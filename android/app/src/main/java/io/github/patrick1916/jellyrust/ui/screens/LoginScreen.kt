@@ -116,7 +116,12 @@ fun LoginScreen() {
                 // Eigenes Zertifikat: anzeigen und fragen, ob die App ihm vertrauen soll.
                 val u = url
                 if (u != null && TrustedCerts.isCertificateProblem(e)) {
-                    TrustedCerts.fetch(u)?.let { if (!TrustedCerts.isTrusted(it)) pendingCert = it }
+                    val cert = TrustedCerts.fetchFor(u)
+                    when {
+                        cert == null -> error = "$error Das Zertifikat ließ sich nicht abrufen. Adresse mit https:// " +
+                            "und Port eingeben, z. B. https://jellyfin.home.arpa:8920."
+                        !TrustedCerts.isTrusted(cert) -> pendingCert = cert
+                    }
                 }
             } finally {
                 busy = false
