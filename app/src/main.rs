@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod autoplay;
+mod awake;
 mod cache;
 mod cards;
 mod chapters;
