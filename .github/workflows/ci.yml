@@ -334,6 +334,12 @@ jobs:
           }
           $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "JellyRust.lnk"
           if (-not (Test-Path $lnk)) { throw "Startmenü-Verknüpfung fehlt" }
+          # Symbol der Verknüpfung: leer (= Symbol der exe) oder eine Datei, die es gibt.
+          $icon = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).IconLocation
+          $iconFile = ($icon -replace ',-?\d+$', '').Trim()
+          Write-Host "Verknüpfungssymbol: '$icon'"
+          if ($iconFile -and -not (Test-Path $iconFile)) { throw "Symbol der Verknüpfung fehlt: $iconFile" }
+          if ($iconFile -and [IO.Path]::GetExtension($iconFile) -notin ".exe", ".ico") { throw "Symbol der Verknüpfung ohne gültige Endung: $iconFile" }
           Write-Host "Installiert nach $dir"
           $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Deinstallation fehlgeschlagen ($($p.ExitCode))" }

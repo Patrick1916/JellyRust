@@ -8,7 +8,7 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
-## [0.13.1] – 2026-12-18
+## [0.13.3] – 2026-12-19
 
 ### Behoben
 - Android: Die App erfragt ab Android 17 den Zugriff aufs lokale Netzwerk. Ohne
@@ -19,6 +19,15 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
   gefunden, Zeitüberschreitung).
 - Release-Lauf: Fehlende Android-APKs werden an ein schon bestehendes Release
   angehängt.
+
+## [0.13.2] – 2026-12-19
+
+### Behoben
+- **Windows: App-Symbol fehlte.** Startmenü- und Desktop-Verknüpfung zeigten
+  nach der Installation per MSI ein leeres Symbol, weil der Installer das
+  Symbol ohne Dateiendung ablegte. Die Verknüpfungen nehmen jetzt das in die
+  exe eingebettete Symbol. Außerdem zeigen Taskleiste und Alt+Tab das
+  JellyRust-Symbol statt des Windows-Standardsymbols.
 
 ## [0.13.0] – 2026-12-18
 

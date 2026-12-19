@@ -10,6 +10,9 @@ fn main() {
         res.set("ProductName", "JellyRust");
         res.set("FileDescription", "JellyRust – Jellyfin-Player");
         res.set_icon("../assets/jellyrust.ico");
-        let _ = res.compile();
+        // Ohne Ressource fehlt das Symbol an exe, Verknüpfungen und Taskleiste:
+        // lieber den Build abbrechen als stillschweigend ohne Symbol ausliefern.
+        res.compile()
+            .expect("Windows-Ressourcen (Symbol, Dateiinfo) konnten nicht eingebettet werden");
     }
 }
