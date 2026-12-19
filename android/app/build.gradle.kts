@@ -101,7 +101,10 @@ android {
                 System.getenv(k)?.let { v -> it.systemProperty(k, v) }
             }
             // Im CI-Protokoll sehen, welcher Test lief, falls die JVM abbricht.
-            it.testLogging { events("started", "passed", "skipped", "failed") }
+            it.testLogging {
+                events("started", "passed", "skipped", "failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
             if (System.getenv("JELLYRUST_SCREENSHOTS") != null) {
                 it.systemProperty("roborazzi.test.record", "true")
                 // Jede Testklasse in eigener JVM: die App hält Zustand in Objekten.

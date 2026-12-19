@@ -10,7 +10,6 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -50,7 +49,7 @@ class CertTrustTest {
             get()
             fail("Unbekanntes Zertifikat wurde angenommen")
         } catch (e: IOException) {
-            assertTrue("Kein Zertifikatsfehler: $e", TrustedCerts.isCertificateProblem(e))
+            if (!TrustedCerts.isCertificateProblem(e)) throw AssertionError("Kein Zertifikatsfehler", e)
         }
     }
 
