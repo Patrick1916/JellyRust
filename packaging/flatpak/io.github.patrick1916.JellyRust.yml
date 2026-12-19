@@ -21,6 +21,9 @@ finish-args:
   - --socket=pulseaudio
   # Anmeldedaten im Schlüsselbund
   - --talk-name=org.freedesktop.secrets
+  # Bildschirmschoner/Standby während der Wiedergabe sperren
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.freedesktop.PowerManagement
   # Discord-Status (Discord nativ oder als Flatpak)
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord:create

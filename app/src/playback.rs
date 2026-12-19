@@ -878,8 +878,20 @@ fn update_discord(state: &AppState) {
     }
 }
 
+/// Bildschirmschoner und Standby sperren, solange ein Video läuft und nicht
+/// pausiert ist.
+fn update_awake(state: &AppState) {
+    let playing = state
+        .playback
+        .borrow()
+        .as_ref()
+        .is_some_and(|pb| pb.started && !pb.paused);
+    crate::awake::set(playing);
+}
+
 fn stop_session(state: &Rc<AppState>) {
     state.progress_timer.stop();
+    crate::awake::set(false);
     state.discord.clear();
     let Some(session) = state.playback.borrow_mut().take() else {
         return;
@@ -1045,6 +1057,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
             crate::chapters::update_current(state, ui, pos);
             update_end_time(state, ui);
             update_up_next(state, ui, pos);
+            update_awake(state);
         }
         PlayerEvent::Speed(speed) => {
             if let Some(pb) = state.playback.borrow_mut().as_mut() {
@@ -1078,6 +1091,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
                 pb.paused = paused;
             }
             p.set_paused(paused);
+            update_awake(state);
             update_discord(state);
             show_controls(state, ui);
             report_progress(state);
@@ -1123,6 +1137,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
                     report(pb)
                 })
             };
+            update_awake(state);
             if let (Some(client), Some(report)) = (state.client(), report) {
                 state.rt.spawn(async move {
                     if let Err(e) = client.report_playback_start(&report).await {
@@ -1140,6 +1155,7 @@ pub fn on_player_event(state: &Rc<AppState>, ui: &AppWindow, event: PlayerEvent)
                 return;
             }
             if let Some(err) = error {
+                crate::awake::set(false);
                 p.set_buffering(false);
                 p.set_error(format!("mpv konnte den Stream nicht abspielen ({err}).").into());
                 p.set_controls_visible(true);

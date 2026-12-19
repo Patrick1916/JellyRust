@@ -8,6 +8,14 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.14.4] – 2026-12-19
+
+### Behoben
+- PC (Windows und Linux): Während ein Video läuft, gehen Bildschirm,
+  Bildschirmschoner und Standby nicht mehr an. Bei Pause, Ende oder Fehler gibt
+  JellyRust das wieder frei. Unter Linux über `org.freedesktop.ScreenSaver`
+  (KDE, GNOME, XFCE u. a.), unter Windows über `SetThreadExecutionState`.
+
 ## [0.14.3] – 2026-12-19
 
 ### Geändert
