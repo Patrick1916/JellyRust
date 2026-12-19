@@ -74,6 +74,32 @@ fn init_logging() {
         .init();
 }
 
+/// Symbol-Ressource 1 der exe (von `winresource` in build.rs eingebettet).
+#[cfg(windows)]
+fn windows_icons(
+    attrs: slint::winit_030::winit::window::WindowAttributes,
+) -> slint::winit_030::winit::window::WindowAttributes {
+    use slint::winit_030::winit::dpi::PhysicalSize;
+    use slint::winit_030::winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+    use slint::winit_030::winit::window::Icon;
+
+    let load = |size: u32| Icon::from_resource(1, Some(PhysicalSize::new(size, size)));
+    let attrs = match load(256) {
+        Ok(big) => attrs.with_taskbar_icon(Some(big)),
+        Err(e) => {
+            tracing::warn!("Großes Fenstersymbol nicht ladbar: {e}");
+            attrs
+        }
+    };
+    match load(32) {
+        Ok(small) => attrs.with_window_icon(Some(small)),
+        Err(e) => {
+            tracing::warn!("Kleines Fenstersymbol nicht ladbar: {e}");
+            attrs
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     init_logging();
 
@@ -91,6 +117,12 @@ fn main() -> anyhow::Result<()> {
                     WindowAttributesExtWayland::with_name(attrs, desktop::APP_ID, "jellyrust");
                 WindowAttributesExtX11::with_name(attrs, desktop::APP_ID, "jellyrust")
             };
+            // Windows: Taskleiste und Alt+Tab zeigen das große Fenstersymbol (ICON_BIG).
+            // Slint setzt es nur, wenn sich das Symbol nach dem Öffnen des Fensters
+            // ändert, ein festes `icon:` landet daher nur in der Titelleiste. Deshalb
+            // beide Größen direkt aus der in die exe eingebetteten Ressource (build.rs).
+            #[cfg(windows)]
+            let attrs = windows_icons(attrs);
             attrs
         });
     if let Err(e) = selector.select() {
