@@ -8,6 +8,18 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.13.3] – 2026-12-19
+
+### Behoben
+- Android: Die App erfragt ab Android 17 den Zugriff aufs lokale Netzwerk. Ohne
+  ihn war ein Server im Heimnetz weder per IP noch per Name erreichbar.
+- Android: Fehlt bei der Serveradresse der Port, versucht die App zusätzlich den
+  Jellyfin-Standardport 8096.
+- Android: Verbindungsfehler nennen jetzt die Ursache (Zertifikat, Name nicht
+  gefunden, Zeitüberschreitung).
+- Release-Lauf: Fehlende Android-APKs werden an ein schon bestehendes Release
+  angehängt.
+
 ## [0.13.2] – 2026-12-19
 
 ### Behoben

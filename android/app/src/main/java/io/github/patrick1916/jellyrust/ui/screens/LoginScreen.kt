@@ -1,6 +1,13 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
+import io.github.patrick1916.jellyrust.data.LocalNetwork
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.patrick1916.jellyrust.R
 import io.github.patrick1916.jellyrust.api.AuthResult
+import io.github.patrick1916.jellyrust.api.ApiException
 import io.github.patrick1916.jellyrust.api.Jellyfin
 import io.github.patrick1916.jellyrust.data.SavedLogin
 import io.github.patrick1916.jellyrust.data.Session
@@ -66,6 +74,8 @@ fun LoginScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var qcCode by remember { mutableStateOf<String?>(null) }
+    var localDenied by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     fun finish(api: Jellyfin, r: AuthResult) {
         Session.activate(
@@ -79,14 +89,22 @@ fun LoginScreen() {
         )
     }
 
-    fun connect() {
+    fun doConnect() {
         error = null
         busy = true
         scope.launch {
             try {
                 val url = Jellyfin.normalizeServerUrl(serverInput)
-                val api = Session.newClient(url)
-                val info = api.publicInfo()
+                var api = Session.newClient(url)
+                val info = try {
+                    api.publicInfo()
+                } catch (e: java.io.IOException) {
+                    // Ohne Port erreicht man Jellyfin oft nicht: einmal mit dem Standardport 8096 versuchen.
+                    val alt = Jellyfin.withDefaultPort(url) ?: throw e
+                    if (e is ApiException && e.status != 0) throw e
+                    api = Session.newClient(alt)
+                    try { api.publicInfo() } catch (_: Exception) { throw e }
+                }
                 serverName = info.serverName
                 quickConnect = api.quickConnectEnabled()
                 server = api
@@ -96,6 +114,18 @@ fun LoginScreen() {
                 busy = false
             }
         }
+    }
+
+    // Ab Android 17 erst den Zugriff aufs Heimnetz erfragen, dann verbinden.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) doConnect() else {
+            localDenied = true
+            doConnect()
+        }
+    }
+
+    fun connect() {
+        if (!LocalNetwork.granted(context)) permission.launch(LocalNetwork.PERMISSION) else doConnect()
     }
 
     fun signIn() {
@@ -202,6 +232,18 @@ fun LoginScreen() {
             }
             if (busy) CircularProgressIndicator(color = JrColors.accent)
             error?.let { Text(it, color = JrColors.error, textAlign = TextAlign.Center) }
+            if (localDenied && error != null && !LocalNetwork.granted(context)) {
+                Text(
+                    "JellyRust darf nicht auf Geräte im Heimnetz zugreifen. Erlaube „Geräte in der Nähe“ " +
+                        "in den App-Einstellungen, sonst ist ein Server im eigenen Netz nicht erreichbar.",
+                    color = JrColors.muted, textAlign = TextAlign.Center,
+                )
+                OutlinedButton(onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                    )
+                }) { Text("App-Einstellungen öffnen") }
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
