@@ -1,9 +1,12 @@
 // Anmeldung: erst Serveradresse, dann Quick Connect (Code am Handy oder PC
 // bestätigen, ganz ohne Tippen auf der Fernbedienung) oder Benutzer/Passwort.
+// Beim Start sucht die App die eingebauten Adressen (servers.ts) und die zuletzt
+// benutzte selbst ab und springt bei Erfolg direkt zur Anmeldung.
 
 import { ApiError, Jellyfin, normalizeServerUrl, type User } from '../api.ts';
 import { app, type Screen } from '../app.ts';
 import { button, clear, h } from '../dom.ts';
+import { candidateServers, firstReachable, PROBE_TIMEOUT_MS } from '../servers.ts';
 import { lastServer, saveLastServer } from '../store.ts';
 
 export function loginScreen(onLoggedIn: (server: string, serverName: string, token: string, user: User) => void): Screen {
@@ -34,7 +37,37 @@ export function loginScreen(onLoggedIn: (server: string, serverName: string, tok
     }) as HTMLInputElement;
   }
 
+  let searchGeneration = 0;
+
+  /** Bekannte Adressen gleichzeitig anfragen; ohne Antwort zur Eingabe. */
+  async function searchStep(): Promise<void> {
+    const urls = candidateServers(lastServer(), undefined, normalizeServerUrl);
+    if (!urls.length) {
+      serverStep();
+      return;
+    }
+    const gen = ++searchGeneration;
+    clear(body);
+    const manual = button('Adresse selbst eingeben', () => serverStep(), { icon: 'keyboard' });
+    body.append(
+      h('h1', null, 'Willkommen'),
+      h('div', { class: 'login-search' }, h('div', { class: 'spinner' }), h('p', { class: 'login-hint' }, 'Suche deinen Jellyfin-Server ...')),
+      h('div', { class: 'login-form', 'data-nav': 'column' }, manual),
+    );
+    app.focus.setRoot(el, manual);
+    const found = await firstReachable(urls, (url) => new Jellyfin(url).publicInfo(PROBE_TIMEOUT_MS));
+    if (gen !== searchGeneration) return; // inzwischen selbst eingegeben
+    searchGeneration++;
+    if (found) {
+      saveLastServer(found.url);
+      userStep(found.url, found.info.ServerName || found.url);
+    } else {
+      serverStep();
+    }
+  }
+
   function serverStep(error = ''): void {
+    searchGeneration++;
     stopQuickConnect();
     clear(body);
     const addr = input('z. B. 192.168.178.20:8096', lastServer());
@@ -199,9 +232,10 @@ export function loginScreen(onLoggedIn: (server: string, serverName: string, tok
   return {
     el,
     show() {
-      if (!body.firstChild) serverStep();
+      if (!body.firstChild) searchStep();
     },
     destroy() {
+      searchGeneration++;
       stopQuickConnect();
     },
     onKey(a) {

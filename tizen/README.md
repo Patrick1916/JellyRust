@@ -25,6 +25,10 @@ normalen Fernbedienung bedienen.
 | ■ Stop | Player beenden |
 | Programm ▲ / ▼ (oder ⏭ / ⏮) | nächste / vorige Folge |
 
+Beim Start sucht die App den Server selbst: Sie fragt die zuletzt benutzte
+und die fest eingebauten Adressen (`src/servers.ts`) gleichzeitig an und
+nimmt die erste, die antwortet. Antwortet keine, erscheint das Eingabefeld.
+
 Die Anmeldung geht am bequemsten mit **Quick Connect**: Der Fernseher zeigt
 einen sechsstelligen Code, den man am Handy oder PC in Jellyfin bestätigt
 (Profilbild → Quick Connect). Tippen auf der Fernbedienung ist dann nicht
@@ -75,8 +79,22 @@ kann nicht nur Jellyfin, sondern auch eigene `.wgt`-Dateien installieren.
 5. Nach der Installation steht **JellyRust** unter **Apps** (oft ganz
    hinten in der Liste).
 
-**Update:** neue `.wgt` genauso installieren; Einstellungen und Anmeldung
-bleiben dabei in der Regel erhalten.
+**Update:** neue `.wgt` genauso installieren. Die App-ID bleibt immer gleich,
+der Fernseher behält Anmeldung und Einstellungen also, solange er die App
+wirklich *aktualisiert*. Gelöscht werden sie, wenn der Installer die alte App
+vorher entfernt. Das passiert in zwei Fällen:
+
+- In den Einstellungen des Installers ist **„Installierte Version zuerst
+  deinstallieren“** eingeschaltet. Ausschalten und dafür **„Über installierte
+  Version installieren“** einschalten.
+- Der Installer fragt **„JellyRust ersetzen?“**: Die installierte App wurde
+  mit einem anderen Zertifikat signiert (z. B. weil der Installer ein neues
+  erstellt hat, auf einem anderen PC lief oder das alte abgelaufen ist).
+  Immer dasselbe Zertifikat wiederverwenden, dann kommt die Frage nicht.
+
+Falls es doch passiert: Die App sucht beim Start ihre eingebauten
+Server-Adressen (`src/servers.ts`) und springt direkt zu Quick Connect, eine
+Adresse muss man nicht mehr tippen.
 
 ### Weg für Fortgeschrittene: Tizen Studio
 
