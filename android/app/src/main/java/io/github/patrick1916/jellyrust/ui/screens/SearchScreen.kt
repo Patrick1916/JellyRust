@@ -1,5 +1,6 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import io.github.patrick1916.jellyrust.ui.components.requestFocusSoon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -81,7 +82,7 @@ fun SearchScreen(nav: Navigator) {
             busy = false
         }
     }
-    LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocusSoon() }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         OutlinedTextField(

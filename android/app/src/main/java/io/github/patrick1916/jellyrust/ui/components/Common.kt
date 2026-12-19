@@ -119,3 +119,15 @@ fun heroHeight(ratio: Float): Dp {
     val byWidth = cfg.screenWidthDp / ratio
     return minOf(byWidth, cfg.screenHeightDp * 0.65f).dp
 }
+
+/**
+ * Fokus setzen, sobald das Element wirklich angeordnet ist. Direkt beim ersten
+ * Zusammensetzen schlägt requestFocus oft noch fehl (z. B. in Einblendungen),
+ * dann stünde auf dem Fernseher nichts im Fokus.
+ */
+suspend fun androidx.compose.ui.focus.FocusRequester.requestFocusSoon() {
+    repeat(20) {
+        androidx.compose.runtime.withFrameNanos { }
+        if (runCatching { requestFocus() }.getOrDefault(false)) return
+    }
+}

@@ -6,6 +6,8 @@
     <!-- Ab Android 17: Zugriff auf Geräte im Heimnetz (z. B. 192.168.x.x, *.home.arpa)
          ist eine eigene Laufzeit-Berechtigung. Ohne sie bleibt der Server unerreichbar. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Updates aus der App heraus installieren (wichtig für Fire TV ohne Browser). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Läuft auch auf Android TV und Fire TV (ohne Touchscreen). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -42,5 +44,9 @@
             android:screenOrientation="sensorLandscape"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.JellyRust.Player" />
+
+        <receiver
+            android:name=".data.InstallResultReceiver"
+            android:exported="false" />
     </application>
 </manifest>
