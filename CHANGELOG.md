@@ -8,7 +8,7 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
-## [0.13.3] – 2026-12-19
+## [0.13.4] – 2026-12-19
 
 ### Neu
 - **Samsung-TV: Server wird beim Start automatisch gefunden.** Die App fragt
