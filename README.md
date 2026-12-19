@@ -8,7 +8,7 @@ kein eingebetteter Browser, kein Electron.
 JellyRust ist ein **reiner Player**: Anmelden, Bibliothek durchstöbern, abspielen.
 Server-Einstellungen bleiben in der Jellyfin-Weboberfläche.
 
-> Status: **Fire-TV-Version der Android-App** (Version 0.14.2). Getestet gegen Jellyfin 12.4.
+> Status: **Fire-TV-Version der Android-App** (Version 0.14.3). Getestet gegen Jellyfin 12.4.
 
 ![Startseite](docs/screenshots/startseite.png)
 

@@ -1,5 +1,25 @@
 package io.github.patrick1916.jellyrust
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.dp
+import io.github.patrick1916.jellyrust.ui.components.Refresh
+import io.github.patrick1916.jellyrust.ui.screens.isWideLayout
+import io.github.patrick1916.jellyrust.ui.screens.libraryIcon
+import io.github.patrick1916.jellyrust.ui.screens.isVideoLibrary
+import io.github.patrick1916.jellyrust.api.Item
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -26,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -99,7 +118,12 @@ private fun MainScaffold() {
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
     // Breite Bildschirme (Tablet, Fernseher): Leiste links statt unten.
-    val wide = LocalConfiguration.current.screenWidthDp >= 720
+    val wide = isWideLayout()
+    // Bibliotheken für die Seitenleiste (nur breite Darstellung).
+    var libraries by remember { mutableStateOf<List<Item>>(emptyList()) }
+    LaunchedEffect(wide, Refresh.version) {
+        if (wide) libraries = runCatching { Session.requireApi().views().items.filter { isVideoLibrary(it) } }.getOrDefault(libraries)
+    }
 
     // Ein Reiter führt immer zu seiner Startseite zurück (wie bei Streaming-Apps üblich).
     fun select(tab: Tab) {
@@ -129,26 +153,56 @@ private fun MainScaffold() {
 
     if (wide) {
         Row(Modifier.fillMaxSize()) {
+            // Fernbedienung: Links aus dem Inhalt landet auf dem gewählten Eintrag der Leiste,
+            // Rechts aus der Leiste wieder dort, wo man im Inhalt war.
+            val selectedFocus = remember { FocusRequester() }
             NavigationRail(
                 containerColor = JrColors.sidebar,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                    .focusRestorer(selectedFocus).focusGroup(),
             ) {
-                tabs.forEach { tab ->
+                val railColors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = Color.White,
+                    indicatorColor = JrColors.accentSoft,
+                    unselectedIconColor = JrColors.muted,
+                    unselectedTextColor = JrColors.muted,
+                )
+                @Composable
+                fun RailItem(label: String, icon: Int, selected: Boolean, onClick: () -> Unit) {
                     NavigationRailItem(
-                        selected = isSelected(tab),
-                        onClick = { select(tab) },
-                        icon = { JrIcon(tab.icon, null, tint = Color.Unspecified) },
-                        label = { Text(tab.label) },
-                        colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            indicatorColor = JrColors.accentSoft,
-                            unselectedIconColor = JrColors.muted,
-                            unselectedTextColor = JrColors.muted,
-                        ),
+                        selected = selected,
+                        onClick = onClick,
+                        modifier = if (selected) Modifier.focusRequester(selectedFocus) else Modifier,
+                        icon = { JrIcon(icon, null, tint = Color.Unspecified) },
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = railColors,
                     )
                 }
+                // Oben die Reiter, darunter die Bibliotheken (scrollbar), ganz unten die Einstellungen.
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    tabs.filter { it.route != SettingsRoute }.forEach { tab ->
+                        RailItem(tab.label, tab.icon, isSelected(tab)) { select(tab) }
+                    }
+                    if (libraries.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).width(48.dp), color = JrColors.surface2)
+                    }
+                    libraries.forEach { lib ->
+                        val current = entry?.takeIf { dest?.hasRoute(LibraryRoute::class) == true }?.toRoute<LibraryRoute>()
+                        RailItem(lib.name, libraryIcon(lib.collectionType), current?.parentId == lib.id) {
+                            nav.navigate(LibraryRoute(lib.name, lib.id, lib.collectionType)) {
+                                popUpTo(nav.graph.findStartDestination().id)
+                            }
+                        }
+                    }
+                }
+                tabs.first { it.route == SettingsRoute }.let { tab ->
+                    RailItem(tab.label, tab.icon, isSelected(tab)) { select(tab) }
+                }
             }
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).focusRestorer().focusGroup()) {
                 host(Modifier.fillMaxSize())
                 UpdateBanner()
             }

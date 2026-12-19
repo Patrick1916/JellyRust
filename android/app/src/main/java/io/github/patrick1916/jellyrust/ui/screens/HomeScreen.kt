@@ -73,7 +73,7 @@ private data class HomeData(
 )
 
 /** Bibliotheken, die Videos enthalten (Musik kommt später). */
-private fun isVideoLibrary(v: Item) = v.collectionType in setOf(null, "movies", "tvshows", "boxsets", "homevideos", "musicvideos", "mixed")
+fun isVideoLibrary(v: Item) = v.collectionType in setOf(null, "movies", "tvshows", "boxsets", "homevideos", "musicvideos", "mixed")
 
 private suspend fun loadHome(): HomeData = coroutineScope {
     val api = Session.requireApi()
@@ -110,11 +110,13 @@ fun HomeScreen(nav: Navigator) {
 
 @Composable
 private fun HomeContent(d: HomeData, nav: Navigator) {
+    val wideLayout = isWideLayout()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             if (d.hero != null) Hero(d.hero, nav) else Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(8.dp))
         }
-        item {
+        // Auf breiten Bildschirmen (Fernseher, Tablet) stehen die Bibliotheken in der Seitenleiste.
+        if (!wideLayout) item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -124,14 +126,7 @@ private fun HomeContent(d: HomeData, nav: Navigator) {
                         onClick = { nav.openLibrary(LibraryRoute(v.name, v.id, v.collectionType)) },
                         label = { Text(v.name) },
                         leadingIcon = {
-                            JrIcon(
-                                when (v.collectionType) {
-                                    "tvshows" -> R.drawable.ic_tv
-                                    "movies" -> R.drawable.ic_movie
-                                    else -> R.drawable.ic_folder
-                                },
-                                null, size = 18.dp,
-                            )
+                            JrIcon(libraryIcon(v.collectionType), null, size = 18.dp)
                         },
                         colors = AssistChipDefaults.assistChipColors(containerColor = JrColors.surface, labelColor = JrColors.text, leadingIconContentColor = JrColors.muted),
                         border = null,
@@ -196,3 +191,14 @@ private fun Hero(item: Item, nav: Navigator) {
         }
     }
 }
+
+/** Symbol passend zur Art der Bibliothek. */
+fun libraryIcon(collectionType: String?): Int = when (collectionType) {
+    "tvshows" -> R.drawable.ic_tv
+    "movies" -> R.drawable.ic_movie
+    else -> R.drawable.ic_folder
+}
+
+/** Breite Bildschirme (Tablet, Fernseher): Seitenleiste links statt Leiste unten. */
+@Composable
+fun isWideLayout(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720

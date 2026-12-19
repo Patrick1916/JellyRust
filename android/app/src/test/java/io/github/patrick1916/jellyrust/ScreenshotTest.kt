@@ -27,6 +27,8 @@ import io.github.patrick1916.jellyrust.player.PlayerUiState
 import io.github.patrick1916.jellyrust.ui.JellyRustTheme
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -269,7 +271,9 @@ class RemoteControlTest {
         assumeTrue(!url.isNullOrBlank())
         login()
         compose.setContent { JellyRustRoot() }
-        compose.waitUntil(20_000) { compose.onAllNodesWithText("Serien", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // Warten, bis die Startseite geladen ist („Serien“ steht schon vorher in der Seitenleiste).
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Als Nächstes", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
         leaveTouchMode()
         val seen = mutableListOf<String>()
         // Erste Taste setzt den Fokus.
@@ -277,15 +281,18 @@ class RemoteControlTest {
         val R = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
         val L = android.view.KeyEvent.KEYCODE_DPAD_LEFT
         val U = android.view.KeyEvent.KEYCODE_DPAD_UP
-        for (k in listOf(R, D, R, D, D, L, L, L, U, U, U, U)) {
+        for (k in listOf(R, L, R, L, D, R, D, D, L, U, R)) {
             key(k)
             seen += mapOf(D to "↓", R to "→", L to "←", U to "↑")[k] + focusedText()
         }
         System.err.println("Fokusweg: $seen")
-        // Titelbild, Bibliotheken, Reihen mit Titeln, dann links in die Navigation bis „Start“.
-        org.junit.Assert.assertTrue("Kein Titel erreicht: $seen", seen.any { it.startsWith("↓") && it.contains("Test") })
-        org.junit.Assert.assertTrue("Navigation nicht erreicht: $seen", seen.any { it.startsWith("←") && it.contains("Einstellungen") })
-        org.junit.Assert.assertEquals("↑Start", seen.last())
+        // Links aus dem Inhalt: gewählter Eintrag der Seitenleiste („Start“). Rechts: zurück in den Inhalt.
+        assertEquals("←Start", seen[1])
+        assertTrue("Rechts aus der Leiste nicht im Inhalt: $seen", seen[2].startsWith("→") && seen[2] != "→Start")
+        assertEquals("↓Suche", seen[4])
+        assertTrue("Rechts von „Suche“ nicht im Inhalt: $seen", seen[5] != "→Suche")
+        assertTrue("Kein Titel erreicht: $seen", seen.any { it.startsWith("↓") && it.contains("Test") })
+        assertEquals("←Start", seen[8])
     }
 
     @Test
