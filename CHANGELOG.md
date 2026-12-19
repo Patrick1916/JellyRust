@@ -8,6 +8,15 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.14.5] – 2026-12-19
+
+### Behoben
+- Android und Fire TV: Kein grüner Balken mehr am unteren Bildrand. Bei Videos
+  mit 1080 Zeilen (und anderen Höhen, die der Hardware-Decoder intern aufrundet)
+  zeigte die direkte Ausgabe die leeren Füllzeilen des Decoders mit an. Für
+  solche Videos nimmt JellyRust jetzt den Kopier-Pfad der Hardware-Dekodierung,
+  der den Bildzuschnitt beachtet. 4K bleibt auf dem schnellen direkten Pfad.
+
 ## [0.14.4] – 2026-12-19
 
 ### Behoben

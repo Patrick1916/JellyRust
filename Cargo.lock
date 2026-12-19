@@ -2769,7 +2769,7 @@ checksum = "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a"
 
 [[package]]
 name = "imdb"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "reqwest",
  "serde",
@@ -2858,7 +2858,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jellyrust"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "anyhow",
  "blurhash",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "jf-api"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "futures-util",
  "percent-encoding",
@@ -2976,7 +2976,7 @@ dependencies = [
 
 [[package]]
 name = "jr-player"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "libc",
  "libmpv2",
@@ -4923,7 +4923,7 @@ dependencies = [
 
 [[package]]
 name = "seerr"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "reqwest",
  "serde",

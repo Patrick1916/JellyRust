@@ -111,4 +111,16 @@ class DefaultPortTest {
         org.junit.Assert.assertEquals("http://192.168.1.5:8096", io.github.patrick1916.jellyrust.api.Jellyfin.withDefaultPort("http://192.168.1.5"))
         org.junit.Assert.assertNull(io.github.patrick1916.jellyrust.api.Jellyfin.withDefaultPort("http://192.168.1.5:8920"))
     }
+
+    @Test
+    fun copiesDecoderOutputWhenBufferIsPadded() {
+        val mp = io.github.patrick1916.jellyrust.player.MpvPlayer
+        // 1080 wird vom Decoder auf 1088 aufgerundet -> sonst grüner Balken.
+        assertEquals(mp.HWDEC_COPY, mp.hwdecFor(1080))
+        assertEquals(mp.HWDEC_COPY, mp.hwdecFor(720))
+        assertEquals(mp.HWDEC_COPY, mp.hwdecFor(1040))
+        assertEquals(mp.HWDEC_DIRECT, mp.hwdecFor(2160))
+        assertEquals(mp.HWDEC_DIRECT, mp.hwdecFor(1024))
+        assertEquals(mp.HWDEC_DIRECT, mp.hwdecFor(null))
+    }
 }
