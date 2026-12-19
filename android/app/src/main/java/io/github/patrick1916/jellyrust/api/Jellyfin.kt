@@ -19,6 +19,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,6 +49,23 @@ val JellyfinJson = Json {
 }
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+/** Verständliche Meldung samt Ursache, damit Verbindungsprobleme eingrenzbar sind. */
+fun connectionMessage(e: IOException): String {
+    var root: Throwable = e
+    while (root.cause != null && root.cause !== root) root = root.cause!!
+    val detail = "${root.javaClass.simpleName}: ${root.message ?: ""}".trim().trimEnd(':')
+    return when {
+        e is javax.net.ssl.SSLException || root is java.security.cert.CertificateException ->
+            "Dem Zertifikat des Servers wird nicht vertraut. Bei einem eigenen Zertifikat muss es " +
+                "unter Android als Nutzerzertifikat installiert sein. ($detail)"
+        e is java.net.UnknownHostException ->
+            "Servername nicht gefunden. Adresse prüfen. ($detail)"
+        e is java.net.SocketTimeoutException || e is java.net.ConnectException ->
+            "Server antwortet nicht. Adresse, Port (meist 8096) und Netzwerk prüfen. ($detail)"
+        else -> "Server nicht erreichbar. Adresse und Netzwerk prüfen. ($detail)"
+    }
+}
 
 /** Angaben zum Gerät für den Authorization-Header. */
 data class ClientInfo(
@@ -79,6 +97,14 @@ class Jellyfin(
         private val JSON_TYPE = "application/json".toMediaType()
 
         /** "jelly.local:8096" -> "http://jelly.local:8096", ohne Schrägstrich am Ende. */
+        /** Dieselbe Adresse mit Port 8096, falls keiner angegeben war; sonst null. */
+        fun withDefaultPort(url: String): String? {
+            val u = url.toHttpUrlOrNull() ?: return null
+            if (u.port != HttpUrl.defaultPort(u.scheme)) return null
+            val path = u.encodedPath.trimEnd('/')
+            return "http://${u.host}:8096$path"
+        }
+
         fun normalizeServerUrl(input: String): String {
             var s = input.trim()
             require(s.isNotEmpty()) { "Bitte eine Serveradresse eingeben." }
@@ -123,7 +149,7 @@ class Jellyfin(
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(ApiException(0, "Server nicht erreichbar. Adresse und Netzwerk prüfen."))
+                if (cont.isActive) cont.resumeWithException(ApiException(0, connectionMessage(e)))
             }
 
             override fun onResponse(call: Call, response: Response) {

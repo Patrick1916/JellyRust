@@ -21,6 +21,18 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 - TV-Anleitung erklärt, warum ein Update mit dem Samsung Jellyfin Installer
   Anmeldung und Einstellungen löschen kann und wie man das vermeidet.
 
+## [0.13.3] – 2026-12-19
+
+### Behoben
+- Android: Die App erfragt ab Android 17 den Zugriff aufs lokale Netzwerk. Ohne
+  ihn war ein Server im Heimnetz weder per IP noch per Name erreichbar.
+- Android: Fehlt bei der Serveradresse der Port, versucht die App zusätzlich den
+  Jellyfin-Standardport 8096.
+- Android: Verbindungsfehler nennen jetzt die Ursache (Zertifikat, Name nicht
+  gefunden, Zeitüberschreitung).
+- Release-Lauf: Fehlende Android-APKs werden an ein schon bestehendes Release
+  angehängt.
+
 ## [0.13.2] – 2026-12-19
 
 ### Behoben

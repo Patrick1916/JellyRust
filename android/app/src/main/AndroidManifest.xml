@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Ab Android 17: Zugriff auf Geräte im Heimnetz (z. B. 192.168.x.x, *.home.arpa)
+         ist eine eigene Laufzeit-Berechtigung. Ohne sie bleibt der Server unerreichbar. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- Läuft auch auf Android TV und Fire TV (ohne Touchscreen). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
