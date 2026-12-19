@@ -66,6 +66,11 @@ Installieren:
 6. JellyRust steht jetzt unter „Apps“ (ganz hinten in der App-Liste; mit der
    Menütaste lässt es sich nach vorne verschieben).
 
+**Eigenes Zertifikat** (z. B. `https://jellyfin.home.arpa`): Beim ersten
+Verbinden zeigt JellyRust den Fingerabdruck des Zertifikats und fragt, ob es
+ihm vertrauen soll. Nach „Vertrauen“ merkt sich die App das Zertifikat; ein
+Nutzerzertifikat in den Android-Einstellungen ist nicht nötig.
+
 Anmelden geht mit der Fernbedienung, bequemer ist aber **Quick Connect**: Am
 Fernseher „Quick Connect“ wählen und den angezeigten Code am Handy oder PC in
 Jellyfin unter Profil → Quick Connect eingeben.

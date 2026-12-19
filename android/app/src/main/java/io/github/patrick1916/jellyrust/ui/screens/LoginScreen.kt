@@ -1,5 +1,6 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import io.github.patrick1916.jellyrust.api.TrustedCerts
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -75,6 +76,7 @@ fun LoginScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var qcCode by remember { mutableStateOf<String?>(null) }
     var localDenied by remember { mutableStateOf(false) }
+    var pendingCert by remember { mutableStateOf<java.security.cert.X509Certificate?>(null) }
     val context = LocalContext.current
 
     fun finish(api: Jellyfin, r: AuthResult) {
@@ -93,8 +95,9 @@ fun LoginScreen() {
         error = null
         busy = true
         scope.launch {
+            var url: String? = null
             try {
-                val url = Jellyfin.normalizeServerUrl(serverInput)
+                url = Jellyfin.normalizeServerUrl(serverInput)
                 var api = Session.newClient(url)
                 val info = try {
                     api.publicInfo()
@@ -110,6 +113,11 @@ fun LoginScreen() {
                 server = api
             } catch (e: Exception) {
                 error = e.userMessage()
+                // Eigenes Zertifikat: anzeigen und fragen, ob die App ihm vertrauen soll.
+                val u = url
+                if (u != null && TrustedCerts.isCertificateProblem(e)) {
+                    TrustedCerts.fetch(u)?.let { if (!TrustedCerts.isTrusted(it)) pendingCert = it }
+                }
             } finally {
                 busy = false
             }
@@ -248,6 +256,18 @@ fun LoginScreen() {
         }
     }
 
+    pendingCert?.let { cert ->
+        CertificateDialog(
+            cert = cert,
+            onTrust = {
+                TrustedCerts.trust(cert)
+                pendingCert = null
+                doConnect()
+            },
+            onDismiss = { pendingCert = null },
+        )
+    }
+
     qcCode?.let { code ->
         AlertDialog(
             onDismissRequest = { qcCode = null },
@@ -266,4 +286,35 @@ fun LoginScreen() {
 
     // Beim Start mit gespeicherter Adresse nichts automatisch tun; nur Fehler zurücksetzen.
     LaunchedEffect(serverInput) { error = null }
+}
+
+/** Rückfrage bei einem eigenen (selbst ausgestellten) Zertifikat des Servers. */
+@Composable
+private fun CertificateDialog(cert: java.security.cert.X509Certificate, onTrust: () -> Unit, onDismiss: () -> Unit) {
+    val info = remember(cert) { TrustedCerts.describe(cert) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Eigenes Zertifikat") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Der Server nutzt ein Zertifikat, das Android nicht kennt, zum Beispiel ein selbst " +
+                        "ausgestelltes. Vertraue ihm nur, wenn es dein eigener Server ist. JellyRust merkt " +
+                        "sich das Zertifikat und fragt erst wieder, wenn es sich ändert.",
+                )
+                Text("Ausgestellt für: ${info.subject}", style = MaterialTheme.typography.bodySmall)
+                Text("Aussteller: ${info.issuer}", style = MaterialTheme.typography.bodySmall)
+                Text("Gültig bis: ${info.validUntil}", style = MaterialTheme.typography.bodySmall)
+                Text("SHA-256:", style = MaterialTheme.typography.bodySmall, color = JrColors.muted)
+                Text(
+                    info.fingerprint.chunked(48).joinToString("\n"),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = JrColors.muted,
+                )
+            }
+        },
+        confirmButton = { Button(onClick = onTrust) { Text("Vertrauen") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }

@@ -1,5 +1,7 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import androidx.compose.runtime.mutableIntStateOf
+import io.github.patrick1916.jellyrust.api.TrustedCerts
 import androidx.compose.material3.LinearProgressIndicator
 import io.github.patrick1916.jellyrust.data.UpdateInstaller
 import androidx.compose.animation.AnimatedVisibility
@@ -90,6 +92,7 @@ fun SettingsScreen() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Einstellungen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        var trustedCerts by remember { mutableIntStateOf(TrustedCerts.count) }
 
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -105,6 +108,16 @@ fun SettingsScreen() {
                 OutlinedButton(onClick = { confirmLogout = true }) {
                     JrIcon(R.drawable.ic_logout, null, size = 18.dp)
                     Text("Abmelden", Modifier.padding(start = 6.dp))
+                }
+            }
+            if (trustedCerts > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (trustedCerts == 1) "1 eigenes Zertifikat als vertrauenswürdig gespeichert."
+                        else "$trustedCerts eigene Zertifikate als vertrauenswürdig gespeichert.",
+                        color = JrColors.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { TrustedCerts.forgetAll(); trustedCerts = 0 }) { Text("Vergessen") }
                 }
             }
         }

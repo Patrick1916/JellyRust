@@ -10,11 +10,13 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import io.github.patrick1916.jellyrust.api.Jellyfin
+import io.github.patrick1916.jellyrust.api.TrustedCerts
 import io.github.patrick1916.jellyrust.data.Session
 
 class JellyRustApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        TrustedCerts.init(this)
         Session.init(this)
     }
 
