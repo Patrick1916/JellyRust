@@ -18,10 +18,7 @@ import okhttp3.Request
 /** Neue Version auf GitHub. */
 data class UpdateInfo(val version: String, val apkUrl: String, val pageUrl: String)
 
-/**
- * Fragt die neueste Veröffentlichung auf GitHub ab. Installiert wird über den
- * Browser bzw. den Paketinstaller von Android; die App lädt nichts selbst.
- */
+/** Fragt die neueste Veröffentlichung auf GitHub ab; installiert wird über [UpdateInstaller]. */
 object Updater {
     private const val API = "https://api.github.com/repos/Patrick1916/JellyRust/releases/latest"
 

@@ -229,6 +229,9 @@ jobs:
           cp "$out/app-arm64-v8a-release.apk" dist/jellyrust-android-arm64.apk
           cp "$out/app-armeabi-v7a-release.apk" dist/jellyrust-android-armv7.apk
           cp "$out/app-x86_64-release.apk" dist/jellyrust-android-x86_64.apk
+          # Fire TV: 32-Bit-ARM läuft auf allen Fire-OS-Geräten. Fester Name, damit
+          # .../releases/latest/download/jellyrust-firetv.apk immer die neueste ist.
+          cp "$out/app-armeabi-v7a-release.apk" dist/jellyrust-firetv.apk
           ls -la dist
 
       - uses: actions/upload-artifact@v4
@@ -449,7 +452,7 @@ jobs:
           [ -d artifacts/android ] || { echo "Keine signierten APKs vorhanden."; exit 0; }
           have=$(gh release view "v$v" --json assets --jq '.assets[].name')
           mkdir -p extra
-          for f in artifacts/android/jellyrust-android*.apk; do
+          for f in artifacts/android/*.apk; do
             b=$(basename "$f")
             name="${b/jellyrust-android/jellyrust-$v-android}"
             grep -qxF "$name" <<< "$have" || cp "$f" "extra/$name"
@@ -477,7 +480,8 @@ jobs:
           cp artifacts/jellyrust-windows-x86_64.msi "release/jellyrust-$v-windows-x86_64.msi"
           cp "artifacts/JellyRust-$v.wgt" "release/jellyrust-$v-samsung-tv.wgt"
           if [ -d artifacts/android ]; then
-            for f in artifacts/android/jellyrust-android*.apk; do
+            # jellyrust-firetv.apk behält seinen festen Namen.
+            for f in artifacts/android/*.apk; do
               b=$(basename "$f")
               cp "$f" "release/${b/jellyrust-android/jellyrust-$v-android}"
             done

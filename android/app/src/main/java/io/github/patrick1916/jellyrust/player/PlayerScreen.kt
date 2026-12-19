@@ -1,5 +1,13 @@
 package io.github.patrick1916.jellyrust.player
 
+import io.github.patrick1916.jellyrust.ui.components.requestFocusSoon
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -206,7 +214,7 @@ fun PlayerScreen(c: PlayerController, ui: PlayerUiState, inPip: Boolean, onBack:
                     Text(msg, color = Color.White)
                     val focus = remember { FocusRequester() }
                     Button(onClick = onBack, modifier = Modifier.focusRequester(focus)) { Text("Schließen") }
-                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    LaunchedEffect(Unit) { focus.requestFocusSoon() }
                 }
             }
         }
@@ -234,7 +242,7 @@ private fun Controls(c: PlayerController, ui: PlayerUiState, onBack: () -> Unit)
     val p = c.player
     val s = Session.settings
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(Unit) { playFocus.requestFocusSoon() }
 
     Box(
         Modifier.fillMaxSize().background(
@@ -313,9 +321,53 @@ private fun CtrlButton(icon: Int, label: String, size: androidx.compose.ui.unit.
 @Composable
 private fun SeekBar(c: PlayerController, ui: PlayerUiState) {
     val p = c.player
+    val s = Session.settings
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = p.duration.coerceAtLeast(1.0).toFloat()
     val value = dragging ?: p.position.toFloat().coerceIn(0f, duration)
+    val focusManager = LocalFocusManager.current
+    // Fernbedienung: Links/Rechts verschiebt eine Vorschau (mit Trickplay-Bild),
+    // gesprungen wird nach kurzer Pause oder mit OK. Hoch/Runter verlässt die Leiste.
+    var keyTick by remember { mutableIntStateOf(0) }
+    fun commit() {
+        dragging?.let { p.seekTo(it.toDouble()) }
+        dragging = null
+    }
+    LaunchedEffect(keyTick) {
+        if (keyTick > 0) {
+            delay(900)
+            commit()
+        }
+    }
+    val keys = Modifier.onPreviewKeyEvent { e ->
+        val handled = e.key in seekKeys
+        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent handled && e.key != Key.DirectionCenter && e.key != Key.Enter
+        when (e.key) {
+            Key.DirectionLeft, Key.DirectionRight -> {
+                val repeat = e.nativeKeyEvent.repeatCount
+                val base = if (e.key == Key.DirectionLeft) -s.seekBackSeconds else s.seekForwardSeconds
+                val factor = when {
+                    repeat > 20 -> 6
+                    repeat > 8 -> 3
+                    else -> 1
+                }
+                val start = dragging ?: p.position.toFloat()
+                dragging = (start + base * factor).coerceIn(0f, duration)
+                keyTick++
+                ui.poke()
+                true
+            }
+            Key.DirectionUp, Key.DirectionDown -> {
+                commit()
+                focusManager.moveFocus(if (e.key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down)
+                true
+            }
+            Key.DirectionCenter, Key.Enter -> {
+                if (dragging != null) { commit(); true } else false
+            }
+            else -> false
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val trick = c.playing?.trickplay
         val drag = dragging
@@ -342,10 +394,12 @@ private fun SeekBar(c: PlayerController, ui: PlayerUiState) {
                 activeTrackColor = JrColors.accent,
                 inactiveTrackColor = Color(0x55FFFFFF),
             ),
-            modifier = Modifier.fillMaxWidth().focusRing(RoundedCornerShape(12.dp)),
+            modifier = Modifier.fillMaxWidth().then(keys).focusRing(RoundedCornerShape(12.dp)),
         )
     }
 }
+
+private val seekKeys = setOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown, Key.DirectionCenter, Key.Enter)
 
 /** Ausschnitt aus einer Trickplay-Kachel (Raster vieler kleiner Bilder). */
 @Composable
@@ -419,7 +473,7 @@ private fun SkipButton(label: String, onClick: () -> Unit) {
 private fun NextUpCard(c: PlayerController, next: io.github.patrick1916.jellyrust.api.Item) {
     val api = Session.api ?: return
     val focus = remember { FocusRequester() }
-    LaunchedEffect(next.id) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(next.id) { focus.requestFocusSoon() }
     Row(
         Modifier.widthIn(max = 460.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xEE171920)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -469,7 +523,7 @@ private fun MenuPanel(menu: Menu, c: PlayerController, ui: PlayerUiState) {
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
             val firstFocus = remember { FocusRequester() }
-            LaunchedEffect(menu) { delay(50); runCatching { firstFocus.requestFocus() } }
+            LaunchedEffect(menu) { firstFocus.requestFocusSoon() }
             LazyColumn {
                 when (menu) {
                     Menu.Audio -> {

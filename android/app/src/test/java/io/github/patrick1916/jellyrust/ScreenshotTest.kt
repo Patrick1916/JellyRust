@@ -182,6 +182,139 @@ class ScreenshotTest {
     }
 }
 
+/**
+ * Bedienung des Players nur mit der Fernbedienung (Fire TV / Android TV):
+ * Fokus wandert per Steuerkreuz, die Zeitleiste spult mit Links/Rechts.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class RemoteControlTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val url = System.getProperty("JELLYFIN_TEST_URL")
+
+    private fun key(code: Int) {
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+            compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        }
+        compose.waitForIdle()
+    }
+
+    private val slider = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(
+        androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+    )
+
+    private fun focusedIsSlider(): Boolean =
+        compose.onAllNodes(androidx.compose.ui.test.isFocused() and slider, useUnmergedTree = true)
+            .fetchSemanticsNodes().isNotEmpty()
+
+    private fun leaveTouchMode() {
+        // Fernseher ohne Touchscreen starten nicht im Touch-Modus (Robolectric schon).
+        compose.runOnUiThread {
+            val root = android.view.View::class.java.getMethod("getViewRootImpl").invoke(compose.activity.window.decorView)
+            val m = root.javaClass.getDeclaredMethod("ensureTouchMode", Boolean::class.javaPrimitiveType)
+            m.isAccessible = true
+            m.invoke(root, false)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun focusedText(): String =
+        compose.onAllNodes(androidx.compose.ui.test.isFocused(), false).fetchSemanticsNodes()
+            .joinToString { n ->
+                (n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString() ?: "") +
+                    (n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString() ?: "")
+            }
+
+    private fun login() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        Session.init(ctx)
+        val a = Session.newClient(Jellyfin.normalizeServerUrl(url!!))
+        val r = a.authenticate("jellyrust", "test123")
+        Session.activate(SavedLogin(a.server, "Testserver", r.user.id, r.user.name, r.accessToken))
+        Session.requireApi()
+    }
+
+    /** Startseite nur mit dem Steuerkreuz: Fokus erreicht einen Titel, OK öffnet ihn. */
+    @Test
+    fun homeWithDpad() {
+        assumeTrue(!url.isNullOrBlank())
+        login()
+        compose.setContent { JellyRustRoot() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Serien", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        leaveTouchMode()
+        val seen = mutableListOf<String>()
+        // Erste Taste setzt den Fokus.
+        val D = android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        val R = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        val L = android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        val U = android.view.KeyEvent.KEYCODE_DPAD_UP
+        for (k in listOf(R, D, R, D, D, L, L, L, U, U, U, U)) {
+            key(k)
+            seen += mapOf(D to "↓", R to "→", L to "←", U to "↑")[k] + focusedText()
+        }
+        System.err.println("Fokusweg: $seen")
+        // Titelbild, Bibliotheken, Reihen mit Titeln, dann links in die Navigation bis „Start“.
+        org.junit.Assert.assertTrue("Kein Titel erreicht: $seen", seen.any { it.startsWith("↓") && it.contains("Test") })
+        org.junit.Assert.assertTrue("Navigation nicht erreicht: $seen", seen.any { it.startsWith("←") && it.contains("Einstellungen") })
+        org.junit.Assert.assertEquals("↑Start", seen.last())
+    }
+
+    @Test
+    fun seekBarWithDpad() {
+        assumeTrue(!url.isNullOrBlank())
+        val api = login()
+        val episode = runBlocking {
+            api.items(mapOf("includeItemTypes" to "Episode", "recursive" to true, "sortBy" to "SortName")).items.first()
+        }
+        val fake = FakeMpv()
+        val player = MpvPlayer(compose.activity, Session.settings) { fake }
+        val ui = PlayerUiState()
+        compose.setContent {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val c = androidx.compose.runtime.remember { PlayerController(api, player, Session.settings, scope) {} }
+            androidx.compose.runtime.LaunchedEffect(Unit) { c.start(episode.id, 0L) }
+            JellyRustTheme { PlayerScreen(c, ui, inPip = false, onBack = {}) }
+        }
+        compose.waitUntil(20_000) { fake.loaded }
+        fake.emit(player)
+        fake.pauseNow() // sonst blendet der Player die Leiste aus
+        compose.waitForIdle()
+        ui.hide()
+        compose.waitForIdle()
+        leaveTouchMode()
+        ui.show()
+        compose.waitForIdle()
+        org.junit.Assert.assertTrue(
+            "Abspielknopf hat keinen Fokus",
+            compose.onAllNodes(androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.hasContentDescription("Pause", substring = true).or(androidx.compose.ui.test.hasContentDescription("Abspielen")), useUnmergedTree = false).fetchSemanticsNodes().isNotEmpty(),
+        )
+
+        // Vom Abspielknopf nach unten auf die Zeitleiste.
+        key(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+        org.junit.Assert.assertTrue("Zeitleiste hat keinen Fokus", focusedIsSlider())
+
+        // Dreimal rechts: noch kein Sprung, erst nach der kurzen Pause.
+        fake.commands.clear()
+        repeat(3) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
+        org.junit.Assert.assertTrue(fake.commands.none { it.firstOrNull() == "seek" })
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        val seek = fake.commands.lastOrNull { it.firstOrNull() == "seek" }
+        val step = Session.settings.seekForwardSeconds
+        org.junit.Assert.assertEquals(listOf("seek", "%.3f".format(java.util.Locale.ROOT, 1312.0 + 3 * step), "absolute"), seek)
+
+        // Hoch verlässt die Leiste wieder (kein Spulen).
+        fake.commands.clear()
+        key(android.view.KeyEvent.KEYCODE_DPAD_UP)
+        org.junit.Assert.assertFalse("Fokus hängt in der Zeitleiste", focusedIsSlider())
+        org.junit.Assert.assertTrue(fake.commands.none { it.firstOrNull() == "seek" })
+    }
+}
+
 /** Ersatz für libmpv: simuliert eine laufende Wiedergabe mit Spuren. */
 private class FakeMpv : MpvBackend {
     @Volatile var loaded = false
@@ -210,12 +343,18 @@ private class FakeMpv : MpvBackend {
         o.event(MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART)
     }
 
+    fun pauseNow() {
+        observer?.eventProperty("pause", true)
+    }
+
     override fun setOptionString(name: String, value: String) = 0
     override fun init() {}
     override fun destroy() {}
     override fun attachSurface(surface: Surface) {}
     override fun detachSurface() {}
+    val commands = java.util.Collections.synchronizedList(mutableListOf<List<String>>())
     override fun command(args: Array<String>) {
+        commands += args.toList()
         if (args.firstOrNull() == "loadfile") loaded = true
     }
     override fun getPropertyInt(name: String) = props[name] as? Int

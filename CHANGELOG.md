@@ -8,6 +8,21 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.14.0] – 2026-12-19
+
+### Neu
+- **Fire TV:** Eigene Datei `jellyrust-firetv.apk` im Release, mit fester
+  Adresse für die App „Downloader“. Anleitung in `android/README.md`.
+- Android: Updates installiert die App jetzt selbst (Herunterladen und
+  Paketinstaller). Das klappt auch auf Fire TV und Android TV ohne Browser.
+- Android: Die Zeitleiste im Player lässt sich mit dem Steuerkreuz bedienen.
+  Links/Rechts verschiebt eine Vorschau mit Standbild, gesprungen wird nach
+  kurzer Pause oder mit OK, Hoch/Runter verlässt die Leiste.
+
+### Behoben
+- Android: Auf Fernsehern stand der Fokus nach dem Einblenden der
+  Player-Bedienelemente, von Menüs oder der Suche manchmal nirgends.
+
 ## [0.13.3] – 2026-12-19
 
 ### Behoben

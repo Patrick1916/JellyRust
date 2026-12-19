@@ -1,6 +1,7 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
-import android.content.Intent
+import androidx.compose.material3.LinearProgressIndicator
+import io.github.patrick1916.jellyrust.data.UpdateInstaller
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,7 +47,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.github.patrick1916.jellyrust.BuildConfig
 import io.github.patrick1916.jellyrust.R
@@ -198,11 +198,15 @@ fun SettingsScreen() {
                 updateStatus?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall) }
             }
             Updater.available?.let { u ->
-                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, u.apkUrl.toUri())) }) {
+                Button(
+                    enabled = !UpdateInstaller.busy,
+                    onClick = { scope.launch { UpdateInstaller.install(context, u) } },
+                ) {
                     JrIcon(R.drawable.ic_download, null, size = 18.dp)
-                    Text("Version ${u.version} herunterladen", Modifier.padding(start = 6.dp))
+                    Text("Version ${u.version} installieren", Modifier.padding(start = 6.dp))
                 }
             }
+            UpdateProgress()
         }
         error?.let { Text(it, color = JrColors.error) }
     }
@@ -261,6 +265,7 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
 @Composable
 fun UpdateBanner() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (Session.settings.checkUpdates && Updater.available == null) runCatching { Updater.check() }
     }
@@ -272,9 +277,28 @@ fun UpdateBanner() {
                 .clip(RoundedCornerShape(12.dp)).background(JrColors.surface2).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("JellyRust ${u.version} ist verfügbar.", Modifier.weight(1f))
-            TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, u.apkUrl.toUri())) }) { Text("Laden") }
+            Column(Modifier.weight(1f)) {
+                Text("JellyRust ${u.version} ist verfügbar.")
+                UpdateProgress()
+            }
+            TextButton(
+                enabled = !UpdateInstaller.busy,
+                onClick = { scope.launch { UpdateInstaller.install(context, u) } },
+            ) { Text("Installieren") }
             TextButton(onClick = { Updater.dismissed = true }) { Text("Später") }
         }
     }
+}
+
+/** Fortschritt und Meldungen beim Installieren eines Updates. */
+@Composable
+private fun UpdateProgress() {
+    UpdateInstaller.progress?.let { p ->
+        LinearProgressIndicator(
+            progress = { p },
+            color = JrColors.accent,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        )
+    }
+    UpdateInstaller.message?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall) }
 }
