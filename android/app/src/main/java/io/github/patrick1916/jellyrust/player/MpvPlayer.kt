@@ -71,6 +71,7 @@ class MpvPlayer(
     var onEndFile: ((Boolean) -> Unit)? = null
 
     private var surfaceAttached = false
+    private val hwEnabled = settings.hardwareDecoding
     private var destroyed = false
 
     init {
@@ -83,8 +84,8 @@ class MpvPlayer(
         o("vo", "gpu")
         o("gpu-context", "android")
         o("opengl-es", "yes")
-        if (settings.hardwareDecoding) {
-            o("hwdec", "mediacodec,mediacodec-copy")
+        if (hwEnabled) {
+            o("hwdec", HWDEC_DIRECT)
             o("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
         } else {
             o("hwdec", "no")
@@ -162,9 +163,10 @@ class MpvPlayer(
 
     // ---- Steuerung ----
 
-    fun load(url: String, startSeconds: Double) {
+    fun load(url: String, startSeconds: Double, videoHeight: Int? = null) {
         buffering = true
         position = startSeconds
+        if (hwEnabled) mpv.setPropertyString("hwdec", hwdecFor(videoHeight))
         mpv.setPropertyString("start", if (startSeconds > 0) String.format(Locale.ROOT, "%.3f", startSeconds) else "none")
         mpv.command(arrayOf("loadfile", url, "replace"))
         mpv.setPropertyBoolean("pause", false)
@@ -294,6 +296,11 @@ class MpvPlayer(
             }
             MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> main.post { buffering = false }
             MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG -> {
+                // Höhe war vorher unbekannt (z. B. Transkodierung): jetzt korrigieren.
+                if (hwEnabled && mpv.getPropertyString("hwdec-current") == "mediacodec") {
+                    val h = mpv.getPropertyInt("video-params/h")
+                    if (hwdecFor(h) == HWDEC_COPY) mpv.setPropertyString("hwdec", HWDEC_COPY)
+                }
                 val info = readVideoInfo()
                 main.post { videoInfo = info }
             }
@@ -314,6 +321,24 @@ class MpvPlayer(
 
     companion object {
         private const val TAG = "JellyRust"
+        const val HWDEC_DIRECT = "mediacodec,mediacodec-copy"
+        const val HWDEC_COPY = "mediacodec-copy,mediacodec"
+
+        /**
+         * Die direkte Ausgabe (mediacodec über AImageReader) übernimmt den
+         * Zuschnitt des Decoders nicht: Der Decoder legt Bilder in Puffern ab,
+         * deren Höhe auf 16 oder 32 Zeilen aufgerundet ist (1080 -> 1088), und
+         * mpv zeigt diese leeren Zeilen als grünen Balken am unteren Rand (vor
+         * allem auf Fire TV). Bei solchen Höhen nehmen wir den Kopier-Pfad, der
+         * den Zuschnitt beachtet. 4K bleibt auf dem schnellen Pfad, weil das
+         * Kopieren dort schwache Geräte überfordert.
+         */
+        fun hwdecFor(height: Int?): String = when {
+            height == null || height <= 0 -> HWDEC_DIRECT
+            height % 16 != 0 -> HWDEC_COPY
+            height % 32 != 0 && height <= 1440 -> HWDEC_COPY
+            else -> HWDEC_DIRECT
+        }
     }
 }
 

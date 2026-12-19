@@ -122,7 +122,8 @@ class PlayerController(
                     }.getOrNull()
                 } else null
                 playing = Playing(item, source, info.playSessionId, method, segments, trick, next)
-                player.load(url, start.ticksToSeconds())
+                val height = source.mediaStreams.firstOrNull { it.type == "Video" }?.height
+                player.load(url, start.ticksToSeconds(), height)
                 // Externe Untertitel (z. B. .srt neben der Datei) nachladen.
                 if (method != "Transcode") {
                     pendingSubs = source.mediaStreams.filter { it.type == "Subtitle" && it.isExternal && it.deliveryUrl != null }
