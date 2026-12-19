@@ -195,6 +195,22 @@ class RemoteControlTest {
 
     private val url = System.getProperty("JELLYFIN_TEST_URL")
 
+    @Before
+    fun setUp() {
+        assumeTrue(!url.isNullOrBlank())
+        // Grafik-Bibliothek von Robolectric im Test-Thread laden. Lädt sie zuerst ein
+        // Hintergrund-Thread (Coil dekodiert ein Bild), bricht die JVM ab
+        // („JniConstants: Class not found: java/nio/FloatBuffer“).
+        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).recycle()
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        coil3.SingletonImageLoader.setUnsafe(
+            coil3.ImageLoader.Builder(ctx)
+                .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { Jellyfin.defaultHttp })) }
+                .allowHardware(false)
+                .build(),
+        )
+    }
+
     private fun key(code: Int) {
         compose.runOnUiThread {
             compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
