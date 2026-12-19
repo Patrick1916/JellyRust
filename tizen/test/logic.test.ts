@@ -102,6 +102,8 @@ test('Geräteprofil: Fernseher spielt MKV/HEVC direkt, Bildschirm-Untertitel wer
 test('Eingebaute Server: Reihenfolge, Doppelte, erste Antwort gewinnt', async () => {
   const { candidateServers, firstReachable, KNOWN_SERVERS } = await import('../src/servers.ts');
   assert.ok(KNOWN_SERVERS.indexOf('https://jellyfin.home.arpa') >= 0);
+  assert.ok(KNOWN_SERVERS.indexOf('http://192.168.178.120:8096') >= 0);
+  for (const u of KNOWN_SERVERS) assert.equal(normalizeServerUrl(u), u);
   assert.deepEqual(
     candidateServers('https://jellyfin.home.arpa/web/', ['https://jellyfin.home.arpa/', '10.0.0.5:8096', ''], normalizeServerUrl),
     ['https://jellyfin.home.arpa', 'http://10.0.0.5:8096'],

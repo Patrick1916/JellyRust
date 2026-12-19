@@ -8,6 +8,19 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.13.3] – 2026-12-19
+
+### Neu
+- **Samsung-TV: Server wird beim Start automatisch gefunden.** Die App fragt
+  die zuletzt benutzte und die fest eingebauten Adressen
+  (`https://jellyfin.home.arpa`, `http://192.168.178.120:8096`) gleichzeitig
+  an und springt bei der ersten Antwort direkt zu Quick Connect. Nach einer
+  Neuinstallation muss niemand mehr die Adresse mit der Fernbedienung tippen.
+
+### Dokumentation
+- TV-Anleitung erklärt, warum ein Update mit dem Samsung Jellyfin Installer
+  Anmeldung und Einstellungen löschen kann und wie man das vermeidet.
+
 ## [0.13.2] – 2026-12-19
 
 ### Behoben

@@ -5,6 +5,7 @@
 
 export const KNOWN_SERVERS: string[] = [
   'https://jellyfin.home.arpa',
+  'http://192.168.178.120:8096',
 ];
 
 /** Wie lange eine Adresse antworten darf, bevor sie als nicht erreichbar gilt. */
