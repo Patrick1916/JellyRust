@@ -15,9 +15,10 @@ eingebetteter Browser: Oberfläche und Wiedergabe laufen direkt auf dem Gerät.
 3. JellyRust starten, Serveradresse eingeben (z. B. `192.168.1.10:8096`
    oder `https://jellyfin.example.org`) und anmelden.
 
-Updates: JellyRust meldet neue Versionen oben auf der Startseite. „Laden“
-holt die passende APK; installieren wie oben. Einstellungen und Anmeldung
-bleiben erhalten.
+Updates: JellyRust meldet neue Versionen oben auf der Startseite.
+„Installieren“ lädt die passende APK und startet die Installation; beim ersten
+Mal fragt Android, ob JellyRust Apps installieren darf. Einstellungen und
+Anmeldung bleiben erhalten.
 
 ## Formate
 
@@ -31,12 +32,71 @@ Ruckelt ein Video oder zeigt Bildfehler, hilft in den Einstellungen oft
 „Hardware-Dekodierung“ aus- oder einzuschalten. „Info“ im Player zeigt, ob
 gerade in Hardware oder Software dekodiert wird.
 
+## Fire TV Stick
+
+Für Fire TV gibt es die Datei `jellyrust-firetv.apk` (32-Bit-ARM, läuft auf
+allen Fire-TV-Geräten mit Fire OS). Ihr Name enthält keine Versionsnummer,
+deshalb lädt diese Adresse immer die neueste Version:
+
+```
+https://github.com/Patrick1916/JellyRust/releases/latest/download/jellyrust-firetv.apk
+```
+
+**Geht nicht auf Geräten mit Vega OS.** Darauf lassen sich keine Android-Apps
+installieren. Betroffen sind der Fire TV Stick 4K Select (2025), der Fire TV
+Stick HD der 2. Generation (2026) und der Fire TV Stick 4K der 3. Generation
+(2026, weißer Karton, „4K“ am HDMI-Stecker). Fire TV Stick 4K Max, 4K Plus,
+Lite, Cube und ältere Sticks haben Fire OS und funktionieren.
+
+Einmalig einrichten:
+
+1. **Entwickleroptionen freischalten:** Einstellungen → Mein Fire TV → Info.
+   Dort siebenmal hintereinander OK auf den Gerätenamen drücken, bis
+   „Sie sind jetzt Entwickler“ erscheint.
+2. **Downloader installieren:** Auf der Startseite „Downloader“ suchen und die
+   kostenlose App von AFTVnews installieren.
+3. **Installation erlauben:** Einstellungen → Mein Fire TV → Entwickleroptionen
+   → „Apps unbekannter Herkunft installieren“ → Downloader einschalten.
+
+Installieren:
+
+4. Downloader öffnen, die Adresse oben eintippen und „Go“ drücken.
+5. Nach dem Herunterladen „Installieren“ wählen, danach „Öffnen“. Die
+   APK-Datei kann Downloader anschließend löschen.
+6. JellyRust steht jetzt unter „Apps“ (ganz hinten in der App-Liste; mit der
+   Menütaste lässt es sich nach vorne verschieben).
+
+Anmelden geht mit der Fernbedienung, bequemer ist aber **Quick Connect**: Am
+Fernseher „Quick Connect“ wählen und den angezeigten Code am Handy oder PC in
+Jellyfin unter Profil → Quick Connect eingeben.
+
+**Updates** installiert die App selbst: Ist eine neue Version da, erscheint
+oben ein Hinweis. „Installieren“ lädt sie herunter; beim ersten Mal fragt
+Fire OS, ob JellyRust Apps installieren darf. Das einmal erlauben, danach nur
+noch „Installieren“ bestätigen.
+
+Alternativ geht die Installation vom PC aus per `adb` (Entwickleroptionen →
+ADB-Debugging an, IP unter Mein Fire TV → Info → Netzwerk):
+
+```sh
+adb connect 192.168.1.50
+adb install -r jellyrust-firetv.apk
+```
+
 ## Fernbedienung (Android TV, Fire TV)
 
-Die App erscheint auch im Startmenü von Android TV und lässt sich mit dem
-Steuerkreuz bedienen: Im Player spult Links/Rechts, OK zeigt die
-Bedienelemente oder überspringt das Intro, Zurück blendet sie aus.
-Eine eigens angepasste Fire-TV-Version folgt.
+Die App erscheint im Startmenü von Android TV und Fire TV und lässt sich
+komplett mit dem Steuerkreuz bedienen.
+
+Im Player:
+- **Links** springt 10 Sekunden zurück, **Rechts** 30 vor (einstellbar),
+- **OK** zeigt die Bedienelemente oder überspringt das Intro,
+- **Hoch/Runter** zeigt die Bedienelemente; auf der Zeitleiste verschiebt
+  Links/Rechts eine Vorschau mit Standbild, gesprungen wird nach kurzer
+  Pause oder mit OK. Gedrückt halten spult schneller,
+- **Play/Pause** und **Vor-/Zurückspulen** der Fernbedienung funktionieren
+  direkt,
+- **Zurück** blendet die Bedienelemente aus, ein zweites Mal beendet es.
 
 ## Selbst bauen
 
