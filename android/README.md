@@ -88,6 +88,39 @@ adb connect 192.168.1.50
 adb install -r jellyrust-firetv.apk
 ```
 
+## Android TV und Google TV (z. B. GigaTV-Box)
+
+Auf Boxen und Fernsehern mit Android TV läuft dieselbe Datei wie auf dem Fire TV
+Stick, `jellyrust-firetv.apk`. Nötig ist Android 8 oder neuer. Auf einer echten
+GigaTV-Box ist JellyRust noch nicht getestet.
+
+Bei Vodafone kommt es auf das Modell an:
+
+| Box | System | JellyRust |
+|---|---|---|
+| GigaTV Home, GigaTV Home Sound | Android TV 11 oder 14 | sollte laufen |
+| GigaTV Net Box | Android TV 8 oder 9 | sollte laufen, die Box ist aber schwach (2 Kerne, 2 GB RAM) |
+| GigaTV Cable Box 2 („Giga Box 2“) | kein Android TV | geht nicht, eigene Apps sind nicht möglich |
+
+Faustregel: Gibt es auf der Box den Google Play Store, ist es Android TV.
+
+1. Im **Play Store** auf der Box „Downloader“ (von AFTVnews) installieren.
+2. Downloader öffnen, diese Adresse eintippen und „Go“ drücken:
+
+   ```
+   https://github.com/Patrick1916/JellyRust/releases/latest/download/jellyrust-firetv.apk
+   ```
+
+3. „Installieren“ wählen. Beim ersten Mal meldet Android, dass Downloader keine
+   Apps installieren darf: „Einstellungen“ wählen, Downloader einschalten,
+   zurückgehen und noch einmal „Installieren“ drücken.
+4. „Öffnen“ wählen. JellyRust steht anschließend bei den Apps auf der Startseite.
+
+Meldet die Box, die App sei nicht kompatibel, passt die Datei nicht zum Prozessor.
+Dann die große `jellyrust-<Version>-android.apk` aus den Releases nehmen.
+Zertifikat, Quick Connect und Updates funktionieren wie beim Fire TV Stick
+beschrieben.
+
 ## Fernbedienung (Android TV, Fire TV)
 
 Die App erscheint im Startmenü von Android TV und Fire TV und lässt sich
