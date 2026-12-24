@@ -26,10 +26,12 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import io.github.patrick1916.jellyrust.ui.JrColors
 import kotlinx.coroutines.CancellationException
 
@@ -100,6 +102,16 @@ fun Modifier.focusRing(shape: Shape, width: Dp = 3.dp): Modifier = composed {
     this
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
         .then(if (focused) Modifier.border(width, Color.White, shape) else Modifier)
+}
+
+/**
+ * Zeile links und rechts um [extra] über ihren Platz hinausragen lassen. Mit gleich
+ * großem Innenabstand bleibt der Text ausgerichtet, und der Fokusrahmen hat Luft.
+ */
+fun Modifier.bleed(extra: Dp): Modifier = layout { measurable, constraints ->
+    val e = extra.roundToPx()
+    val p = measurable.measure(constraints.offset(horizontal = 2 * e))
+    layout((p.width - 2 * e).coerceAtLeast(0), p.height) { p.place(-e, 0) }
 }
 
 /** Einfacher Zähler, mit dem Seiten nach einer Wiedergabe neu laden. */

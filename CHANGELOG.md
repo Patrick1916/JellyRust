@@ -8,6 +8,29 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.15.0] – 2026-12-24
+
+### Neu
+- Android und Fire TV: Schalter „Bild im Bild“ in den Einstellungen (nur auf
+  Geräten, die das können). Am Fernseher ist es zunächst aus, am Handy an.
+
+### Geändert
+- Suche (Android, Fire TV, Windows, Linux): Filme und Serien stehen oben,
+  Personen darunter. Die Samsung-App hatte diese Reihenfolge schon.
+
+### Behoben
+- Fire TV und Android TV: Eingabefelder öffnen die Tastatur erst mit OK. Vorher
+  ging sie schon auf, wenn man nur daran vorbei wollte. „Zurück“ schließt sie.
+- Fire TV und Android TV: „Zurück“ schließt im Player zuverlässig das, was gerade
+  offen ist: Menüs (Tonspur, Untertitel, Tempo, Info), die Karte „Nächste Folge“
+  und dann die Bedienelemente. Vorher wurde die Taste oft ignoriert.
+- Fire TV und Android TV: Bei „Nächste Folge“ wählen Links/Rechts und OK jetzt die
+  Knöpfe der Karte. Das Steuerkreuz bleibt in offenen Menüs, und nach dem
+  Schließen steht der Fokus wieder auf dem passenden Knopf.
+- Einstellungen am Fernseher: Der Fokusrahmen schneidet keinen Text mehr ab, jede
+  Zeile bekommt nur noch einmal den Fokus, und die Untertitelgröße hält das
+  Steuerkreuz nicht mehr fest.
+
 ## [0.14.5] – 2026-12-19
 
 ### Behoben

@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -63,6 +62,7 @@ import io.github.patrick1916.jellyrust.ui.JellyRustTheme
 import io.github.patrick1916.jellyrust.ui.JrColors
 import io.github.patrick1916.jellyrust.ui.LibraryRoute
 import io.github.patrick1916.jellyrust.ui.Navigator
+import io.github.patrick1916.jellyrust.ui.RemoteActivity
 import io.github.patrick1916.jellyrust.ui.SearchRoute
 import io.github.patrick1916.jellyrust.ui.SettingsRoute
 import io.github.patrick1916.jellyrust.ui.components.JrIcon
@@ -75,7 +75,7 @@ import io.github.patrick1916.jellyrust.ui.screens.SearchScreen
 import io.github.patrick1916.jellyrust.ui.screens.SettingsScreen
 import io.github.patrick1916.jellyrust.ui.screens.UpdateBanner
 
-class MainActivity : ComponentActivity() {
+class MainActivity : RemoteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Session.init(this)

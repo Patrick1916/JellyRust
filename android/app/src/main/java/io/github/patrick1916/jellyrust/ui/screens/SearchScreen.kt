@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +43,11 @@ import io.github.patrick1916.jellyrust.ui.components.LoadingBox
 import io.github.patrick1916.jellyrust.ui.components.PersonCard
 import io.github.patrick1916.jellyrust.ui.components.PosterCard
 import io.github.patrick1916.jellyrust.ui.components.SectionTitle
+import io.github.patrick1916.jellyrust.ui.components.TvTextField
+import io.github.patrick1916.jellyrust.ui.components.isTv
 import io.github.patrick1916.jellyrust.ui.components.userMessage
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import io.github.patrick1916.jellyrust.api.Person
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -85,18 +88,24 @@ fun SearchScreen(nav: Navigator) {
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocusSoon() }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Filme, Serien, Folgen, Personen") },
-            leadingIcon = { JrIcon(R.drawable.ic_search, null, tint = JrColors.muted) },
-            trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { JrIcon(R.drawable.ic_close, "Leeren", tint = JrColors.muted) }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus),
-        )
+        val clear = @Composable {
+            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { JrIcon(R.drawable.ic_close, "Leeren", tint = JrColors.muted) }
+        }
+        // Am Fernseher steht „Leeren“ neben dem Feld, damit das Steuerkreuz es erreicht.
+        val tv = isTv()
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            TvTextField(
+                value = query,
+                onValueChange = { query = it },
+                description = "Suche, $query",
+                placeholder = { Text("Filme, Serien, Folgen, Personen") },
+                leadingIcon = { JrIcon(R.drawable.ic_search, null, tint = JrColors.muted) },
+                trailingIcon = if (tv) null else clear,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+            )
+            if (tv) clear()
+        }
         val r = result
         when {
             error != null -> EmptyHint(error!!)
@@ -109,6 +118,11 @@ fun SearchScreen(nav: Navigator) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // Meist sucht man Filme und Serien; Personen stehen deshalb darunter.
+                if (r.items.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Titel", Modifier.padding(start = 0.dp)) }
+                }
+                items(r.items, key = { it.id }) { PosterCard(it, onClick = { nav.open(it) }, width = null) }
                 if (r.people.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column {
@@ -124,10 +138,6 @@ fun SearchScreen(nav: Navigator) {
                         }
                     }
                 }
-                if (r.items.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Titel", Modifier.padding(start = 0.dp)) }
-                }
-                items(r.items, key = { it.id }) { PosterCard(it, onClick = { nav.open(it) }, width = null) }
             }
         }
     }

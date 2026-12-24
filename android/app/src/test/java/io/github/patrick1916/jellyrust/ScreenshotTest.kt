@@ -357,7 +357,7 @@ class RemoteControlTest {
 }
 
 /** Ersatz für libmpv: simuliert eine laufende Wiedergabe mit Spuren. */
-private class FakeMpv : MpvBackend {
+internal class FakeMpv : MpvBackend {
     @Volatile var loaded = false
     private var observer: MPVLib.EventObserver? = null
     private val props = mutableMapOf<String, Any>(
@@ -372,11 +372,11 @@ private class FakeMpv : MpvBackend {
         "video-codec" to "hevc", "video-params/w" to 3840, "video-params/h" to 2160, "hwdec-current" to "mediacodec",
     )
 
-    fun emit(p: MpvPlayer) {
+    fun emit(p: MpvPlayer, position: Double = 1312.0) {
         val o = observer ?: return
         o.event(MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED)
         o.eventProperty("duration", 2640.0)
-        o.eventProperty("time-pos", 1312.0)
+        o.eventProperty("time-pos", position)
         o.eventProperty("demuxer-cache-time", 1400.0)
         o.eventProperty("pause", false)
         o.eventProperty("paused-for-cache", false)
