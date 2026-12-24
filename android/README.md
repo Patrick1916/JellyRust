@@ -134,7 +134,11 @@ Im Player:
   Pause oder mit OK. Gedrückt halten spult schneller,
 - **Play/Pause** und **Vor-/Zurückspulen** der Fernbedienung funktionieren
   direkt,
-- **Zurück** blendet die Bedienelemente aus, ein zweites Mal beendet es.
+- **Zurück** schließt, was gerade offen ist (Menü, „Nächste Folge“,
+  Bedienelemente); ist nichts mehr offen, endet die Wiedergabe.
+- **Eingabefelder** öffnen die Tastatur erst mit OK.
+- **Bild im Bild** ist am Fernseher aus und lässt sich in den Einstellungen
+  einschalten, wenn das Gerät es unterstützt.
 
 ## Selbst bauen
 

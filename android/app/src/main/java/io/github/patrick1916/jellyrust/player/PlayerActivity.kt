@@ -17,7 +17,6 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,13 +29,19 @@ import androidx.lifecycle.lifecycleScope
 import io.github.patrick1916.jellyrust.R
 import io.github.patrick1916.jellyrust.data.Session
 import io.github.patrick1916.jellyrust.ui.JellyRustTheme
+import io.github.patrick1916.jellyrust.ui.RemoteActivity
 
 /** Vollbild-Player mit mpv. */
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity : RemoteActivity() {
     companion object {
         private const val EXTRA_ID = "item_id"
         private const val EXTRA_START = "start_ticks"
         private const val ACTION_PIP = "io.github.patrick1916.jellyrust.PIP_PLAY_PAUSE"
+
+        private val nextUpKeys = setOf(
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+        )
 
         fun start(context: Context, itemId: String, startTicks: Long?) {
             val i = Intent(context, PlayerActivity::class.java)
@@ -169,7 +174,7 @@ class PlayerActivity : ComponentActivity() {
             .setAspectRatio(Rational((aspect * 1000).toInt(), 1000))
             .setActions(listOf(action))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            b.setAutoEnterEnabled(playing)
+            b.setAutoEnterEnabled(playing && Session.settings.pictureInPicture)
             b.setSeamlessResizeEnabled(false)
         }
         return b.build()
@@ -183,7 +188,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val p = player ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !p.paused &&
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !p.paused && Session.settings.pictureInPicture &&
             packageManager.hasSystemFeature("android.software.picture_in_picture")
         ) {
             runCatching { enterPictureInPictureMode(pipParams()) }
@@ -240,7 +245,10 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
         }
         // Ohne sichtbare Bedienelemente: Links/Rechts spult, OK zeigt sie an.
-        if (!ui.controlsVisible && !ui.menuOpen) {
+        // Eine Fehlermeldung hat eigene Knöpfe und braucht die Tasten selbst.
+        if (!ui.controlsVisible && !ui.menuOpen && c.error == null) {
+            // Karte „Nächste Folge“: Links/Rechts wählt den Knopf, OK drückt ihn.
+            if (c.showNextUp() && code in nextUpKeys) return false
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekBy(-s.seekBackSeconds.toDouble()); ui.showSeekHint(-s.seekBackSeconds); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { p.seekBy(s.seekForwardSeconds.toDouble()); ui.showSeekHint(s.seekForwardSeconds); return true }
@@ -252,10 +260,6 @@ class PlayerActivity : ComponentActivity() {
                 }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> { ui.show(); return true }
             }
-        }
-        if (code == KeyEvent.KEYCODE_BACK && ui.controlsVisible && !ui.menuOpen) {
-            ui.hide()
-            return true
         }
         return false
     }

@@ -1,5 +1,6 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import android.content.pm.PackageManager
 import androidx.compose.runtime.mutableIntStateOf
 import io.github.patrick1916.jellyrust.api.TrustedCerts
 import androidx.compose.material3.LinearProgressIndicator
@@ -26,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -45,7 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +65,8 @@ import io.github.patrick1916.jellyrust.data.SubtitleMode
 import io.github.patrick1916.jellyrust.data.Updater
 import io.github.patrick1916.jellyrust.ui.JrColors
 import io.github.patrick1916.jellyrust.ui.components.JrIcon
+import io.github.patrick1916.jellyrust.ui.components.TvTextField
+import io.github.patrick1916.jellyrust.ui.components.bleed
 import io.github.patrick1916.jellyrust.ui.components.focusRing
 import io.github.patrick1916.jellyrust.ui.components.userMessage
 import kotlinx.coroutines.launch
@@ -69,10 +78,13 @@ fun SettingsScreen() {
     val api = Session.api ?: return
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var user by remember { mutableStateOf<User?>(null) }
     var autoplay by remember { mutableStateOf<Boolean?>(null) }
     var hwdec by remember { mutableStateOf(settings.hardwareDecoding) }
     var autoSkip by remember { mutableStateOf(settings.autoSkipIntro) }
+    var pip by remember { mutableStateOf(settings.pictureInPicture) }
+    val pipSupported = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
     var subMode by remember { mutableStateOf(settings.subtitleMode) }
     var alang by remember { mutableStateOf(settings.audioLanguages) }
     var slang by remember { mutableStateOf(settings.subtitleLanguages) }
@@ -149,34 +161,40 @@ fun SettingsScreen() {
             Toggle("Intro automatisch überspringen", "Braucht Mediensegmente auf dem Server (z. B. Intro Skipper).", autoSkip) {
                 autoSkip = it; settings.autoSkipIntro = it
             }
+            if (pipSupported) {
+                Toggle("Bild im Bild", "Das Video läuft in einem kleinen Fenster weiter, wenn du die App verlässt.", pip) {
+                    pip = it; settings.pictureInPicture = it
+                }
+            }
         }
 
         Header("Sprache")
         Card {
-            OutlinedTextField(
+            TvTextField(
                 value = alang,
                 onValueChange = { alang = it; settings.audioLanguages = it },
+                description = "Bevorzugte Tonspur, $alang",
                 label = { Text("Bevorzugte Tonspur (Sprachcodes)") },
                 supportingText = { Text("z. B. deu,ger,de oder eng,en") },
-                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            TvTextField(
                 value = slang,
                 onValueChange = { slang = it; settings.subtitleLanguages = it },
+                description = "Bevorzugte Untertitel, $slang",
                 label = { Text("Bevorzugte Untertitel (Sprachcodes)") },
-                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Text("Untertitel beim Start", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
             SubtitleMode.entries.forEach { m ->
                 Row(
-                    Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
-                        .clickable { subMode = m; settings.subtitleMode = m },
+                    Modifier.fillMaxWidth().bleed(12.dp).focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                        .clickable { subMode = m; settings.subtitleMode = m }.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = subMode == m, onClick = { subMode = m; settings.subtitleMode = m })
-                    Text(m.label)
+                    // Die Zeile ist das Bedienelement; der Knopf bekäme sonst einen zweiten Fokus.
+                    RadioButton(selected = subMode == m, onClick = null)
+                    Text(m.label, Modifier.padding(start = 12.dp))
                 }
             }
             Text("Untertitelgröße: ${subScale.toInt()} %", Modifier.padding(top = 8.dp), fontWeight = FontWeight.Medium)
@@ -186,6 +204,14 @@ fun SettingsScreen() {
                 onValueChangeFinished = { settings.subtitleScale = subScale.toInt() },
                 valueRange = 50f..200f,
                 steps = 14,
+                // Hoch/Runter würde sonst den Wert ändern, statt weiterzugehen.
+                modifier = Modifier.onPreviewKeyEvent { e ->
+                    if (e.key != Key.DirectionUp && e.key != Key.DirectionDown) return@onPreviewKeyEvent false
+                    if (e.type == KeyEventType.KeyDown) {
+                        focusManager.moveFocus(if (e.key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down)
+                    }
+                    true
+                }.focusRing(RoundedCornerShape(12.dp)),
             )
         }
 
@@ -259,7 +285,8 @@ private fun Card(content: @Composable () -> Unit) {
 @Composable
 private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().bleed(12.dp).focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+            .clickable { onChange(!checked) }.padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -268,7 +295,7 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
         }
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null, // die ganze Zeile schaltet um
             colors = SwitchDefaults.colors(checkedTrackColor = JrColors.accent, checkedThumbColor = Color.White),
         )
     }

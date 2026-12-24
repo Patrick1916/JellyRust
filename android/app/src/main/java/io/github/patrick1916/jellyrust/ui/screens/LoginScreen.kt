@@ -30,7 +30,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import io.github.patrick1916.jellyrust.api.Jellyfin
 import io.github.patrick1916.jellyrust.data.SavedLogin
 import io.github.patrick1916.jellyrust.data.Session
 import io.github.patrick1916.jellyrust.ui.JrColors
+import io.github.patrick1916.jellyrust.ui.components.TvTextField
 import io.github.patrick1916.jellyrust.ui.components.userMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -172,12 +172,12 @@ fun LoginScreen() {
             val s = server
             if (s == null) {
                 Text("Mit deinem Jellyfin-Server verbinden", color = JrColors.muted)
-                OutlinedTextField(
+                TvTextField(
                     value = serverInput,
                     onValueChange = { serverInput = it },
+                    description = "Serveradresse, $serverInput",
                     label = { Text("Serveradresse") },
                     placeholder = { Text("z. B. 192.168.1.10:8096") },
-                    singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { connect() }),
                     modifier = Modifier.fillMaxWidth(),
@@ -191,19 +191,19 @@ fun LoginScreen() {
                     color = JrColors.muted,
                     textAlign = TextAlign.Center,
                 )
-                OutlinedTextField(
+                TvTextField(
                     value = user,
                     onValueChange = { user = it },
+                    description = "Benutzername, $user",
                     label = { Text("Benutzername") },
-                    singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                TvTextField(
                     value = password,
                     onValueChange = { password = it },
+                    description = "Passwort",
                     label = { Text("Passwort") },
-                    singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { signIn() }),

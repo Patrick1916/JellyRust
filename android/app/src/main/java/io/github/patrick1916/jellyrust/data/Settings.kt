@@ -3,6 +3,7 @@ package io.github.patrick1916.jellyrust.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.content.res.Configuration
 import androidx.core.content.edit
 import java.util.UUID
 
@@ -89,6 +90,14 @@ class Settings(context: Context) {
     var audioPassthrough: Boolean
         get() = prefs.getBoolean("passthrough", false)
         set(v) = prefs.edit { putBoolean("passthrough", v) }
+
+    private val television =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+
+    /** Beim Verlassen des Players klein weiterspielen. Am Fernseher stört das, dort ist es zunächst aus. */
+    var pictureInPicture: Boolean
+        get() = prefs.getBoolean("pip", !television)
+        set(v) = prefs.edit { putBoolean("pip", v) }
 
     var autoSkipIntro: Boolean
         get() = prefs.getBoolean("auto_skip_intro", false)

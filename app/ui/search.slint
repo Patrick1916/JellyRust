@@ -368,11 +368,6 @@ export component SearchPage inherits Rectangle {
                 // Wenig Inhalt nicht über die ganze Höhe verteilen
                 alignment: start;
 
-                if SearchState.people.length > 0: PeopleRow {
-                    title: "Personen";
-                    people: SearchState.people;
-                    clicked(i) => { SearchState.open-person(i); }
-                }
                 if root.show-seerr || SearchState.people.length > 0: SectionTitle { text: "In deiner Bibliothek"; }
                 if SearchState.status != "": Text {
                     text: SearchState.status;
@@ -383,6 +378,13 @@ export component SearchPage inherits Rectangle {
                     available-width: sv.visible-width - 80px;
                     clicked(i) => { SearchState.open-item(i); }
                     play(i) => { SearchState.play-item(i); }
+                }
+
+                // Meist sucht man Filme und Serien; Personen stehen deshalb darunter.
+                if SearchState.people.length > 0: PeopleRow {
+                    title: "Personen";
+                    people: SearchState.people;
+                    clicked(i) => { SearchState.open-person(i); }
                 }
 
                 if root.show-seerr: VerticalLayout {

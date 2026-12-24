@@ -61,7 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -142,7 +144,16 @@ private val speeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 fun PlayerScreen(c: PlayerController, ui: PlayerUiState, inPip: Boolean, onBack: () -> Unit) {
     val p = c.player
 
-    BackHandler(enabled = ui.menuOpen) { ui.menu = null }
+    // „Zurück“ schließt immer das oberste Element: Menü, Karte „Nächste Folge“,
+    // Bedienelemente. Erst danach (oder beim Laden und bei Fehlern) endet der Player.
+    val nextUp = c.showNextUp()
+    BackHandler(enabled = !inPip && c.error == null && (ui.menuOpen || nextUp || (ui.controlsVisible && !c.loading))) {
+        when {
+            ui.menuOpen -> ui.menu = null
+            nextUp -> c.dismissNext()
+            else -> ui.hide()
+        }
+    }
 
     // Bedienelemente nach 4 Sekunden ohne Eingabe ausblenden (nur während der Wiedergabe).
     LaunchedEffect(ui.controlsVisible, ui.lastInteraction, p.paused, ui.menu) {
@@ -243,6 +254,21 @@ private fun Controls(c: PlayerController, ui: PlayerUiState, onBack: () -> Unit)
     val s = Session.settings
     val playFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { playFocus.requestFocusSoon() }
+    // Schließt sich ein Menü oder die Karte „Nächste Folge“, ginge der Fokus verloren:
+    // zurück auf den Knopf des Menüs bzw. auf Abspielen.
+    val menuFocus = remember { Menu.entries.associateWith { FocusRequester() } }
+    var lastMenu by remember { mutableStateOf<Menu?>(null) }
+    LaunchedEffect(ui.menu) {
+        val closed = lastMenu
+        lastMenu = ui.menu
+        if (ui.menu == null && closed != null) menuFocus.getValue(closed).requestFocusSoon()
+    }
+    val nextUp = c.showNextUp()
+    var hadNextUp by remember { mutableStateOf(false) }
+    LaunchedEffect(nextUp) {
+        if (hadNextUp && !nextUp && !ui.menuOpen) playFocus.requestFocusSoon()
+        hadNextUp = nextUp
+    }
 
     Box(
         Modifier.fillMaxSize().background(
@@ -259,14 +285,15 @@ private fun Controls(c: PlayerController, ui: PlayerUiState, onBack: () -> Unit)
                 Text(c.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 c.subtitle?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            CtrlButton(R.drawable.ic_audio, "Tonspur") { ui.menu = Menu.Audio }
-            CtrlButton(R.drawable.ic_subtitles, "Untertitel") { ui.menu = Menu.Subtitles }
+            CtrlButton(R.drawable.ic_audio, "Tonspur", Modifier.focusRequester(menuFocus.getValue(Menu.Audio))) { ui.menu = Menu.Audio }
+            CtrlButton(R.drawable.ic_subtitles, "Untertitel", Modifier.focusRequester(menuFocus.getValue(Menu.Subtitles))) { ui.menu = Menu.Subtitles }
             Box(
-                Modifier.focusRing(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).clickable { ui.menu = Menu.Speed }.padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.focusRing(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+                    .focusRequester(menuFocus.getValue(Menu.Speed)).clickable { ui.menu = Menu.Speed }.padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(String.format(Locale.GERMANY, "%.2g×", p.speed).replace(",0×", "×"), color = Color.White, fontWeight = FontWeight.SemiBold)
             }
-            CtrlButton(R.drawable.ic_settings, "Info") { ui.menu = Menu.Info }
+            CtrlButton(R.drawable.ic_settings, "Info", Modifier.focusRequester(menuFocus.getValue(Menu.Info))) { ui.menu = Menu.Info }
         }
 
         // ---- Mitte ----
@@ -312,8 +339,8 @@ private fun Controls(c: PlayerController, ui: PlayerUiState, onBack: () -> Unit)
 }
 
 @Composable
-private fun CtrlButton(icon: Int, label: String, size: androidx.compose.ui.unit.Dp = 24.dp, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(size + 24.dp).focusRing(CircleShape)) {
+private fun CtrlButton(icon: Int, label: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 24.dp, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = modifier.size(size + 24.dp).focusRing(CircleShape)) {
         JrIcon(icon, label, tint = Color.White, size = size)
     }
 }
@@ -450,7 +477,7 @@ private fun SkipAndNext(c: PlayerController, ui: PlayerUiState) {
     val showNext = next != null && c.showNextUp()
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (ui.controlsVisible) 96.dp else 24.dp, end = 24.dp), contentAlignment = Alignment.BottomEnd) {
         when {
-            showNext && next != null -> NextUpCard(c, next)
+            showNext && next != null -> NextUpCard(c, ui, next)
             intro != null -> SkipButton(if (intro.type == "Recap") "Rückblick überspringen" else "Intro überspringen") { c.skipSegment(intro) }
             credits != null -> SkipButton("Abspann überspringen") { c.skipSegment(credits) }
         }
@@ -470,10 +497,15 @@ private fun SkipButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NextUpCard(c: PlayerController, next: io.github.patrick1916.jellyrust.api.Item) {
+private fun NextUpCard(c: PlayerController, ui: PlayerUiState, next: io.github.patrick1916.jellyrust.api.Item) {
     val api = Session.api ?: return
     val focus = remember { FocusRequester() }
-    LaunchedEffect(next.id) { focus.requestFocusSoon() }
+    var shown by remember(next.id) { mutableStateOf(false) }
+    LaunchedEffect(next.id, ui.menuOpen, ui.controlsVisible) {
+        // Beim Erscheinen und sobald nichts anderes mehr offen ist.
+        if (!ui.menuOpen && (!shown || !ui.controlsVisible)) focus.requestFocusSoon()
+        shown = true
+    }
     Row(
         Modifier.widthIn(max = 460.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xEE171920)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -506,10 +538,12 @@ private fun NextUpCard(c: PlayerController, next: io.github.patrick1916.jellyrus
 @Composable
 private fun MenuPanel(menu: Menu, c: PlayerController, ui: PlayerUiState) {
     val p = c.player
-    Box(Modifier.fillMaxSize().background(Color(0x88000000)).clickable { ui.menu = null }, contentAlignment = Alignment.CenterEnd) {
+    Box(Modifier.fillMaxSize().background(Color(0x88000000)).pointerInput(Unit) { detectTapGestures { ui.menu = null } }, contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier.fillMaxHeight().widthIn(min = 280.dp, max = 380.dp).background(JrColors.surface)
-                .clickable(enabled = false) {}
+                .pointerInput(Unit) { detectTapGestures { } }
+                // Das Steuerkreuz bleibt im Menü, statt auf die Knöpfe dahinter zu springen.
+                .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
                 .windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 12.dp),
         ) {
             Text(
