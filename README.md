@@ -116,6 +116,7 @@ Alle Pakete gibt es unter [Releases](../../releases). Was sich geändert hat, st
 | Linux | `…-linux-x86_64.tar.gz` | Nur das Programm zum Entpacken (kein pacman-Paket), braucht libmpv vom System (siehe unten) |
 | Android (Handy, Tablet) | `…-android-arm64.apk` | Native App mit mpv, spielt praktisch jedes Format direkt ab. Auf dem Handy öffnen und Installation erlauben; Details in [android/README.md](android/README.md). Ältere 32-Bit-Geräte: `…-android-armv7.apk`; wer unsicher ist, nimmt `…-android.apk` (passt überall, ist aber größer) |
 | Fire TV Stick | `jellyrust-firetv.apk` | Die Android-App für die Fernbedienung. Installation mit der App „Downloader“, Schritt für Schritt in [android/README.md](android/README.md#fire-tv-stick). Nicht für Geräte mit Vega OS (z. B. Fire TV Stick 4K Select) |
+| Android TV, Google TV | `jellyrust-firetv.apk` | Dieselbe Datei wie für Fire TV, auch für GigaTV-Boxen mit Google Play Store. Schritt für Schritt in [android/README.md](android/README.md#android-tv-und-google-tv-z-b-gigatv-box) |
 | Samsung-Fernseher | `…-samsung-tv.wgt` | Tizen-App für die Fernbedienung. Installation im Entwicklermodus, Schritt für Schritt in [tizen/README.md](tizen/README.md) |
 
 **Updates:** JellyRust sucht beim Start und danach alle sechs Stunden nach einer neuen
