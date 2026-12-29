@@ -70,7 +70,7 @@ private const val PAGE = 100
 @Composable
 fun LibraryScreen(route: LibraryRoute, nav: Navigator) {
     var sort by rememberSaveable { mutableStateOf(Sort.Name) }
-    var unplayed by rememberSaveable { mutableStateOf(false) }
+    var unplayed by rememberSaveable { mutableStateOf(route.unplayed) }
     var sortMenu by remember { mutableStateOf(false) }
     val items = remember { mutableStateListOf<Item>() }
     var total by remember { mutableStateOf(-1) }
@@ -186,9 +186,9 @@ fun LibraryScreen(route: LibraryRoute, nav: Navigator) {
                 itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                     val m = Modifier.pageFocus(item.id, initial = i == 0)
                     if (wideCards || item.type == "Episode" || item.type == "Video") {
-                        ThumbCard(item, onClick = { nav.open(item) }, modifier = m, width = null)
+                        ThumbCard(item, onClick = { nav.open(item, unplayed) }, modifier = m, width = null)
                     } else {
-                        PosterCard(item, onClick = { nav.open(item) }, modifier = m, width = null)
+                        PosterCard(item, onClick = { nav.open(item, unplayed) }, modifier = m, width = null)
                     }
                 }
                 if (loading) {
