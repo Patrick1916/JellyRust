@@ -1,5 +1,12 @@
 package io.github.patrick1916.jellyrust.ui.components
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
@@ -8,7 +15,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,9 +56,14 @@ import io.github.patrick1916.jellyrust.ui.episodeCode
 
 private val cardShape = RoundedCornerShape(10.dp)
 
-/** Abgerundetes Bild; mit Fokus (Fernbedienung) weißer Rahmen und leicht größer. */
-private fun Modifier.cardFrame(focused: Boolean): Modifier =
-    this.then(if (focused) Modifier.scale(1.04f).border(3.dp, Color.White, cardShape) else Modifier).clip(cardShape)
+/**
+ * Abgerundetes Bild. Unter dem Cursor größer und mit weißem Rahmen; der dunkle Rand
+ * darunter hebt ihn auch von hellen Bildern ab.
+ */
+private fun Modifier.cardFrame(focused: Boolean, shape: Shape = cardShape): Modifier =
+    this.cursorScale(focused, 1.08f)
+        .then(if (focused) Modifier.border(4.dp, CursorColor, shape).border(6.dp, OnCursorColor, shape) else Modifier)
+        .clip(shape)
 
 /** Platzhalter, solange kein Bild da ist: Anfangsbuchstabe auf dunkler Fläche. */
 @Composable
@@ -128,7 +138,8 @@ fun PosterCard(
         }
         Text(
             if (item.type == "Episode") item.seriesName ?: item.name else item.name,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = if (isTv()) 10.dp else 6.dp),
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -167,7 +178,8 @@ fun ThumbCard(
         }
         Text(
             if (item.type == "Episode") item.seriesName ?: item.name else item.name,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = if (isTv()) 10.dp else 6.dp),
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -182,16 +194,19 @@ fun ThumbCard(
 @Composable
 fun PersonCard(person: Person, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val api = Session.api ?: return
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
     Column(modifier.width(100.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(90.dp).focusRing(CircleShape).clip(CircleShape).clickable(onClick = onClick),
+            Modifier.size(90.dp).cardFrame(focused, CircleShape)
+                .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick),
         ) {
             Placeholder(person.name)
             person.primaryImageTag?.let {
                 AsyncImage(api.imageUrl(person.id, "Primary", it, width = 200), person.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
-        Text(person.name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(person.name, Modifier.padding(top = 6.dp), fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         person.role?.takeIf { it.isNotBlank() }?.let {
             Text(it, color = JrColors.muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -208,22 +223,43 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Schlüssel eines Elements einer [Shelf] im Cursor-Gedächtnis der Seite. */
+fun shelfKey(title: String, key: Any) = "$title/$key"
+
 /** Überschrift und waagerecht scrollende Reihe. */
 @Composable
 fun <T> Shelf(
     title: String,
     items: List<T>,
     key: (T) -> Any,
-    content: @Composable (T) -> Unit,
+    /** Hier steht der Cursor beim Öffnen der Seite (erstes Element). */
+    initial: Boolean = false,
+    onFocus: (T) -> Unit = {},
+    content: @Composable (T, Modifier) -> Unit,
 ) {
     if (items.isEmpty()) return
+    val tv = isTv()
+    // Am Fernseher bleibt der Cursor links stehen, und die Reihe läuft unter ihm durch.
+    val start = if (tv) 24.dp else 16.dp
+    val startPx = with(LocalDensity.current) { start.toPx() }
+    val spec = if (tv) remember(startPx) { PinnedBringIntoView(startPx) } else LocalBringIntoViewSpec.current
     Column {
-        SectionTitle(title)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(items, key = key) { content(it) }
+        SectionTitle(title, Modifier.padding(start = start - 16.dp))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+            LazyRow(
+                // Von oben oder unten kommend zurück auf das zuletzt gewählte Element der Reihe.
+                modifier = if (tv) Modifier.focusRestorer() else Modifier,
+                contentPadding = PaddingValues(horizontal = start),
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
+            ) {
+                itemsIndexed(items, key = { _, it -> key(it) }) { i, it ->
+                    content(
+                        it,
+                        Modifier.pageFocus(shelfKey(title, key(it)), initial && i == 0)
+                            .onFocusChanged { f -> if (f.hasFocus) onFocus(it) },
+                    )
+                }
+            }
         }
     }
 }

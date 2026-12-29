@@ -1,5 +1,12 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import io.github.patrick1916.jellyrust.ui.components.JrButton
+import io.github.patrick1916.jellyrust.ui.components.JrSecondaryButton
+import io.github.patrick1916.jellyrust.ui.components.JrTextButton
+import io.github.patrick1916.jellyrust.ui.components.pageFocus
+import io.github.patrick1916.jellyrust.ui.components.requestFocusSoon
 import android.content.pm.PackageManager
 import androidx.compose.runtime.mutableIntStateOf
 import io.github.patrick1916.jellyrust.api.TrustedCerts
@@ -24,15 +31,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,7 +121,7 @@ fun SettingsScreen() {
                     Text(login.serverName.ifBlank { login.server }, color = JrColors.muted, style = MaterialTheme.typography.bodySmall)
                     Text(login.server, color = JrColors.faint, style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedButton(onClick = { confirmLogout = true }) {
+                JrSecondaryButton(onClick = { confirmLogout = true }) {
                     JrIcon(R.drawable.ic_logout, null, size = 18.dp)
                     Text("Abmelden", Modifier.padding(start = 6.dp))
                 }
@@ -129,7 +133,7 @@ fun SettingsScreen() {
                         else "$trustedCerts eigene Zertifikate als vertrauenswürdig gespeichert.",
                         color = JrColors.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { TrustedCerts.forgetAll(); trustedCerts = 0 }) { Text("Vergessen") }
+                    JrTextButton(onClick = { TrustedCerts.forgetAll(); trustedCerts = 0 }) { Text("Vergessen") }
                 }
             }
         }
@@ -139,7 +143,7 @@ fun SettingsScreen() {
             Toggle(
                 "Hardware-Dekodierung",
                 "Schont den Akku. Bei Bildfehlern ausschalten; dann dekodiert mpv in Software.",
-                hwdec,
+                hwdec, Modifier.pageFocus("hwdec", initial = true),
             ) { hwdec = it; settings.hardwareDecoding = it }
             autoplay?.let { ap ->
                 Toggle(
@@ -223,7 +227,7 @@ fun SettingsScreen() {
                 checkUpdates = it; settings.checkUpdates = it
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = {
+                JrButton(onClick = {
                     updateStatus = "Suche …"
                     scope.launch {
                         updateStatus = try {
@@ -237,7 +241,7 @@ fun SettingsScreen() {
                 updateStatus?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall) }
             }
             Updater.available?.let { u ->
-                Button(
+                JrButton(
                     enabled = !UpdateInstaller.busy,
                     onClick = { scope.launch { UpdateInstaller.install(context, u) } },
                 ) {
@@ -256,7 +260,7 @@ fun SettingsScreen() {
             title = { Text("Abmelden?") },
             text = { Text("Du kannst dich jederzeit wieder anmelden.") },
             confirmButton = {
-                TextButton(onClick = {
+                JrTextButton(onClick = {
                     confirmLogout = false
                     scope.launch {
                         runCatching { api.logout() }
@@ -264,7 +268,12 @@ fun SettingsScreen() {
                     }
                 }) { Text("Abmelden") }
             },
-            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Abbrechen") } },
+            dismissButton = {
+                // Der Cursor steht zuerst auf der harmlosen Antwort.
+                val cancel = remember { FocusRequester() }
+                LaunchedEffect(Unit) { cancel.requestFocusSoon() }
+                JrTextButton(onClick = { confirmLogout = false }, modifier = Modifier.focusRequester(cancel)) { Text("Abbrechen") }
+            },
         )
     }
 }
@@ -283,9 +292,9 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(title: String, subtitle: String?, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().bleed(12.dp).focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+        modifier.fillMaxWidth().bleed(12.dp).focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
             .clickable { onChange(!checked) }.padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -321,11 +330,11 @@ fun UpdateBanner() {
                 Text("JellyRust ${u.version} ist verfügbar.")
                 UpdateProgress()
             }
-            TextButton(
+            JrTextButton(
                 enabled = !UpdateInstaller.busy,
                 onClick = { scope.launch { UpdateInstaller.install(context, u) } },
             ) { Text("Installieren") }
-            TextButton(onClick = { Updater.dismissed = true }) { Text("Später") }
+            JrTextButton(onClick = { Updater.dismissed = true }) { Text("Später") }
         }
     }
 }

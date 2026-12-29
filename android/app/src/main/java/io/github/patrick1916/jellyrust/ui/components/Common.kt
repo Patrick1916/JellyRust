@@ -1,5 +1,6 @@
 package io.github.patrick1916.jellyrust.ui.components
 
+import androidx.compose.foundation.background
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,7 +81,7 @@ fun ErrorBox(message: String, modifier: Modifier = Modifier, onRetry: (() -> Uni
     Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(message, color = JrColors.muted, textAlign = TextAlign.Center)
-            if (onRetry != null) OutlinedButton(onClick = onRetry) { Text("Erneut versuchen") }
+            if (onRetry != null) JrSecondaryButton(onClick = onRetry, modifier = Modifier.pageFocus("retry", initial = true)) { Text("Erneut versuchen") }
         }
     }
 }
@@ -101,7 +101,7 @@ fun Modifier.focusRing(shape: Shape, width: Dp = 3.dp): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     this
         .onFocusChanged { focused = it.isFocused || it.hasFocus }
-        .then(if (focused) Modifier.border(width, Color.White, shape) else Modifier)
+        .then(if (focused) Modifier.background(Color.White.copy(alpha = 0.14f), shape).border(width, CursorColor, shape) else Modifier)
 }
 
 /**
@@ -112,6 +112,13 @@ fun Modifier.bleed(extra: Dp): Modifier = layout { measurable, constraints ->
     val e = extra.roundToPx()
     val p = measurable.measure(constraints.offset(horizontal = 2 * e))
     layout((p.width - 2 * e).coerceAtLeast(0), p.height) { p.place(-e, 0) }
+}
+
+/** Element um [by] nach oben über das vorige schieben, ohne darunter eine Lücke zu lassen. */
+fun Modifier.pullUp(by: Dp): Modifier = layout { measurable, constraints ->
+    val y = by.roundToPx()
+    val p = measurable.measure(constraints)
+    layout(p.width, (p.height - y).coerceAtLeast(0)) { p.place(0, -y) }
 }
 
 /** Einfacher Zähler, mit dem Seiten nach einer Wiedergabe neu laden. */

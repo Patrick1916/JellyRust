@@ -249,13 +249,6 @@ class RemoteControlTest {
         compose.waitForIdle()
     }
 
-    private fun focusedText(): String =
-        compose.onAllNodes(androidx.compose.ui.test.isFocused(), false).fetchSemanticsNodes()
-            .joinToString { n ->
-                (n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString() ?: "") +
-                    (n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.joinToString() ?: "")
-            }
-
     private fun login() = runBlocking {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         Session.init(ctx)
@@ -263,36 +256,6 @@ class RemoteControlTest {
         val r = a.authenticate("jellyrust", "test123")
         Session.activate(SavedLogin(a.server, "Testserver", r.user.id, r.user.name, r.accessToken))
         Session.requireApi()
-    }
-
-    /** Startseite nur mit dem Steuerkreuz: Fokus erreicht einen Titel, OK öffnet ihn. */
-    @Test
-    fun homeWithDpad() {
-        assumeTrue(!url.isNullOrBlank())
-        login()
-        compose.setContent { JellyRustRoot() }
-        // Warten, bis die Startseite geladen ist („Serien“ steht schon vorher in der Seitenleiste).
-        compose.waitUntil(20_000) { compose.onAllNodesWithText("Als Nächstes", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitForIdle()
-        leaveTouchMode()
-        val seen = mutableListOf<String>()
-        // Erste Taste setzt den Fokus.
-        val D = android.view.KeyEvent.KEYCODE_DPAD_DOWN
-        val R = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-        val L = android.view.KeyEvent.KEYCODE_DPAD_LEFT
-        val U = android.view.KeyEvent.KEYCODE_DPAD_UP
-        for (k in listOf(R, L, R, L, D, R, D, D, L, U, R)) {
-            key(k)
-            seen += mapOf(D to "↓", R to "→", L to "←", U to "↑")[k] + focusedText()
-        }
-        System.err.println("Fokusweg: $seen")
-        // Links aus dem Inhalt: gewählter Eintrag der Seitenleiste („Start“). Rechts: zurück in den Inhalt.
-        assertEquals("←Start", seen[1])
-        assertTrue("Rechts aus der Leiste nicht im Inhalt: $seen", seen[2].startsWith("→") && seen[2] != "→Start")
-        assertEquals("↓Suche", seen[4])
-        assertTrue("Rechts von „Suche“ nicht im Inhalt: $seen", seen[5] != "→Suche")
-        assertTrue("Kein Titel erreicht: $seen", seen.any { it.startsWith("↓") && it.contains("Test") })
-        assertEquals("←Start", seen[8])
     }
 
     @Test

@@ -1,5 +1,19 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import io.github.patrick1916.jellyrust.ui.components.pullUp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import io.github.patrick1916.jellyrust.ui.components.JrButton
+import io.github.patrick1916.jellyrust.ui.components.JrSecondaryButton
+import io.github.patrick1916.jellyrust.ui.components.JrIconButton
+import io.github.patrick1916.jellyrust.ui.components.JrChip
+import io.github.patrick1916.jellyrust.ui.components.isTv
+import io.github.patrick1916.jellyrust.ui.components.pageFocus
+import io.github.patrick1916.jellyrust.ui.components.bleed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -27,15 +41,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -143,13 +152,16 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    val tv = isTv()
+    val list = rememberLazyListState()
+    val side = if (tv) 24.dp else 16.dp
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
         // ---- Kopf mit Hintergrundbild ----
         item {
-            Box(Modifier.fillMaxWidth().height(heroHeight((if (wide) 21f / 9f else 16f / 10f)))) {
+            Box(Modifier.fillMaxWidth().height(if (tv) 210.dp else heroHeight((if (wide) 21f / 9f else 16f / 10f)))) {
                 AsyncImage(api.backdropUrl(item), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x88000000), 0.3f to Color.Transparent, 1f to JrColors.bg)))
-                FilledTonalIconButton(
+                if (!tv) FilledTonalIconButton(
                     onClick = { nav.back() },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(8.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color(0x66000000)),
@@ -157,11 +169,11 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
             }
         }
         item {
-            Row(Modifier.padding(horizontal = 16.dp).offset(y = (-48).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(horizontal = side).then(if (tv) Modifier.pullUp(110.dp) else Modifier.offset(y = (-48).dp)), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (item.type != "Episode") {
                     AsyncImage(
                         api.posterUrl(item), null,
-                        Modifier.width(if (wide) 160.dp else 110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(JrColors.surface2),
+                        Modifier.width(if (tv) 120.dp else if (wide) 160.dp else 110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(JrColors.surface2),
                         contentScale = ContentScale.Crop,
                     )
                 }
@@ -186,13 +198,17 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
         }
         // ---- Knöpfe ----
         item {
-            Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(horizontal = side).then(if (tv) Modifier.padding(top = 20.dp, bottom = 20.dp) else Modifier.offset(y = (-36).dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(
+                    // Auf den Knöpfen oben soll man auch sehen, zu welchem Titel sie gehören.
+                    Modifier.onFocusChanged { if (tv && it.hasFocus) scope.launch { list.animateScrollToItem(0) } },
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     val playTarget: Item? = if (item.type == "Series") d.nextUp else item
                     if (playTarget != null) {
                         val resumeTicks = playTarget.userData?.playbackPositionTicks ?: 0
                         val resumable = resumeTicks > 0 && !(playTarget.userData?.played ?: false)
-                        Button(onClick = { nav.play(playTarget) }) {
+                        JrButton(onClick = { nav.play(playTarget) }, modifier = Modifier.pageFocus("play", initial = true)) {
                             JrIcon(R.drawable.ic_play, null, size = 20.dp)
                             val label = when {
                                 item.type == "Series" -> "${episodeCode(playTarget) ?: ""} ${if (resumable) "fortsetzen" else "abspielen"}".trim()
@@ -202,9 +218,8 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
                             Text(label, Modifier.padding(start = 6.dp))
                         }
                         if (resumable) {
-                            Button(
+                            JrSecondaryButton(
                                 onClick = { nav.play(playTarget, fromStart = true) },
-                                colors = ButtonDefaults.buttonColors(containerColor = JrColors.surface2, contentColor = JrColors.text),
                             ) {
                                 JrIcon(R.drawable.ic_restart, null, size = 20.dp)
                                 Text("Von vorne", Modifier.padding(start = 6.dp))
@@ -250,14 +265,9 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
                 item.taglines.firstOrNull()?.let { Text(it, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall) }
                 item.overview?.let { Overview(it) }
                 if (item.genres.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item.genres.forEach { g ->
-                            SuggestionChip(
-                                onClick = { nav.openLibrary(LibraryRoute(title = g, genre = g)) },
-                                label = { Text(g) },
-                                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = JrColors.surface),
-                                border = null,
-                            )
+                            JrChip(g, onClick = { nav.openLibrary(LibraryRoute(title = g, genre = g)) }, modifier = Modifier.pageFocus("genre/$g"))
                         }
                     }
                 }
@@ -267,20 +277,20 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
         // ---- Staffeln und Folgen ----
         if (item.type == "Series" && d.seasons.isNotEmpty()) {
             item {
+                // Der Cursor kommt immer auf der gerade gezeigten Staffel an.
+                val chosen = remember { FocusRequester() }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = if (tv) Modifier.focusProperties { onEnter = { chosen.requestFocus() } }.focusGroup() else Modifier,
+                    contentPadding = PaddingValues(horizontal = side, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(d.seasons, key = { it.id }) { s ->
                         val selected = s.id == season
-                        Box(
-                            Modifier.focusRing(RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-                                .background(if (selected) JrColors.accent else JrColors.surface)
-                                .clickable { season = s.id }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        ) {
-                            Text(s.name, color = if (selected) Color.White else JrColors.text, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                        }
+                        JrChip(
+                            s.name, onClick = { season = s.id }, selected = selected,
+                            modifier = Modifier.pageFocus("season/${s.id}", initial = s.id == d.seasons.first().id)
+                                .then(if (selected) Modifier.focusRequester(chosen) else Modifier),
+                        )
                     }
                 }
             }
@@ -292,25 +302,23 @@ private fun DetailContent(d: DetailData, initialSeason: String?, nav: Navigator)
         val cast = item.people.filter { it.type in setOf("Actor", "GuestStar", "Director", "Writer") }.take(30)
         if (cast.isNotEmpty()) {
             item {
-                Shelf("Besetzung und Team", cast, { it.id + (it.role ?: "") + it.type }) { p ->
-                    PersonCard(p, onClick = { nav.openLibrary(LibraryRoute(title = p.name, personId = p.id)) })
+                Shelf("Besetzung und Team", cast, { it.id + (it.role ?: "") + it.type }) { p, m ->
+                    PersonCard(p, onClick = { nav.openLibrary(LibraryRoute(title = p.name, personId = p.id)) }, modifier = m)
                 }
             }
         }
         if (d.similar.isNotEmpty()) {
-            item { Shelf("Ähnliche Titel", d.similar, { it.id }) { PosterCard(it, onClick = { nav.open(it) }) } }
+            item { Shelf("Ähnliche Titel", d.similar, { it.id }) { it, m -> PosterCard(it, onClick = { nav.open(it) }, modifier = m) } }
         }
     }
 }
 
 @Composable
 private fun ToggleButton(active: Boolean, icon: Int, label: String, onClick: () -> Unit) {
-    Button(
+    JrButton(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (active) JrColors.accentSoft else JrColors.surface2,
-            contentColor = if (active) JrColors.accentHover else JrColors.text,
-        ),
+        containerColor = if (active) JrColors.accentSoft else JrColors.surface2,
+        contentColor = if (active) JrColors.accentHover else JrColors.text,
     ) {
         JrIcon(icon, null, size = 20.dp)
         Text(label, Modifier.padding(start = 6.dp))
@@ -339,13 +347,19 @@ private fun MetaLine(item: Item) {
 @Composable
 private fun Overview(text: String) {
     var expanded by remember { mutableStateOf(false) }
+    // Nur anwählbar, wenn es etwas aufzuklappen gibt.
+    var cut by remember(text) { mutableStateOf(false) }
     Text(
         text,
         maxLines = if (expanded) Int.MAX_VALUE else 4,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyMedium,
         color = JrColors.text,
-        modifier = Modifier.clickable { expanded = !expanded },
+        onTextLayout = { if (!expanded) cut = it.hasVisualOverflow },
+        modifier = if (cut) {
+            Modifier.bleed(10.dp).pageFocus("overview").focusRing(RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = !expanded }.padding(horizontal = 10.dp, vertical = 6.dp)
+        } else Modifier,
     )
 }
 
@@ -385,10 +399,11 @@ private fun EpisodeList(seriesId: String, seasonId: String, nav: Navigator) {
             Load.Loading -> Box(Modifier.fillMaxWidth().height(120.dp)) { LoadingBox() }
             is Load.Failed -> Text(state.message, color = JrColors.error, modifier = Modifier.padding(16.dp))
             is Load.Ready -> state.value.forEach { ep ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.fillMaxWidth().focusRing(RoundedCornerShape(10.dp))
+                    Modifier.weight(1f).pageFocus("episode/${ep.id}").focusRing(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp))
                         .combinedClickable(onClick = { nav.play(ep) }, onLongClick = { nav.openDetail(ep.id) })
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(JrColors.surface2)) {
@@ -415,7 +430,11 @@ private fun EpisodeList(seriesId: String, seasonId: String, nav: Navigator) {
                         formatRuntime(ep.runTimeTicks)?.let { Text(it, color = JrColors.muted, fontSize = 12.sp) }
                         ep.overview?.let { Text(it, color = JrColors.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     }
-                    IconButton(onClick = { nav.openDetail(ep.id) }) { JrIcon(R.drawable.ic_chevron_right, "Details", tint = JrColors.muted) }
+                }
+                JrIconButton(
+                    onClick = { nav.openDetail(ep.id) }, contentColor = JrColors.muted,
+                    modifier = Modifier.pageFocus("episode-details/${ep.id}"),
+                ) { JrIcon(R.drawable.ic_chevron_right, "Details zur Folge") }
                 }
             }
         }

@@ -1,5 +1,19 @@
 package io.github.patrick1916.jellyrust
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.patrick1916.jellyrust.ui.components.PageFocus
+import io.github.patrick1916.jellyrust.ui.components.LocalPageFocus
+import io.github.patrick1916.jellyrust.ui.components.isTv
+import io.github.patrick1916.jellyrust.ui.TvShell
+import io.github.patrick1916.jellyrust.ui.TvMenuEntry
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
@@ -101,6 +115,17 @@ fun JellyRustRoot() {
     }
 }
 
+/** Seite mit eigenem Cursor-Gedächtnis (siehe [PageFocus]). */
+@Composable
+private fun Page(id: String, pages: MutableMap<String, PageFocus>, content: @Composable () -> Unit) {
+    val focus = rememberSaveable(saver = PageFocus.Saver) { PageFocus() }
+    DisposableEffect(id) {
+        pages[id] = focus
+        onDispose { pages.remove(id) }
+    }
+    CompositionLocalProvider(LocalPageFocus provides focus, content = content)
+}
+
 private data class Tab(val label: String, val icon: Int, val route: Any)
 
 private val tabs = listOf(
@@ -119,6 +144,8 @@ private fun MainScaffold() {
     val dest = entry?.destination
     // Breite Bildschirme (Tablet, Fernseher): Leiste links statt unten.
     val wide = isWideLayout()
+    val tv = isTv()
+    val pages = remember { mutableStateMapOf<String, PageFocus>() }
     // Bibliotheken für die Seitenleiste (nur breite Darstellung).
     var libraries by remember { mutableStateOf<List<Item>>(emptyList()) }
     LaunchedEffect(wide, Refresh.version) {
@@ -141,17 +168,46 @@ private fun MainScaffold() {
     fun isSelected(tab: Tab): Boolean = dest?.hasRoute(tab.route::class) == true
 
     val host = @Composable { modifier: Modifier ->
-        NavHost(nav, startDestination = HomeRoute, modifier = modifier) {
-            composable<HomeRoute> { HomeScreen(navigator) }
-            composable<SearchRoute> { SearchScreen(navigator) }
-            composable<FavoritesRoute> { FavoritesScreen(navigator) }
-            composable<SettingsRoute> { SettingsScreen() }
-            composable<LibraryRoute> { LibraryScreen(it.toRoute(), navigator) }
-            composable<DetailRoute> { DetailScreen(it.toRoute(), navigator) }
+        // Am Fernseher ohne Überblendung: Sonst träfe ein schneller Druck auf OK noch die alte Seite.
+        NavHost(
+            nav, startDestination = HomeRoute, modifier = modifier,
+            enterTransition = { if (tv) EnterTransition.None else fadeIn(tween(300)) },
+            exitTransition = { if (tv) ExitTransition.None else fadeOut(tween(300)) },
+        ) {
+            composable<HomeRoute> { Page(it.id, pages) { HomeScreen(navigator) } }
+            composable<SearchRoute> { Page(it.id, pages) { SearchScreen(navigator) } }
+            composable<FavoritesRoute> { Page(it.id, pages) { FavoritesScreen(navigator) } }
+            composable<SettingsRoute> { Page(it.id, pages) { SettingsScreen() } }
+            composable<LibraryRoute> { Page(it.id, pages) { LibraryScreen(it.toRoute(), navigator) } }
+            composable<DetailRoute> { Page(it.id, pages) { DetailScreen(it.toRoute(), navigator) } }
         }
     }
 
-    if (wide) {
+    fun openLibrary(lib: Item) = nav.navigate(LibraryRoute(lib.name, lib.id, lib.collectionType)) {
+        popUpTo(nav.graph.findStartDestination().id)
+    }
+
+    if (tv) {
+        // Auf Unterseiten bleibt der Bereich markiert, aus dem man kam.
+        var section by rememberSaveable { mutableStateOf("Start") }
+        val library = entry?.takeIf { dest?.hasRoute(LibraryRoute::class) == true }?.toRoute<LibraryRoute>()?.parentId
+        LaunchedEffect(entry?.id, libraries) {
+            tabs.firstOrNull { isSelected(it) }?.let { section = it.label }
+            if (library != null && libraries.any { it.id == library }) section = library
+        }
+        fun entryFor(tab: Tab) = TvMenuEntry(tab.label, tab.icon, section == tab.label) { select(tab) }
+        TvShell(
+            pageId = entry?.id,
+            page = { entry?.id?.let { pages[it] } },
+            isHome = dest?.hasRoute(HomeRoute::class) == true,
+            top = tabs.filter { it.route != SettingsRoute }.map { entryFor(it) },
+            libraries = libraries.map { lib -> TvMenuEntry(lib.name, libraryIcon(lib.collectionType), section == lib.id) { openLibrary(lib) } },
+            bottom = entryFor(tabs.first { it.route == SettingsRoute }),
+        ) {
+            host(Modifier.fillMaxSize())
+            UpdateBanner()
+        }
+    } else if (wide) {
         Row(Modifier.fillMaxSize()) {
             // Fernbedienung: Links aus dem Inhalt landet auf dem gewählten Eintrag der Leiste,
             // Rechts aus der Leiste wieder dort, wo man im Inhalt war.
@@ -191,11 +247,7 @@ private fun MainScaffold() {
                     }
                     libraries.forEach { lib ->
                         val current = entry?.takeIf { dest?.hasRoute(LibraryRoute::class) == true }?.toRoute<LibraryRoute>()
-                        RailItem(lib.name, libraryIcon(lib.collectionType), current?.parentId == lib.id) {
-                            nav.navigate(LibraryRoute(lib.name, lib.id, lib.collectionType)) {
-                                popUpTo(nav.graph.findStartDestination().id)
-                            }
-                        }
+                        RailItem(lib.name, libraryIcon(lib.collectionType), current?.parentId == lib.id) { openLibrary(lib) }
                     }
                 }
                 tabs.first { it.route == SettingsRoute }.let { tab ->

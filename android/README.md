@@ -126,6 +126,14 @@ beschrieben.
 Die App erscheint im Startmenü von Android TV und Fire TV und lässt sich
 komplett mit dem Steuerkreuz bedienen.
 
+Weiß heißt immer „hier stehst du“, Lila heißt „ist aktiv“.
+
+- **Links** am Rand öffnet das Menü, **Rechts** oder **Zurück** schließt es,
+- **OK** öffnet oder spielt ab, **OK halten** zeigt bei „Weiterschauen“,
+  „Als Nächstes“ und Folgen die Details,
+- **Zurück** führt zur vorigen Seite und genau an die alte Stelle. Auf der
+  Startseite beendet erst ein zweiter Druck die App.
+
 Im Player:
 - **Links** springt 10 Sekunden zurück, **Rechts** 30 vor (einstellbar),
 - **OK** zeigt die Bedienelemente oder überspringt das Intro,

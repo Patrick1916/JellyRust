@@ -37,6 +37,8 @@ private val groups = listOf(
     "BoxSet" to "Sammlungen",
 )
 
+private fun List<Item>.firstGroup() = groups.firstOrNull { g -> any { it.type == g.first } }?.first
+
 @Composable
 fun FavoritesScreen(nav: Navigator) {
     var reload by remember { mutableIntStateOf(0) }
@@ -63,8 +65,8 @@ fun FavoritesScreen(nav: Navigator) {
                 }
                 items(groups.filter { byType[it.first]?.isNotEmpty() == true }, key = { it.first }) { (type, label) ->
                     val list = byType[type].orEmpty()
-                    Shelf(label, list, { it.id }) {
-                        if (type == "Episode") ThumbCard(it, onClick = { nav.open(it) }) else PosterCard(it, onClick = { nav.open(it) })
+                    Shelf(label, list, { it.id }, initial = type == state.value.firstGroup()) { it, m ->
+                        if (type == "Episode") ThumbCard(it, onClick = { nav.open(it) }, modifier = m) else PosterCard(it, onClick = { nav.open(it) }, modifier = m)
                     }
                 }
             }

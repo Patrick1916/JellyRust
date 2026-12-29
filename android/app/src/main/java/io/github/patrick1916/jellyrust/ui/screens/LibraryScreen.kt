@@ -1,5 +1,13 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import io.github.patrick1916.jellyrust.ui.components.JrChip
+import io.github.patrick1916.jellyrust.ui.components.JrMenuItem
+import io.github.patrick1916.jellyrust.ui.components.isTv
+import io.github.patrick1916.jellyrust.ui.components.pageFocus
+import io.github.patrick1916.jellyrust.ui.components.requestFocusSoon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,13 +22,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -137,35 +141,35 @@ fun LibraryScreen(route: LibraryRoute, nav: Navigator) {
         if (nearEnd && total > items.size) loadMore(generation)
     }
 
+    val tv = isTv()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.back() }) { JrIcon(R.drawable.ic_arrow_back, "Zurück") }
+        Row(Modifier.fillMaxWidth().padding(start = if (tv) 24.dp else 4.dp, end = 8.dp, top = if (tv) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Am Fernseher macht das die Taste der Fernbedienung.
+            if (!tv) IconButton(onClick = { nav.back() }) { JrIcon(R.drawable.ic_arrow_back, "Zurück") }
             Column(Modifier.weight(1f)) {
                 Text(route.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (total >= 0) Text("$total Titel", color = JrColors.muted, style = MaterialTheme.typography.bodySmall)
             }
+            if (!tv) IconButton(onClick = { sortMenu = true }) { JrIcon(R.drawable.ic_filter, "Sortieren") }
+        }
+        Row(Modifier.padding(horizontal = if (tv) 24.dp else 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            JrChip(
+                "Nur ungesehene", onClick = { unplayed = !unplayed }, selected = unplayed,
+                icon = if (unplayed) R.drawable.ic_check else null, modifier = Modifier.pageFocus("unplayed", initial = total == 0),
+            )
             Box {
-                IconButton(onClick = { sortMenu = true }) { JrIcon(R.drawable.ic_filter, "Sortieren") }
+                JrChip("Sortieren: ${sort.label}", onClick = { sortMenu = true }, icon = R.drawable.ic_filter, modifier = Modifier.pageFocus("sort"))
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    val chosen = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { chosen.requestFocusSoon() }
                     Sort.entries.forEach { s ->
-                        DropdownMenuItem(
-                            text = { Text(s.label) },
-                            onClick = { sort = s; sortMenu = false },
-                            trailingIcon = { if (s == sort) JrIcon(R.drawable.ic_check, null, size = 18.dp) },
+                        JrMenuItem(
+                            s.label, selected = s == sort, onClick = { sort = s; sortMenu = false },
+                            modifier = if (s == sort) Modifier.focusRequester(chosen) else Modifier,
                         )
                     }
                 }
             }
-        }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = unplayed,
-                onClick = { unplayed = !unplayed },
-                label = { Text("Nur ungesehene") },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = JrColors.accentSoft),
-            )
-            FilterChip(selected = true, onClick = { sortMenu = true }, label = { Text(sort.label) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = JrColors.surface))
         }
         val err = error
         when {
@@ -173,17 +177,18 @@ fun LibraryScreen(route: LibraryRoute, nav: Navigator) {
             total == 0 -> EmptyHint(if (unplayed) "Alles gesehen." else "Keine Titel gefunden.")
             else -> LazyVerticalGrid(
                 state = grid,
-                columns = GridCells.Adaptive(if (wideCards) 220.dp else 112.dp),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                columns = GridCells.Adaptive(if (wideCards) 220.dp else if (tv) 128.dp else 112.dp),
+                contentPadding = PaddingValues(if (tv) 24.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(items, key = { it.id }) { item ->
+                itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
+                    val m = Modifier.pageFocus(item.id, initial = i == 0)
                     if (wideCards || item.type == "Episode" || item.type == "Video") {
-                        ThumbCard(item, onClick = { nav.open(item) }, width = null)
+                        ThumbCard(item, onClick = { nav.open(item) }, modifier = m, width = null)
                     } else {
-                        PosterCard(item, onClick = { nav.open(item) }, width = null)
+                        PosterCard(item, onClick = { nav.open(item) }, modifier = m, width = null)
                     }
                 }
                 if (loading) {

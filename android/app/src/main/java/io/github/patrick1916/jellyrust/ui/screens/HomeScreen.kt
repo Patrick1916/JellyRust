@@ -1,5 +1,7 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import io.github.patrick1916.jellyrust.ui.components.JrButton
+import io.github.patrick1916.jellyrust.ui.components.isTv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +24,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -64,7 +64,7 @@ import io.github.patrick1916.jellyrust.ui.formatRuntime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-private data class HomeData(
+internal data class HomeData(
     val views: List<Item>,
     val resume: List<Item>,
     val nextUp: List<Item>,
@@ -103,7 +103,7 @@ fun HomeScreen(nav: Navigator) {
         Load.Loading -> LoadingBox()
         is Load.Failed -> ErrorBox(state.message) { reload++ }
         is Load.Ready -> PullToRefreshBox(isRefreshing = false, onRefresh = { reload++ }) {
-            HomeContent(state.value, nav)
+            if (isTv()) TvHome(state.value, nav) else HomeContent(state.value, nav)
         }
     }
 }
@@ -135,13 +135,13 @@ private fun HomeContent(d: HomeData, nav: Navigator) {
             }
         }
         item {
-            Shelf("Weiterschauen", d.resume, { it.id }) { ThumbCard(it, onClick = { nav.play(it) }, onLongClick = { nav.open(it) }) }
+            Shelf("Weiterschauen", d.resume, { it.id }) { it, m -> ThumbCard(it, onClick = { nav.play(it) }, modifier = m, onLongClick = { nav.open(it) }) }
         }
         item {
-            Shelf("Als Nächstes", d.nextUp, { it.id }) { ThumbCard(it, onClick = { nav.play(it) }, onLongClick = { nav.open(it) }) }
+            Shelf("Als Nächstes", d.nextUp, { it.id }) { it, m -> ThumbCard(it, onClick = { nav.play(it) }, modifier = m, onLongClick = { nav.open(it) }) }
         }
         items(d.latest, key = { it.first.id }) { (view, items) ->
-            Shelf("Neu in ${view.name}", items, { it.id }) { PosterCard(it, onClick = { nav.open(it) }) }
+            Shelf("Neu in ${view.name}", items, { it.id }) { it, m -> PosterCard(it, onClick = { nav.open(it) }, modifier = m) }
         }
         if (d.resume.isEmpty() && d.nextUp.isEmpty() && d.latest.isEmpty()) {
             item {
@@ -179,14 +179,11 @@ private fun Hero(item: Item, nav: Navigator) {
             Text(meta.joinToString("  ·  "), color = JrColors.muted, style = MaterialTheme.typography.bodyMedium)
             item.overview?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { if (item.type == "Series") nav.open(item) else nav.play(item) }) {
+                JrButton(onClick = { if (item.type == "Series") nav.open(item) else nav.play(item) }) {
                     JrIcon(R.drawable.ic_play, null, size = 20.dp)
                     Text(if (item.type == "Series") "Ansehen" else "Abspielen", Modifier.padding(start = 6.dp))
                 }
-                Button(
-                    onClick = { nav.open(item) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x33FFFFFF), contentColor = Color.White),
-                ) { Text("Details") }
+                JrButton(onClick = { nav.open(item) }, containerColor = Color(0x33FFFFFF)) { Text("Details") }
             }
         }
     }

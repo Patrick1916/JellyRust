@@ -8,6 +8,24 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.16.0] – 2026-12-29
+
+### Geändert
+- Fire TV und Android TV: Menüführung mit der Fernbedienung neu gestaltet.
+  - Es gibt genau ein Zeichen für „hier stehst du“: weiß gefüllt (Knöpfe, Menüs)
+    oder weiß umrandet und vergrößert (Bilder, Zeilen). Lila heißt nur noch „aktiv“.
+  - Das Menü links klappt nur auf, solange du darin bist; der Inhalt wird dann
+    dunkler. Links öffnet es, Rechts oder „Zurück“ schließt es. Mit Hoch und Runter
+    gerät man nicht mehr versehentlich hinein.
+  - Die Startseite zeigt oben groß den gewählten Titel und was OK damit tut. Der
+    zufällige Titel mit „Abspielen“-Knopf entfällt am Fernseher.
+  - Jede Seite öffnet mit dem Cursor auf dem wichtigsten Element, zum Beispiel
+    „Abspielen“. Nach „Zurück“ steht er wieder dort, wo er war.
+  - Auf der Startseite führt „Zurück“ erst an den Anfang; beendet wird die App erst
+    mit einem zweiten Druck.
+  - OK halten öffnet bei „Weiterschauen“, „Als Nächstes“ und Folgen die Details.
+  - Die Zurück-Pfeile und der doppelte Sortierknopf entfallen am Fernseher.
+
 ## [0.15.0] – 2026-12-24
 
 ### Neu
