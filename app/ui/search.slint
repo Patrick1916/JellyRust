@@ -89,6 +89,17 @@ component ChoiceChip inherits Rectangle {
     }
 }
 
+// Auswahl-Chips, die am rechten Rand in die nächste Zeile umbrechen.
+component ChipFlow inherits FlexboxLayout {
+    in property <[RequestChoice]> chips;
+    callback toggled(int);
+    spacing: 8px;
+    for c[i] in root.chips: ChoiceChip {
+        data: c;
+        toggled => { root.toggled(i); }
+    }
+}
+
 // Beschriftete Zeile im Anfrage-Dialog.
 component OptionRow inherits HorizontalLayout {
     in property <string> label;
@@ -207,18 +218,19 @@ export component RequestDialog inherits Rectangle {
                     }
                     if SearchState.request-seasons.length > 0: OptionRow {
                         label: "Staffeln";
-                        // Viele Staffeln: mit dem Mausrad seitlich blättern.
-                        season-flick := Flickable {
-                            height: 30px;
+                        ScrollView {
+                            // Bricht um; ab 5 Zeilen senkrecht blättern.
+                            height: min(season-chips.preferred-height, 144px);
                             horizontal-stretch: 1;
-                            content-width: max(self.width, season-chips.preferred-width);
-                            season-chips := HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                for c[i] in SearchState.request-seasons: ChoiceChip {
-                                    data: c;
-                                    toggled => { SearchState.toggle-request-season(i); }
-                                }
+                            horizontal-scrollbar-policy: always-off;
+                            content-height: season-chips.preferred-height;
+                            season-chips := ChipFlow {
+                                x: 0;
+                                y: 0;
+                                width: parent.visible-width;
+                                height: self.preferred-height;
+                                chips: SearchState.request-seasons;
+                                toggled(i) => { SearchState.toggle-request-season(i); }
                             }
                         }
                     }
@@ -265,17 +277,19 @@ export component RequestDialog inherits Rectangle {
                     }
                     if SearchState.request-advanced && SearchState.request-tags.length > 0: OptionRow {
                         label: "Tags";
-                        tag-flick := Flickable {
-                            height: 30px;
+                        ScrollView {
+                            // Bricht um; ab 3 Zeilen senkrecht blättern.
+                            height: min(tag-chips.preferred-height, 68px);
                             horizontal-stretch: 1;
-                            content-width: max(self.width, tag-chips.preferred-width);
-                            tag-chips := HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                for c[i] in SearchState.request-tags: ChoiceChip {
-                                    data: c;
-                                    toggled => { SearchState.toggle-request-tag(i); }
-                                }
+                            horizontal-scrollbar-policy: always-off;
+                            content-height: tag-chips.preferred-height;
+                            tag-chips := ChipFlow {
+                                x: 0;
+                                y: 0;
+                                width: parent.visible-width;
+                                height: self.preferred-height;
+                                chips: SearchState.request-tags;
+                                toggled(i) => { SearchState.toggle-request-tag(i); }
                             }
                         }
                     }

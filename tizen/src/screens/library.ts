@@ -15,6 +15,8 @@ export interface LibraryOptions {
   /** Sammlung oder Ordner. */
   parent?: Item;
   person?: Person;
+  /** Mit dem Filter „Ungesehen“ starten (aus der Übersicht übernommen). */
+  unplayed?: boolean;
 }
 
 interface SortDef {
@@ -31,9 +33,10 @@ const SORTS: SortDef[] = [
   { label: 'Zufällig', by: 'Random', order: 'Ascending' },
 ];
 
+const UNPLAYED = { label: 'Ungesehen', filters: 'IsUnplayed' };
 const FILTERS = [
   { label: 'Alle', filters: '' },
-  { label: 'Ungesehen', filters: 'IsUnplayed' },
+  UNPLAYED,
   { label: 'Angefangen', filters: 'IsResumable' },
   { label: 'Favoriten', filters: 'IsFavorite' },
 ];
@@ -45,7 +48,7 @@ export function libraryScreen(opts: LibraryOptions): Screen {
   const grid = h('div', { class: 'grid', 'data-nav': 'grid' });
   const countEl = h('span', { class: 'lib-count' });
   let sort = opts.person ? SORTS[2] : SORTS[0];
-  let filter = FILTERS[0];
+  let filter = opts.unplayed ? UNPLAYED : FILTERS[0];
   const sortBtn = button('Sortierung: ' + sort.label, chooseSort, { icon: 'filter' });
   const filterBtn = button('Anzeigen: ' + filter.label, chooseFilter, { icon: 'check' });
   const toolbar = h('div', { class: 'lib-toolbar', 'data-nav': 'row', 'data-scroll-top': 'true' }, sortBtn, filterBtn);
@@ -141,7 +144,7 @@ export function libraryScreen(opts: LibraryOptions): Screen {
       total = r.TotalRecordCount;
       loadedCount += r.Items.length;
       countEl.textContent = total === 1 ? '1 Titel' : `${total} Titel`;
-      for (const it of r.Items) grid.appendChild(card(it, kindFor(it), openItem));
+      for (const it of r.Items) grid.appendChild(card(it, kindFor(it), (i) => openItem(i, filter === UNPLAYED)));
       if (!total) grid.appendChild(h('div', { class: 'empty' }, 'Hier gibt es nichts mit dieser Auswahl.'));
       if (reset && app.top() === screen && !app.topLayer()) {
         const first = grid.querySelector<HTMLElement>('.focusable');

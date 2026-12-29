@@ -587,10 +587,20 @@ fn load_seasons(state: &Rc<AppState>, series_id: &str, generation: u64, fresh: b
     });
 }
 
+/// Zahl der Folgen einer Staffel. `ChildCount` zählt bei Jellyfin 12.0 jede
+/// Dateiversion einer Folge (z. B. 1080p und 4K) einzeln, passt also nicht zur
+/// Zahl der ungesehenen Folgen. `RecursiveItemCount` zählt wie diese.
+fn episode_total(season: &BaseItemDto) -> i32 {
+    season
+        .recursive_item_count
+        .or(season.child_count)
+        .unwrap_or(0)
+}
+
 /// Kachel einer Staffel: Poster, Folgenzahl bzw. was noch offen ist.
 fn season_card(season: &BaseItemDto) -> crate::ItemCard {
     let mut card = cards::card_for(season);
-    let total = season.child_count.unwrap_or(0);
+    let total = episode_total(season);
     let unplayed = season
         .user_data
         .as_ref()
@@ -912,4 +922,26 @@ pub fn toggle_favorite(state: &Rc<AppState>, ui: &AppWindow) {
             Err(e) => tracing::warn!("Favorit nicht gespeichert: {e}"),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Zwei Folgen in je zwei Versionen: `ChildCount` 5, tatsächlich 3 Folgen.
+    #[test]
+    fn season_counts_each_episode_once() {
+        let season = |unplayed| BaseItemDto {
+            kind: jf_api::models::BaseItemKind::Season,
+            child_count: Some(5),
+            recursive_item_count: Some(3),
+            user_data: Some(jf_api::models::UserItemData {
+                unplayed_item_count: Some(unplayed),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(season_card(&season(3)).subtitle, "3 Folgen");
+        assert_eq!(season_card(&season(1)).subtitle, "1 von 3 offen");
+    }
 }

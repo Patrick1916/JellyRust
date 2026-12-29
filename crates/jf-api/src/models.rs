@@ -120,6 +120,8 @@ pub struct BaseItemDto {
     pub index_number: Option<i32>,
     pub parent_index_number: Option<i32>,
     pub child_count: Option<i32>,
+    /// Alle abspielbaren Einträge darunter, jede Folge einmal.
+    pub recursive_item_count: Option<i32>,
     pub primary_image_aspect_ratio: Option<f64>,
     pub image_tags: HashMap<String, String>,
     pub backdrop_image_tags: Vec<String>,
