@@ -8,6 +8,19 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.15.1] – 2026-12-29
+
+### Behoben
+- Sammlungen: „Nur ungesehene“ (am Samsung-TV „Ungesehen“) gilt jetzt auch in der
+  Sammlung, die man aus der gefilterten Übersicht öffnet. Vorher sprang der
+  Filter beim Öffnen auf „aus“, unter Windows und Linux auch beim Zurückgehen.
+- Windows und Linux: Die Folgenzahl einer Staffel stimmt („9 von 14 offen“ bei 9
+  Folgen). Jellyfin 12.0 zählt Folgen, die in mehreren Versionen vorliegen
+  (z. B. 1080p und 4K), mehrfach; JellyRust nimmt jetzt die richtige Zahl.
+- Seerr: Beim Anfragen einer Serie sind alle Staffeln zu sehen. Sie brechen in
+  mehrere Zeilen um, statt nach der siebten am Rand abgeschnitten zu werden.
+  Dasselbe gilt für Tags.
+
 ## [0.15.0] – 2026-12-24
 
 ### Neu

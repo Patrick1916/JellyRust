@@ -10,7 +10,7 @@ use jf_api::models::{BaseItemDto, BaseItemKind};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::images::{self, ImageSpec};
-use crate::state::{AppState, LibKind, LibView, VisibleWindow, run_ui};
+use crate::state::{AppState, LibKind, LibView, Route, VisibleWindow, run_ui};
 use crate::{AppWindow, LibraryState, cards};
 
 /// Einträge pro Seite beim Nachladen großer Bibliotheken.
@@ -290,9 +290,34 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, view: LibView, fresh: bool) {
         l.set_sort_index(0);
         l.set_kind(kind_name(view.kind).into());
         l.set_sort_options(ModelRc::new(VecModel::from(sort_options(view.kind))));
+        let unplayed = keep_unplayed(state, l.get_unplayed_only(), &view, fresh);
         reset_filters(state, ui, &view);
+        l.set_unplayed_only(unplayed);
     }
     load(state, ui, view);
+}
+
+/// Merkt sich „Nur ungesehene“ (`current`) der bisherigen Ansicht und sagt, ob
+/// der Filter in der neuen gilt: Eine von dort geöffnete Sammlung oder ein
+/// Ordner übernimmt ihn, beim Zurückgehen gilt der gemerkte Stand.
+fn keep_unplayed(state: &AppState, current: bool, view: &LibView, fresh: bool) -> bool {
+    let mut lib = state.library.borrow_mut();
+    let old = lib.view.as_ref().map(|v| v.id.clone());
+    if let Some(old) = &old {
+        if current {
+            lib.unplayed_views.insert(old.clone());
+        } else {
+            lib.unplayed_views.remove(old);
+        }
+    }
+    if !fresh {
+        return lib.unplayed_views.contains(&view.id);
+    }
+    // Nur, wenn direkt aus der bisherigen Ansicht geöffnet (nicht über die Suche).
+    let stack = state.stack.borrow();
+    let parent = stack.iter().rev().nth(1);
+    let from_old = matches!(parent, Some(Route::Library(p)) if Some(&p.id) == old.as_ref());
+    current && view.folder && from_old
 }
 
 /// Lädt die aktuelle Ansicht neu (Sortierung geändert, Aktualisieren).

@@ -66,7 +66,7 @@ private const val PAGE = 100
 @Composable
 fun LibraryScreen(route: LibraryRoute, nav: Navigator) {
     var sort by rememberSaveable { mutableStateOf(Sort.Name) }
-    var unplayed by rememberSaveable { mutableStateOf(false) }
+    var unplayed by rememberSaveable { mutableStateOf(route.unplayed) }
     var sortMenu by remember { mutableStateOf(false) }
     val items = remember { mutableStateListOf<Item>() }
     var total by remember { mutableStateOf(-1) }
@@ -181,9 +181,9 @@ fun LibraryScreen(route: LibraryRoute, nav: Navigator) {
             ) {
                 items(items, key = { it.id }) { item ->
                     if (wideCards || item.type == "Episode" || item.type == "Video") {
-                        ThumbCard(item, onClick = { nav.open(item) }, width = null)
+                        ThumbCard(item, onClick = { nav.open(item, unplayed) }, width = null)
                     } else {
-                        PosterCard(item, onClick = { nav.open(item) }, width = null)
+                        PosterCard(item, onClick = { nav.open(item, unplayed) }, width = null)
                     }
                 }
                 if (loading) {

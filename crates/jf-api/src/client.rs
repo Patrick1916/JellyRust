@@ -337,7 +337,7 @@ impl Client {
             .request(Method::GET, self.endpoint(&["Shows", series_id, "Seasons"]))
             .query(&[
                 ("userId", user_id),
-                ("fields", "ChildCount"),
+                ("fields", "ChildCount,RecursiveItemCount"),
                 ("enableUserData", "true"),
                 ("enableImageTypes", "Primary"),
                 ("imageTypeLimit", "1"),

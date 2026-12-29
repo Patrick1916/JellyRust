@@ -18,6 +18,8 @@ data class LibraryRoute(
     val collectionType: String? = null,
     val personId: String? = null,
     val genre: String? = null,
+    /** Mit „Nur ungesehene“ starten (aus der Übersicht übernommen). */
+    val unplayed: Boolean = false,
 )
 
 @Serializable
@@ -29,13 +31,13 @@ class Navigator(private val nav: NavController, private val context: Context) {
         nav.popBackStack()
     }
 
-    fun open(item: Item) {
+    fun open(item: Item, unplayed: Boolean = false) {
         when (item.type) {
             "Movie", "Series", "Episode", "Video", "MusicVideo", "Trailer" -> nav.navigate(DetailRoute(item.id))
             "Season" -> nav.navigate(DetailRoute(item.seriesId ?: item.id, seasonId = item.id))
             "Person" -> nav.navigate(LibraryRoute(title = item.name, personId = item.id))
             "CollectionFolder", "UserView" -> nav.navigate(LibraryRoute(item.name, item.id, item.collectionType))
-            else -> nav.navigate(LibraryRoute(item.name, item.id, item.collectionType ?: item.type.lowercase()))
+            else -> nav.navigate(LibraryRoute(item.name, item.id, item.collectionType ?: item.type.lowercase(), unplayed = unplayed))
         }
     }
 

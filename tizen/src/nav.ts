@@ -8,13 +8,14 @@ import { playerScreen, type PlayOptions } from './screens/player.ts';
 
 const FOLDER_TYPES = ['BoxSet', 'Folder', 'CollectionFolder', 'Playlist', 'UserView'];
 
-export function openItem(item: Item): void {
+/** `unplayed`: eine Sammlung gleich nur mit ungesehenen Titeln öffnen. */
+export function openItem(item: Item, unplayed = false): void {
   if (item.Type === 'Person') {
     openPerson({ Id: item.Id, Name: item.Name, PrimaryImageTag: item.ImageTags?.Primary });
     return;
   }
   if (FOLDER_TYPES.indexOf(item.Type) >= 0) {
-    app.push(libraryScreen({ parent: item }));
+    app.push(libraryScreen({ parent: item, unplayed }));
     return;
   }
   app.push(detailScreen(item));
