@@ -21,6 +21,9 @@ const PREFETCH: usize = 24;
 /// Höchstens so viele Kartenbilder bleiben im Raster.
 const MAX_LOADED: usize = 240;
 
+const NOTHING_MATCHES: &str =
+    "Keine Titel passen zu den Filtern. „Filter zurücksetzen“ zeigt wieder alle.";
+
 /// Was in der Kopfzeile ausgewählt ist.
 #[derive(Debug, Clone, Default)]
 struct Selection {
@@ -278,6 +281,7 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, view: LibView, fresh: bool) {
     if already && !fresh {
         l.set_title(view.title.clone().into());
         refresh_images(state);
+        returned(state, ui);
         return;
     }
     let same_view = state
@@ -295,6 +299,81 @@ pub fn show(state: &Rc<AppState>, ui: &AppWindow, view: LibView, fresh: bool) {
         l.set_unplayed_only(unplayed);
     }
     load(state, ui, view);
+}
+
+/// Zurück im Raster, nachdem etwas geöffnet oder abgespielt wurde: Bei „Nur
+/// ungesehene“ verschwindet, was inzwischen gesehen ist. Ob das für den
+/// zuletzt geöffneten Titel gilt, weiß bei Serien nur der Server.
+pub fn returned(state: &Rc<AppState>, ui: &AppWindow) {
+    if !ui.global::<LibraryState>().get_unplayed_only() {
+        return;
+    }
+    drop_played(state, ui);
+    let (opened, generation) = {
+        let mut lib = state.library.borrow_mut();
+        (lib.opened.take(), lib.generation)
+    };
+    let (Some(id), Some(client)) = (opened, state.client()) else {
+        return;
+    };
+    state.rt.spawn(async move {
+        let Ok(item) = client.item(&id).await else {
+            return;
+        };
+        if !item.user_data.as_ref().is_some_and(|d| d.played) {
+            return;
+        }
+        run_ui(move |s, ui| {
+            if s.library.borrow().generation == generation {
+                cards::update_user_data(s, &id, |d| d.played = true);
+                drop_played(s, ui);
+            }
+        });
+    });
+}
+
+/// Nimmt gesehene Titel aus dem Raster; Bilder und Scrollposition bleiben.
+fn drop_played(state: &Rc<AppState>, ui: &AppWindow) {
+    let l = ui.global::<LibraryState>();
+    if !l.get_unplayed_only() || l.get_loading() {
+        return;
+    }
+    let played = |i: &BaseItemDto| i.user_data.as_ref().is_some_and(|d| d.played);
+    let keep: Vec<bool> = {
+        let lib = state.library.borrow();
+        lib.items.iter().map(|i| !played(i)).collect()
+    };
+    if keep.iter().all(|k| *k) {
+        return;
+    }
+    // Abschnitte (Favoriten nach Bibliothek) neu aufbauen lassen.
+    if state.library.borrow().groups.row_count() > 0 {
+        reload(state, ui);
+        return;
+    }
+    let rows: Vec<_> = state
+        .library_model
+        .iter()
+        .zip(&keep)
+        .filter_map(|(card, keep)| keep.then_some(card))
+        .collect();
+    {
+        let mut lib = state.library.borrow_mut();
+        // Laufende Bilder gehören zu den alten Plätzen.
+        lib.generation = state.next_generation();
+        lib.items.retain(|i| !played(i));
+        lib.pending.clear();
+        // Alle Bilder neu zuweisen (liegen schon im Zwischenspeicher).
+        lib.loaded.clear();
+        lib.last = lib.last.min(rows.len());
+        lib.first = lib.first.min(lib.last);
+    }
+    l.set_total_count(rows.len() as i32);
+    if rows.is_empty() {
+        l.set_status(NOTHING_MATCHES.into());
+    }
+    state.library_model.set_vec(rows);
+    refresh_images(state);
 }
 
 /// Merkt sich „Nur ungesehene“ (`current`) der bisherigen Ansicht und sagt, ob
@@ -489,7 +568,7 @@ fn append(
     if empty {
         let kind = state.library.borrow().view.as_ref().map(|v| v.kind);
         l.set_status(if filtered {
-            "Keine Titel passen zu den Filtern. „Filter zurücksetzen“ zeigt wieder alle.".into()
+            NOTHING_MATCHES.into()
         } else if kind == Some(LibKind::Favorites) {
             "Noch keine Favoriten. Markiere Filme und Serien auf ihrer Seite mit dem Herz.".into()
         } else if kind == Some(LibKind::Playlist) {
@@ -642,12 +721,14 @@ fn item_at(state: &AppState, index: i32) -> Option<BaseItemDto> {
 
 pub fn open_item(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
     if let Some(item) = item_at(state, index) {
+        state.library.borrow_mut().opened = Some(item.id.clone());
         crate::nav::open_item(state, ui, &item);
     }
 }
 
 pub fn play_item(state: &Rc<AppState>, ui: &AppWindow, index: i32) {
     if let Some(item) = item_at(state, index) {
+        state.library.borrow_mut().opened = Some(item.id.clone());
         crate::nav::play_item(state, ui, &item);
     }
 }

@@ -116,6 +116,8 @@ pub struct LibraryData {
     /// Ansichten (nach Id), in denen „Nur ungesehene“ an war, als sie
     /// verlassen wurden; beim Zurückgehen gilt der Filter dort wieder.
     pub unplayed_views: HashSet<String>,
+    /// Zuletzt aus dem Raster geöffneter Titel (Id).
+    pub opened: Option<String>,
     /// Abschnitte (Favoriten nach Bibliothek), sonst leer.
     pub groups: Rc<VecModel<crate::LibGroup>>,
 }
