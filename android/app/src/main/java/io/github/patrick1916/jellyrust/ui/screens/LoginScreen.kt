@@ -1,5 +1,12 @@
 package io.github.patrick1916.jellyrust.ui.screens
 
+import io.github.patrick1916.jellyrust.ui.components.JrButton
+import io.github.patrick1916.jellyrust.ui.components.JrSecondaryButton
+import io.github.patrick1916.jellyrust.ui.components.JrTextButton
+import io.github.patrick1916.jellyrust.ui.components.isTv
+import io.github.patrick1916.jellyrust.ui.components.requestFocusSoon
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import io.github.patrick1916.jellyrust.api.TrustedCerts
 import android.content.Intent
 import android.net.Uri
@@ -26,12 +33,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -170,6 +174,10 @@ fun LoginScreen() {
             Image(painterResource(R.drawable.logo), null, Modifier.size(84.dp))
             Text("JellyRust", fontSize = 28.sp, fontWeight = FontWeight.Bold)
             val s = server
+            // Fernseher: Cursor gleich auf das nächste nötige Element, bei Quick Connect auf dessen Knopf.
+            val first = remember(s) { FocusRequester() }
+            val tv = isTv()
+            LaunchedEffect(s) { if (tv) first.requestFocusSoon() }
             if (s == null) {
                 Text("Mit deinem Jellyfin-Server verbinden", color = JrColors.muted)
                 TvTextField(
@@ -180,9 +188,9 @@ fun LoginScreen() {
                     placeholder = { Text("z. B. 192.168.1.10:8096") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { connect() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(first),
                 )
-                Button(onClick = { connect() }, enabled = !busy && serverInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                JrButton(onClick = { connect() }, enabled = !busy && serverInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                     Text("Verbinden")
                 }
             } else {
@@ -197,7 +205,7 @@ fun LoginScreen() {
                     description = "Benutzername, $user",
                     label = { Text("Benutzername") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = if (quickConnect) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().focusRequester(first),
                 )
                 TvTextField(
                     value = password,
@@ -209,11 +217,11 @@ fun LoginScreen() {
                     keyboardActions = KeyboardActions(onDone = { signIn() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = { signIn() }, enabled = !busy && user.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                JrButton(onClick = { signIn() }, enabled = !busy && user.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                     Text("Anmelden")
                 }
                 if (quickConnect) {
-                    OutlinedButton(
+                    JrSecondaryButton(
                         onClick = {
                             error = null
                             scope.launch {
@@ -238,10 +246,10 @@ fun LoginScreen() {
                             }
                         },
                         enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(first),
                     ) { Text("Mit Quick Connect anmelden") }
                 }
-                TextButton(onClick = { server = null; error = null }) { Text("Anderen Server wählen") }
+                JrTextButton(onClick = { server = null; error = null }) { Text("Anderen Server wählen") }
             }
             if (busy) CircularProgressIndicator(color = JrColors.accent)
             error?.let { Text(it, color = JrColors.error, textAlign = TextAlign.Center) }
@@ -251,7 +259,7 @@ fun LoginScreen() {
                         "in den App-Einstellungen, sonst ist ein Server im eigenen Netz nicht erreichbar.",
                     color = JrColors.muted, textAlign = TextAlign.Center,
                 )
-                OutlinedButton(onClick = {
+                JrSecondaryButton(onClick = {
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
                     )
@@ -285,7 +293,7 @@ fun LoginScreen() {
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { qcCode = null }) { Text("Abbrechen") } },
+            dismissButton = { JrTextButton(onClick = { qcCode = null }) { Text("Abbrechen") } },
         )
     }
 
@@ -319,7 +327,7 @@ private fun CertificateDialog(cert: java.security.cert.X509Certificate, onTrust:
                 )
             }
         },
-        confirmButton = { Button(onClick = onTrust) { Text("Vertrauen") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { JrButton(onClick = onTrust) { Text("Vertrauen") } },
+        dismissButton = { JrTextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }

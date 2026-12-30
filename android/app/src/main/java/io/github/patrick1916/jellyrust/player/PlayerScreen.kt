@@ -1,5 +1,13 @@
 package io.github.patrick1916.jellyrust.player
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material3.ripple
+import io.github.patrick1916.jellyrust.ui.components.JrButton
+import io.github.patrick1916.jellyrust.ui.components.JrSecondaryButton
+import io.github.patrick1916.jellyrust.ui.components.JrIconButton
+import io.github.patrick1916.jellyrust.ui.components.CursorColor
+import io.github.patrick1916.jellyrust.ui.components.OnCursorColor
 import io.github.patrick1916.jellyrust.ui.components.requestFocusSoon
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -38,14 +46,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -224,7 +227,7 @@ fun PlayerScreen(c: PlayerController, ui: PlayerUiState, inPip: Boolean, onBack:
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(32.dp)) {
                     Text(msg, color = Color.White)
                     val focus = remember { FocusRequester() }
-                    Button(onClick = onBack, modifier = Modifier.focusRequester(focus)) { Text("Schließen") }
+                    JrButton(onClick = onBack, modifier = Modifier.focusRequester(focus)) { Text("Schließen") }
                     LaunchedEffect(Unit) { focus.requestFocusSoon() }
                 }
             }
@@ -305,12 +308,12 @@ private fun Controls(c: PlayerController, ui: PlayerUiState, onBack: () -> Unit)
             CtrlButton(R.drawable.ic_replay, "${s.seekBackSeconds} Sekunden zurück", size = 40.dp) {
                 p.seekBy(-s.seekBackSeconds.toDouble()); ui.poke()
             }
-            Box(
-                Modifier.size(76.dp).focusRing(CircleShape).clip(CircleShape).background(Color(0x33FFFFFF))
-                    .focusRequester(playFocus).clickable { p.togglePause(); ui.poke() },
-                contentAlignment = Alignment.Center,
+            JrIconButton(
+                onClick = { p.togglePause(); ui.poke() },
+                modifier = Modifier.size(76.dp).focusRequester(playFocus),
+                containerColor = Color(0x33FFFFFF), contentColor = Color.White,
             ) {
-                JrIcon(if (p.paused) R.drawable.ic_play else R.drawable.ic_pause, if (p.paused) "Abspielen" else "Pause", tint = Color.White, size = 44.dp)
+                JrIcon(if (p.paused) R.drawable.ic_play else R.drawable.ic_pause, if (p.paused) "Abspielen" else "Pause", size = 44.dp)
             }
             CtrlButton(R.drawable.ic_forward, "${s.seekForwardSeconds} Sekunden vor", size = 40.dp) {
                 p.seekBy(s.seekForwardSeconds.toDouble()); ui.poke()
@@ -340,8 +343,8 @@ private fun Controls(c: PlayerController, ui: PlayerUiState, onBack: () -> Unit)
 
 @Composable
 private fun CtrlButton(icon: Int, label: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 24.dp, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = modifier.size(size + 24.dp).focusRing(CircleShape)) {
-        JrIcon(icon, label, tint = Color.White, size = size)
+    JrIconButton(onClick = onClick, modifier = modifier.size(size + 24.dp), contentColor = Color.White) {
+        JrIcon(icon, label, size = size)
     }
 }
 
@@ -486,11 +489,7 @@ private fun SkipAndNext(c: PlayerController, ui: PlayerUiState) {
 
 @Composable
 private fun SkipButton(label: String, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xCC1F222B), contentColor = Color.White),
-        modifier = Modifier.focusRing(RoundedCornerShape(24.dp)),
-    ) {
+    JrButton(onClick = onClick, containerColor = Color(0xCC1F222B)) {
         Text(label, fontWeight = FontWeight.SemiBold)
         JrIcon(R.drawable.ic_skip_next, null, size = 18.dp, modifier = Modifier.padding(start = 6.dp))
     }
@@ -526,8 +525,8 @@ private fun NextUpCard(c: PlayerController, ui: PlayerUiState, next: io.github.p
                 color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { c.playNext() }, modifier = Modifier.focusRequester(focus)) { Text("Abspielen") }
-                OutlinedButton(onClick = { c.dismissNext() }) { Text("Ausblenden") }
+                JrButton(onClick = { c.playNext() }, modifier = Modifier.focusRequester(focus)) { Text("Abspielen") }
+                JrSecondaryButton(onClick = { c.dismissNext() }) { Text("Ausblenden") }
             }
         }
     }
@@ -605,7 +604,7 @@ private fun MenuPanel(menu: Menu, c: PlayerController, ui: PlayerUiState) {
                         }
                         item {
                             Box(Modifier.padding(20.dp)) {
-                                OutlinedButton(onClick = { ui.menu = null }, modifier = Modifier.focusRequester(firstFocus)) { Text("Schließen") }
+                                JrSecondaryButton(onClick = { ui.menu = null }, modifier = Modifier.focusRequester(firstFocus)) { Text("Schließen") }
                             }
                         }
                     }
@@ -628,11 +627,16 @@ private fun trackLabel(t: Track): String {
 
 @Composable
 private fun Option(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val fg = if (focused) OnCursorColor else if (selected) JrColors.accentHover else Color.White
     Row(
-        modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (focused) CursorColor else Color.Transparent)
+            .clickable(interactionSource = source, indication = ripple(), onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(24.dp)) { if (selected) JrIcon(R.drawable.ic_check, null, tint = JrColors.accentHover, size = 20.dp) }
-        Text(label, Modifier.padding(start = 8.dp), color = if (selected) JrColors.accentHover else Color.White)
+        Box(Modifier.size(24.dp)) { if (selected) JrIcon(R.drawable.ic_check, null, tint = fg, size = 20.dp) }
+        Text(label, Modifier.padding(start = 8.dp), color = fg)
     }
 }
