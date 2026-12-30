@@ -8,6 +8,13 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
+## [0.15.2] – 2026-12-30
+
+### Behoben
+- „Nur ungesehene“ (Windows, Linux) und „Ungesehen“ (Samsung-TV): Was man gerade
+  gesehen oder als gesehen markiert hat, verschwindet beim Zurückgehen aus der
+  Sammlung bzw. Bibliothek. Vorher blieb es trotz Filter stehen.
+
 ## [0.15.1] – 2026-12-29
 
 ### Behoben
