@@ -273,6 +273,7 @@ pub fn refresh_current(state: &Rc<AppState>, ui: &AppWindow) {
     match state.current_route() {
         Some(Route::Home) => home::load(state, ui),
         Some(Route::Detail { .. }) => detail::refresh(state, ui),
+        Some(Route::Library(_)) => library::returned(state, ui),
         _ => {}
     }
 }

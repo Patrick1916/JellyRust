@@ -8,7 +8,7 @@ Jede neue Version auf `main` wird automatisch gebaut und unter
 [Releases](https://github.com/Patrick1916/JellyRust/releases) veröffentlicht.
 Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
 
-## [0.16.0] – 2026-12-29
+## [0.16.0] – 2026-12-30
 
 ### Geändert
 - Fire TV und Android TV: Menüführung mit der Fernbedienung neu gestaltet.
@@ -25,6 +25,13 @@ Die Versionshinweise dort stammen aus dem passenden Abschnitt dieser Datei.
     mit einem zweiten Druck.
   - OK halten öffnet bei „Weiterschauen“, „Als Nächstes“ und Folgen die Details.
   - Die Zurück-Pfeile und der doppelte Sortierknopf entfallen am Fernseher.
+
+## [0.15.2] – 2026-12-30
+
+### Behoben
+- „Nur ungesehene“ (Windows, Linux) und „Ungesehen“ (Samsung-TV): Was man gerade
+  gesehen oder als gesehen markiert hat, verschwindet beim Zurückgehen aus der
+  Sammlung bzw. Bibliothek. Vorher blieb es trotz Filter stehen.
 
 ## [0.15.1] – 2026-12-29
 

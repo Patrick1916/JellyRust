@@ -5,7 +5,7 @@ import type { Item, Person } from '../api.ts';
 import { app, type Screen } from '../app.ts';
 import { button, clear, h } from '../dom.ts';
 import { openItem } from '../nav.ts';
-import { card, type CardKind } from '../ui/cards.ts';
+import { card, type CardEl, type CardKind } from '../ui/cards.ts';
 import { menu } from '../ui/dialog.ts';
 import { rememberActiveTab, topbar } from '../ui/topbar.ts';
 
@@ -76,6 +76,7 @@ export function libraryScreen(opts: LibraryOptions): Screen {
   let generation = 0;
   let started = false;
   let everLoaded = false;
+  let opened: Item | null = null;
 
   function query(start: number) {
     const q: Record<string, string | number | boolean | undefined> = {
@@ -144,7 +145,7 @@ export function libraryScreen(opts: LibraryOptions): Screen {
       total = r.TotalRecordCount;
       loadedCount += r.Items.length;
       countEl.textContent = total === 1 ? '1 Titel' : `${total} Titel`;
-      for (const it of r.Items) grid.appendChild(card(it, kindFor(it), (i) => openItem(i, filter === UNPLAYED)));
+      for (const it of r.Items) grid.appendChild(card(it, kindFor(it), open));
       if (!total) grid.appendChild(h('div', { class: 'empty' }, 'Hier gibt es nichts mit dieser Auswahl.'));
       if (reset && app.top() === screen && !app.topLayer()) {
         const first = grid.querySelector<HTMLElement>('.focusable');
@@ -166,6 +167,33 @@ export function libraryScreen(opts: LibraryOptions): Screen {
     const idx = Array.prototype.indexOf.call(cards, e.target);
     if (idx >= 0 && idx > cards.length - 22) loadMore().catch(() => undefined);
   });
+
+  function open(item: Item): void {
+    opened = item;
+    openItem(item, filter === UNPLAYED);
+  }
+
+  /** Bei „Ungesehen“ verschwindet, was inzwischen gesehen ist. */
+  async function dropOpened(): Promise<void> {
+    const item = opened;
+    opened = null;
+    if (!item || filter !== UNPLAYED) return;
+    const gen = generation;
+    // Der Server braucht nach der Wiedergabe einen Moment.
+    await new Promise((r) => setTimeout(r, 600));
+    const now = await app.api.item(item.Id);
+    if (gen !== generation || !now.UserData?.Played) return;
+    const el = Array.from(grid.children).find((c) => (c as CardEl)._item?.Id === item.Id) as HTMLElement | undefined;
+    if (!el) return;
+    const next = (el.nextElementSibling || el.previousElementSibling) as HTMLElement | null;
+    const focused = app.focus.current === el;
+    el.remove();
+    total--;
+    loadedCount--;
+    countEl.textContent = total === 1 ? '1 Titel' : `${total} Titel`;
+    if (!next) grid.appendChild(h('div', { class: 'empty' }, 'Hier gibt es nichts mit dieser Auswahl.'));
+    if (focused && app.top() === screen) app.focus.focus(next || filterBtn, false);
+  }
 
   function chooseSort(): void {
     menu(
@@ -205,7 +233,7 @@ export function libraryScreen(opts: LibraryOptions): Screen {
       if (!started) {
         started = true;
         loadMore(true);
-      }
+      } else dropOpened().catch(() => undefined);
     },
   };
   return screen;
